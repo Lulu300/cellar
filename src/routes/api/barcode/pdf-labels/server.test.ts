@@ -6,6 +6,7 @@ import { generateCODE128Pattern } from '#lib/shared/barcode.js';
 import type { LabelLayout } from '#lib/shared/schemas/label.js';
 import { fakeEvent } from '../../../../test/event';
 import { expectOpenApiSuccess } from '../../../../test/openapi';
+import { pdfContent } from '../../../../test/pdf';
 import { POST as exportCsv } from '../csv/+server';
 import { POST } from './+server';
 
@@ -33,7 +34,7 @@ const labelsPdf = (body: object) => postLabels({ ...labelOptions, ...body });
 
 /** The filled rectangles of a one-label PDF, left to right, in pt (y grows upwards). */
 function drawnBars(pdf: string) {
-    // jsPDF writes uncompressed content: "x y width height re" then "f" for each filled rectangle.
+    // Inflated content streams hold "x y width height re" then "f" for each filled rectangle.
     return [...pdf.matchAll(/([\d.]+) ([\d.]+) ([\d.]+) (-?[\d.]+) re\nf/g)]
         .map((match) => {
             const [x, y, width, height] = match.slice(1).map(Number);
@@ -94,10 +95,10 @@ describe('POST /api/barcode/pdf-labels', () => {
         const response = await labelsPdf(range);
         expectOpenApiSuccess('POST', '/api/barcode/pdf-labels', response, 200);
         expect(response.headers.get('content-type')).toBe('application/pdf');
-        const pdf = await response.text();
+        const pdf = pdfContent(await response.arrayBuffer());
         const csv = await (await rangeCsv(range)).text();
 
-        // jsPDF writes uncompressed text: each label's code is a "(code) Tj" operator.
+        // Inflated PDF streams hold each label's code as a "(code) Tj" operator.
         const printed = [...pdf.matchAll(/\((\w+)\) Tj/g)].map((match) => match[1]);
         const listed = csv
             .trim()
@@ -112,7 +113,7 @@ describe('POST /api/barcode/pdf-labels', () => {
         const response = await labelsPdf({ startNumber: 42, count: 1 });
 
         const pattern = generateCODE128Pattern('CV00000042');
-        const bars = drawnBars(await response.text());
+        const bars = drawnBars(pdfContent(await response.arrayBuffer()));
         const { modules, moduleWidth } = drawnModules(bars, pattern.length);
         expect(modules).toBe(pattern);
 
@@ -125,7 +126,7 @@ describe('POST /api/barcode/pdf-labels', () => {
     it('keeps the preview border off the rows of the bars', async () => {
         const response = await labelsPdf({ startNumber: 7, count: 1, showBorder: true });
 
-        const pdf = await response.text();
+        const pdf = pdfContent(await response.arrayBuffer());
         const [rows] = drawnBars(pdf);
         const border = strokes(pdf);
         // A scanner reading any row of the bars meets no border line before them
@@ -301,7 +302,7 @@ describe('the label checks of the barcode page', () => {
 
         expect(options.issues.filter((issue) => issue.blocking)).toEqual([]);
         expect(response.status).toBe(200);
-        expect(await response.text()).toContain('(ABCDEF0005)');
+        expect(pdfContent(await response.arrayBuffer())).toContain('(ABCDEF0005)');
     });
 });
 
@@ -321,7 +322,10 @@ describe('QR code labels', () => {
             showCodeValue: false
         });
 
-        const pdf = await response.text();
+        const bytes = await response.arrayBuffer();
+        const pdf = pdfContent(bytes);
+        expect(pdf).toMatch(/\/Filter \/FlateDecode\b/);
+        expect(bytes.byteLength).toBeLessThan(pdf.length);
         expect(pdf).not.toMatch(/\/Subtype \/Image/);
         // The filled rectangles, row by row, redraw the modules of the code.
         const { modules } = QRCode.create('CV00000005', { errorCorrectionLevel: 'M' });

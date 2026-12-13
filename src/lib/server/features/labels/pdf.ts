@@ -18,7 +18,8 @@ export function generateLabelsPdf(options: LabelSheet): { filename: string; pdf:
     const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
-        format: [pageSize.width, pageSize.height]
+        format: [pageSize.width, pageSize.height],
+        compress: true
     });
 
     for (const [i, barcode] of barcodes.entries()) {

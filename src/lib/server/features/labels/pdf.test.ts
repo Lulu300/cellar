@@ -5,6 +5,7 @@ import { seed } from '#lib/server/db/seed.js';
 import type { LabelPreset } from '#lib/server/db/schema.js';
 import { checkLabelLayout, labelGrid } from '#lib/shared/labels.js';
 import { labelSheetSchema, type LabelSheet } from '#lib/shared/schemas/label.js';
+import { pdfContent } from '../../../../test/pdf';
 import { generateLabelsPdf } from './pdf';
 import { listPresets } from './service';
 
@@ -15,7 +16,7 @@ function fullPage(preset: LabelPreset): LabelSheet {
     return { ...sheet, count: columns * rows };
 }
 
-const pdfText = (sheet: LabelSheet) => generateLabelsPdf(sheet).pdf.toString('latin1');
+const pdfText = (sheet: LabelSheet) => pdfContent(generateLabelsPdf(sheet).pdf);
 
 const pageCount = (pdf: string) => pdf.match(/\/Type \/Page\b(?!s)/g)?.length ?? 0;
 

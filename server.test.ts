@@ -9,9 +9,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // answers the way each part of the built app does, without going through hooks.server.ts.
 const stubBuild = `
 import http from 'node:http';
+export const seenRequests = [];
 // Node's default of 5 minutes for a request to arrive, made 1 second, checked every 100 ms.
 const options = { requestTimeout: 1000, connectionsCheckingInterval: 100 };
 export const server = http.createServer(options, (req, res) => {
+    seenRequests.push(\`\${req.method} \${req.url}\`);
     if (req.url === '/api/admin/restore') {
         // A route that reads the whole body before it answers.
         req.resume();
@@ -39,6 +41,7 @@ server.listen(0, '127.0.0.1');
 let folder: string;
 let base: string;
 let server: Server;
+let seenRequests: string[];
 
 beforeAll(async () => {
     folder = mkdtempSync(path.join(tmpdir(), 'cellar-server-'));
@@ -46,7 +49,7 @@ beforeAll(async () => {
     writeFileSync(path.join(folder, 'build', 'index.js'), stubBuild);
     copyFileSync('server.js', path.join(folder, 'server.js'));
     await import(path.join(folder, 'server.js'));
-    ({ server } = await import(path.join(folder, 'build', 'index.js')));
+    ({ server, seenRequests } = await import(path.join(folder, 'build', 'index.js')));
     if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
     const address = server.address();
     if (typeof address !== 'object' || address === null) throw new Error('Not listening');
@@ -60,6 +63,7 @@ afterAll(async () => {
 
 describe('server.js', () => {
     it.each([
+        ['the root page', 'GET', '/', 200],
         ['a static file', 'GET', '/robots.txt', 200],
         ["SvelteKit's own 403", 'POST', '/api/bottles', 403],
         ['an error of handle', 'GET', '/broken', 500],
@@ -70,6 +74,34 @@ describe('server.js', () => {
         expect(response.status).toBe(status);
         expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
         expect(response.headers.get('x-frame-options')).toBe('DENY');
+    });
+
+    it('short-circuits GET / and HEAD / without reaching SvelteKit', async () => {
+        seenRequests.length = 0;
+
+        const getRes = await fetch(`${base}/`, { redirect: 'manual' });
+        const body = await getRes.text();
+        expect(getRes.status).toBe(200);
+        expect(getRes.headers.get('content-type')).toBe('text/html; charset=utf-8');
+        expect(getRes.headers.get('cache-control')).toBe('no-store');
+        expect(getRes.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+        expect(getRes.headers.get('x-frame-options')).toBe('DENY');
+        expect(body).toContain('<meta http-equiv="refresh" content="0; url=/wines">');
+        expect(body).toContain('<a href="/wines">');
+
+        const headRes = await fetch(`${base}/`, { method: 'HEAD', redirect: 'manual' });
+        expect(headRes.status).toBe(200);
+        expect(headRes.headers.get('content-type')).toBe('text/html; charset=utf-8');
+        expect(headRes.headers.get('content-length')).toBe(String(Buffer.byteLength(body)));
+        expect(headRes.headers.get('cache-control')).toBe('no-store');
+        expect(await headRes.text()).toBe('');
+
+        expect(seenRequests).toEqual([]);
+
+        // Non-GET/HEAD requests still pass through to SvelteKit.
+        const postRes = await fetch(`${base}/`, { method: 'POST' });
+        expect(postRes.status).toBe(400);
+        expect(seenRequests).toEqual(['POST /']);
     });
 
     it("gives an upload longer than Node's default to arrive", async () => {

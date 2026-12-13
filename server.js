@@ -50,23 +50,55 @@ const { server } = await import('./build/index.js');
 // keep Node's 60 seconds.
 server.requestTimeout = 30 * 60 * 1000;
 
-// No other site may show Cellar in a frame: a page of another app on the same NAS would get the
-// admin with its session, and could hide it under a decoy to make the user click "Wipe all data".
-// Cellar never frames itself. X-Frame-Options is for older browsers. Set here rather than in
-// hooks.server.ts, so that every answer carries both headers: the static files that adapter-node
-// serves before SvelteKit, SvelteKit's own 403 and its error pages, and adapter-node's 400 too.
-// A response that sets its own Content-Security-Policy replaces this one: it must keep
-// frame-ancestors 'none'.
-server.prependListener('request', (_req, res) => {
+const ROOT_HTML = Buffer.from(
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+        '<meta http-equiv="refresh" content="0; url=/wines">' +
+        '<title>Cellar</title></head>' +
+        '<body><p><a href="/wines">Cellar</a></p></body></html>\n'
+);
+
+/** Extracts the raw pathname from `req.url`, ignoring any query string. */
+function requestPathname(url) {
+    if (!url) return '';
+    const queryIndex = url.indexOf('?');
+    return queryIndex === -1 ? url : url.slice(0, queryIndex);
+}
+
+const originProtocol = origin ? origin.protocol.slice(0, -1) : null;
+const existingListeners = server.listeners('request');
+server.removeAllListeners('request');
+
+// Intercept every request before adapter-node runs so we can:
+// 1. Set framing headers on every answer (static files, short-circuited routes, SvelteKit and
+//    adapter-node errors alike).
+// 2. Apply ORIGIN headers before adapter-node reads them.
+// 3. Short-circuit lightweight endpoints (such as GET/HEAD / for healthchecks and initial visits)
+//    without invoking SvelteKit SSR or touching SQLite.
+server.on('request', (req, res) => {
+    // No other site may show Cellar in a frame: a page of another app on the same NAS would get the
+    // admin with its session, and could hide it under a decoy to make the user click "Wipe all data".
+    // Cellar never frames itself. X-Frame-Options is for older browsers. A response that sets its
+    // own Content-Security-Policy replaces this one: it must keep frame-ancestors 'none'.
     res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
     res.setHeader('X-Frame-Options', 'DENY');
-});
 
-if (origin) {
-    const protocol = origin.protocol.slice(0, -1);
-    // Prepended, so it runs before adapter-node's own request listener.
-    server.prependListener('request', (req) => {
-        req.headers[PROTOCOL_HEADER] = protocol;
+    if (origin) {
+        req.headers[PROTOCOL_HEADER] = originProtocol;
         req.headers[HOST_HEADER] = origin.host;
-    });
-}
+    }
+
+    const pathname = requestPathname(req.url);
+    if (pathname === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
+        res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Length': String(ROOT_HTML.byteLength),
+            'Cache-Control': 'no-store'
+        });
+        res.end(req.method === 'HEAD' ? undefined : ROOT_HTML);
+        return;
+    }
+
+    for (const listener of existingListeners) {
+        listener.call(server, req, res);
+    }
+});

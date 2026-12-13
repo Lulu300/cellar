@@ -64,12 +64,23 @@ export const init: ServerInit = async () => {
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
+    // Wine images are public, language-independent and cached for a year: skip Paraglide (so it
+    // never adds `Vary: Cookie, Accept-Language`) and skip session lookup (no cookie hashing or
+    // SQLite query on every image request).
+    if (
+        event.url.pathname.startsWith('/uploads/') &&
+        (event.request.method === 'GET' || event.request.method === 'HEAD')
+    ) {
+        event.locals.session = null;
+        return resolve(event);
+    }
+
     // Messages and formats follow the language that the middleware picks for each request: the
     // language cookie, then the browser's languages, then English. The middleware gets the request
     // without its body, all it reads being the URL and the headers: it copies the request it is
     // given, which would tee the body, and the branch that no one reads would hold a whole upload
     // in memory.
-    const response = await paraglideMiddleware(withoutBody(event.request), ({ locale }) =>
+    return paraglideMiddleware(withoutBody(event.request), ({ locale }) =>
         handleRequest(event, async (event) =>
             inApiFormat(
                 event,
@@ -79,11 +90,6 @@ export const handle: Handle = async ({ event, resolve }) => {
             )
         )
     );
-    // The middleware adds `Vary: Cookie, Accept-Language` to every response. An image is the same
-    // in every language and for every visitor, and the browser keeps it for a year: with that
-    // header, it would download every image again after a login or a change of language.
-    if (event.url.pathname.startsWith('/uploads/')) response.headers.delete('Vary');
-    return response;
 };
 
 /**

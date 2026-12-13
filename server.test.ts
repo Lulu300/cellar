@@ -1,5 +1,5 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import type { Server } from 'node:http';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import http, { type Server } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -130,5 +130,162 @@ describe('server.js', () => {
         expect(statusLine).toBe('HTTP/1.1 200 OK');
         // 0 would turn the limit off: a client could hold a connection forever.
         expect(server.requestTimeout).toBeGreaterThan(0);
+    });
+
+    describe('direct /uploads/wines/* streaming and caching', () => {
+        let uploadsDir: string;
+        let winesDir: string;
+        let previousUploadsDir: string | undefined;
+
+        beforeAll(() => {
+            previousUploadsDir = process.env.UPLOADS_DIR;
+            uploadsDir = path.join(folder, 'uploads');
+            winesDir = path.join(uploadsDir, 'wines');
+            mkdirSync(path.join(winesDir, 'sub'), { recursive: true });
+            writeFileSync(path.join(uploadsDir, 'secret.txt'), 'secret');
+            writeFileSync(path.join(winesDir, 'label.jpg'), Buffer.from('jpeg-payload-bytes'));
+            writeFileSync(path.join(winesDir, 'Château #1?.PNG'), Buffer.from('png-bytes'));
+            writeFileSync(path.join(winesDir, 'old.bmp'), Buffer.from('BM'));
+            writeFileSync(path.join(winesDir, '.hidden.jpg'), Buffer.from('hidden'));
+            writeFileSync(path.join(winesDir, 'sub', 'nested.jpg'), Buffer.from('nested'));
+            symlinkSync(path.join(uploadsDir, 'secret.txt'), path.join(winesDir, 'link.jpg'));
+            process.env.UPLOADS_DIR = uploadsDir;
+        });
+
+        afterAll(() => {
+            if (previousUploadsDir === undefined) delete process.env.UPLOADS_DIR;
+            else process.env.UPLOADS_DIR = previousUploadsDir;
+        });
+
+        /** Sends a raw HTTP request without URL path normalization (so `..` reaches server.js). */
+        function rawGet(rawPath: string, method = 'GET') {
+            const { port } = new URL(base);
+            return new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>(
+                (resolve, reject) => {
+                    const req = http.request(
+                        { host: '127.0.0.1', port: Number(port), method, path: rawPath },
+                        (res) => {
+                            const chunks: Buffer[] = [];
+                            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+                            res.on('end', () =>
+                                resolve({
+                                    status: res.statusCode ?? 0,
+                                    headers: res.headers,
+                                    body: Buffer.concat(chunks)
+                                })
+                            );
+                        }
+                    );
+                    req.on('error', reject);
+                    req.end();
+                }
+            );
+        }
+
+        it('streams GET and serves HEAD with headers, caching, and framing protection', async () => {
+            seenRequests.length = 0;
+
+            const response = await fetch(`${base}/uploads/wines/label.jpg`);
+            expect(response.status).toBe(200);
+            expect(response.headers.get('content-type')).toBe('image/jpeg');
+            expect(response.headers.get('content-length')).toBe(
+                String(Buffer.byteLength('jpeg-payload-bytes'))
+            );
+            expect(response.headers.get('cache-control')).toBe('public, max-age=31536000');
+            expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+            expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+            expect(response.headers.get('x-frame-options')).toBe('DENY');
+            expect(response.headers.get('last-modified')).toBeTruthy();
+            const etag = response.headers.get('etag');
+            expect(etag).toMatch(/^W\/"[0-9a-f]+-[0-9a-f]+"$/);
+            expect(await response.text()).toBe('jpeg-payload-bytes');
+
+            const headRes = await fetch(`${base}/uploads/wines/label.jpg`, { method: 'HEAD' });
+            expect(headRes.status).toBe(200);
+            expect(headRes.headers.get('content-type')).toBe('image/jpeg');
+            expect(headRes.headers.get('content-length')).toBe(
+                String(Buffer.byteLength('jpeg-payload-bytes'))
+            );
+            expect(headRes.headers.get('etag')).toBe(etag);
+            expect(await headRes.text()).toBe('');
+
+            const encoded = await fetch(
+                `${base}/uploads/wines/${encodeURIComponent('Château #1?.PNG')}`
+            );
+            expect(encoded.status).toBe(200);
+            expect(encoded.headers.get('content-type')).toBe('image/png');
+            expect(await encoded.text()).toBe('png-bytes');
+
+            const fallback = await fetch(`${base}/uploads/wines/old.bmp`);
+            expect(fallback.status).toBe(200);
+            expect(fallback.headers.get('content-type')).toBe('application/octet-stream');
+
+            // Never invoked SvelteKit.
+            expect(seenRequests).toEqual([]);
+        });
+
+        it('returns 304 on matching If-None-Match or If-Modified-Since', async () => {
+            const initial = await fetch(`${base}/uploads/wines/label.jpg`);
+            const etag = initial.headers.get('etag')!;
+            const lastModified = initial.headers.get('last-modified')!;
+
+            const byEtag = await fetch(`${base}/uploads/wines/label.jpg`, {
+                headers: { 'If-None-Match': etag }
+            });
+            expect(byEtag.status).toBe(304);
+            expect(byEtag.headers.get('etag')).toBe(etag);
+            expect(await byEtag.text()).toBe('');
+
+            const byModifiedSince = await fetch(`${base}/uploads/wines/label.jpg`, {
+                headers: { 'If-Modified-Since': lastModified }
+            });
+            expect(byModifiedSince.status).toBe(304);
+            expect(await byModifiedSince.text()).toBe('');
+
+            // Stale If-None-Match overrides fresh If-Modified-Since.
+            const mismatch = await fetch(`${base}/uploads/wines/label.jpg`, {
+                headers: {
+                    'If-None-Match': '"stale"',
+                    'If-Modified-Since': lastModified
+                }
+            });
+            expect(mismatch.status).toBe(200);
+        });
+
+        it.each([
+            ['missing file', '/uploads/wines/missing.jpg'],
+            ['dot-dot', '/uploads/wines/..'],
+            ['parent traversal', '/uploads/wines/../secret.txt'],
+            ['encoded slash traversal', '/uploads/wines/..%2Fsecret.txt'],
+            ['encoded backslash', '/uploads/wines/..%5Csecret.txt'],
+            ['nested subdir', '/uploads/wines/sub/nested.jpg'],
+            ['hidden dotfile', '/uploads/wines/.hidden.jpg'],
+            ['symlink', '/uploads/wines/link.jpg'],
+            ['malformed percent encoding', '/uploads/wines/%E0%A4%A.jpg']
+        ])('returns 404 for %s without reaching SvelteKit', async (_label, rawPath) => {
+            seenRequests.length = 0;
+
+            const response = await rawGet(rawPath);
+            expect(response.status).toBe(404);
+            expect(response.headers['x-content-type-options']).toBe('nosniff');
+            expect(response.headers['content-security-policy']).toBe("frame-ancestors 'none'");
+            expect(seenRequests).toEqual([]);
+        });
+
+        it('honours UPLOADS_DIR overrides dynamically', async () => {
+            const altUploads = path.join(folder, 'alt-uploads');
+            mkdirSync(path.join(altUploads, 'wines'), { recursive: true });
+            writeFileSync(path.join(altUploads, 'wines', 'alt.webp'), Buffer.from('webp-bytes'));
+            process.env.UPLOADS_DIR = altUploads;
+            try {
+                const response = await fetch(`${base}/uploads/wines/alt.webp`);
+                expect(response.status).toBe(200);
+                expect(response.headers.get('content-type')).toBe('image/webp');
+                expect(await response.text()).toBe('webp-bytes');
+                expect((await fetch(`${base}/uploads/wines/label.jpg`)).status).toBe(404);
+            } finally {
+                process.env.UPLOADS_DIR = uploadsDir;
+            }
+        });
     });
 });

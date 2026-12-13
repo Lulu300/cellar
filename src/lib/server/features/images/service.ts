@@ -1,11 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, renameSync, type Stats } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import {
+    constants as fsConstants,
+    createReadStream,
+    existsSync,
+    renameSync,
+    type Stats
+} from 'node:fs';
+import { copyFile, lstat, mkdir, mkdtemp, open, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { Tx } from '#lib/server/db/connection.js';
 import { db } from '#lib/server/db/index.js';
 import type { WineImage } from '#lib/server/db/schema.js';
+import { fileEtag } from '#lib/server/http/cache.js';
 import {
     ConflictError,
     invalidField,
@@ -70,22 +77,36 @@ async function withFileStats(image: WineImage) {
     };
 }
 
+const OPEN_NO_FOLLOW = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+
 /**
- * The file named `name` in the image folder, as /uploads serves it, or null when there is no such
- * file or the name cannot designate one. Its type comes from its extension, which a rename checks:
- * a file of another format, such as one of a zip import, is served as mere bytes.
+ * Metadata and lazy byte reader for the file named `name` in the image folder, as /uploads serves
+ * it, or null when there is no such regular file or the name cannot designate one. Reading bytes
+ * is deferred so `HEAD` and `304 Not Modified` never touch the file contents. Its type comes from
+ * its extension, which a rename checks: a file of another format, such as one of a zip import, is
+ * served as mere bytes.
  */
-export async function readImageFile(name: string | null) {
+export async function statImageFile(name: string | null) {
     const filePath = resolveInDir(IMAGES_DIR, name);
-    const stats = filePath ? await stat(filePath).catch(() => null) : null;
+    const stats = filePath ? await lstat(filePath).catch(() => null) : null;
     if (!filePath || !stats?.isFile()) return null;
     return {
-        // A buffer, not a file stream: undici wraps a Node stream body in a web stream that throws
-        // an uncaught error, killing the server, when the client hangs up just before the end of the
-        // file. Wine photos weigh a few MB at most, so reading one whole is cheap.
-        bytes: new Uint8Array(await readFile(filePath)),
+        size: stats.size,
         contentType: imageContentType(filePath) ?? 'application/octet-stream',
-        lastModified: stats.mtime
+        lastModified: stats.mtime,
+        etag: fileEtag(stats.size, stats.mtimeMs),
+        async readBytes() {
+            // A buffer, not a file stream: undici wraps a Node stream body in a web stream that
+            // throws an uncaught error, killing the server, when the client hangs up just before
+            // the end of the file. In production, server.js streams /uploads/wines/* directly over
+            // Node's ServerResponse instead.
+            const handle = await open(filePath, OPEN_NO_FOLLOW);
+            try {
+                return new Uint8Array(await handle.readFile());
+            } finally {
+                await handle.close();
+            }
+        }
     };
 }
 

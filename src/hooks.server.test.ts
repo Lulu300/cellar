@@ -383,23 +383,40 @@ describe('handle', () => {
         expect(page.headers.get('vary')).toBe('Accept-Encoding, Cookie, Accept-Language');
     });
 
-    it('lets the browser keep an image whatever the cookie or the language', async () => {
-        const image = await handle({
-            event: fakeEvent({
-                method: 'GET',
-                path: '/uploads/wines/label.jpg',
-                routeId: '/uploads/[...path]'
-            }),
-            resolve: async () =>
-                new Response('jpeg', {
-                    headers: {
-                        'content-type': 'image/jpeg',
-                        'cache-control': 'public, max-age=31536000'
-                    }
-                })
-        });
+    it('skips Paraglide and session lookup for GET and HEAD under /uploads/', async () => {
+        const cookies = fakeCookies();
+        await createSession(cookies, new URL('http://localhost'));
+        const getCookie = vi.spyOn(cookies, 'get');
 
-        expect(image.headers.has('vary')).toBe(false);
+        for (const method of ['GET', 'HEAD']) {
+            let localsSession: unknown = 'unset';
+            const image = await handle({
+                event: fakeEvent({
+                    method,
+                    path: '/uploads/wines/label.jpg',
+                    routeId: '/uploads/[...path]',
+                    cookies
+                }),
+                resolve: async (event) => {
+                    localsSession = event.locals.session;
+                    return new Response(method === 'HEAD' ? null : 'jpeg', {
+                        headers: {
+                            'content-type': 'image/jpeg',
+                            'cache-control': 'public, max-age=31536000'
+                        }
+                    });
+                }
+            });
+
+            expect(image.status, method).toBe(200);
+            expect(image.headers.has('vary'), method).toBe(false);
+            expect(localsSession, method).toBeNull();
+        }
+
+        expect(getCookie).not.toHaveBeenCalled();
+
+        // State-changing requests under /uploads/ still require authentication.
+        expect((await request('POST', '/uploads/wines/label.jpg')).status).toBe(401);
     });
 
     it('answers an unknown API path and an unserved method in the error format of the API', async () => {

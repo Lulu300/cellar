@@ -1,7 +1,7 @@
 [
   {
     "version": "1.13.0",
-    "summary": "1.13.0 brings the next block of the roadmap.",
+    "summary": "Cellar 1.13.0 makes the wine list lighter on large cellars, speeds up image ZIP imports and hardens automatic backups against interrupted runs.\n\nThe wine list now sends only the bottle fields needed to filter, sort and display wines, and loads a wine’s full bottle details when you open its bottles dialog instead of on every page load. Shared appellation and storage locations are sent once instead of repeated per bottle.\n\nImage ZIP imports stream in 1 MiB blocks, copy uncompressed photos directly in a reused buffer and move validated images into place by rename instead of copying them a second time across folders; any unfinished import directory is cleaned up on startup. Automatic backups now flush archives and sync the backup directory before renaming, and recover an interrupted backup/export pair on startup before retention runs.\n\nFor contributors and self-hosters who measure NAS performance, ESLint reuses virtual TypeScript files across Svelte components for much faster lint runs, and `scripts/benchmark.sh` measures large cellars and ZIP imports inside an isolated container.",
     "mandatoryStop": false,
     "actions": []
   },

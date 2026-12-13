@@ -4,6 +4,36 @@
 
 Upgrade actions are also collected in [UPGRADING.md](UPGRADING.md).
 
+## 1.13.0
+
+Cellar 1.13.0 makes the wine list lighter on large cellars, speeds up image ZIP imports and hardens automatic backups against interrupted runs.
+
+The wine list now sends only the bottle fields needed to filter, sort and display wines, and loads a wine’s full bottle details when you open its bottles dialog instead of on every page load. Shared appellation and storage locations are sent once instead of repeated per bottle.
+
+Image ZIP imports stream in 1 MiB blocks, copy uncompressed photos directly in a reused buffer and move validated images into place by rename instead of copying them a second time across folders; any unfinished import directory is cleaned up on startup. Automatic backups now flush archives and sync the backup directory before renaming, and recover an interrupted backup/export pair on startup before retention runs.
+
+For contributors and self-hosters who measure NAS performance, ESLint reuses virtual TypeScript files across Svelte components for much faster lint runs, and `scripts/benchmark.sh` measures large cellars and ZIP imports inside an isolated container.
+
+### Upgrade actions
+
+None.
+
+### Changes
+
+#### Features
+
+- **bench:** Measure large cellars and ZIP imports in isolated Docker containers (c3994a3)
+
+#### Bug fixes
+
+- **backup:** Recover interrupted automatic archive pairs before rotation (2159867)
+
+#### Performance
+
+- **lint:** Reuse virtual TypeScript files across Svelte components (1ae926c)
+- **images:** Stream ZIP imports in larger blocks and publish by rename (e74a4eb)
+- **wines:** Load full bottle details only when needed (72e16f5)
+
 ## 1.12.0
 
 Cellar 1.12.0 cuts bandwidth, memory and CPU use across the app, the Docker image and automatic backups.

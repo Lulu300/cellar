@@ -28,15 +28,16 @@ async function serveImage({ params, request }: RequestEvent, includeBody: boolea
         return new Response(null, { status: 304, headers: cacheHeaders });
     }
 
-    const headers = {
-        // Fixed by the extension, which nosniff makes the browser trust
-        'Content-Type': image.contentType,
-        'Content-Length': image.size.toString(),
-        ...cacheHeaders
-    };
-
     if (!includeBody) {
-        return new Response(null, { status: 200, headers });
+        return new Response(null, {
+            status: 200,
+            headers: {
+                // Fixed by the extension, which nosniff makes the browser trust
+                'Content-Type': image.contentType,
+                'Content-Length': image.size.toString(),
+                ...cacheHeaders
+            }
+        });
     }
 
     const bytes = await image.readBytes().catch(() => null);
@@ -44,7 +45,14 @@ async function serveImage({ params, request }: RequestEvent, includeBody: boolea
         error(404, 'File not found');
     }
 
-    return new Response(bytes, { headers });
+    return new Response(bytes, {
+        headers: {
+            // Fixed by the extension, which nosniff makes the browser trust
+            'Content-Type': image.contentType,
+            'Content-Length': bytes.byteLength.toString(),
+            ...cacheHeaders
+        }
+    });
 }
 
 export const GET: RequestHandler = (event) => serveImage(event, true);

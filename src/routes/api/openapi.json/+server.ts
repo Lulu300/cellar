@@ -17,7 +17,8 @@ function getCachedOpenApi(): CachedOpenApi {
     if (!cached) {
         const body = JSON.stringify(openApiDocument());
         const hash = createHash('sha256').update(body).digest('base64url');
-        cached = { body, etag: `"${hash}"` };
+        // Weak ETag stays identical across compressed, uncompressed, and 304 responses.
+        cached = { body, etag: `W/"${hash}"` };
     }
     return cached;
 }
@@ -26,7 +27,8 @@ export const GET: RequestHandler = apiHandler(({ request }) => {
     const { body, etag } = getCachedOpenApi();
     const headers = {
         'Cache-Control': 'public, no-cache',
-        ETag: etag
+        ETag: etag,
+        Vary: 'Accept-Encoding'
     };
     if (isNotModified(request.headers, etag)) {
         return new Response(null, { status: 304, headers });

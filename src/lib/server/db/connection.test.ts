@@ -1,11 +1,37 @@
-import { rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DATA_DIR } from '#lib/server/paths.js';
 import { migrationsWith } from '../../../test/database';
 import { migrateSchema, openDatabase } from './connection';
 
 const folders: string[] = [];
 afterEach(() => {
     for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+describe('openDatabase', () => {
+    it('configures WAL and connection pragmas for safety and NAS performance', () => {
+        const folder = mkdtempSync(path.join(DATA_DIR, 'connection-'));
+        folders.push(folder);
+        const database = openDatabase(path.join(folder, 'test.db'));
+        try {
+            const pragma = (name: string) => database.$client.pragma(name, { simple: true });
+            expect(pragma('journal_mode')).toBe('wal');
+            // 1 = NORMAL
+            expect(pragma('synchronous')).toBe(1);
+            // 2 = MEMORY
+            expect(pragma('temp_store')).toBe(2);
+            expect(pragma('cache_size')).toBe(-8000);
+            expect(pragma('journal_size_limit')).toBe(67108864);
+            expect(pragma('mmap_size')).toBe(0);
+            expect(pragma('busy_timeout')).toBe(5000);
+            expect(pragma('foreign_keys')).toBe(1);
+            expect(pragma('secure_delete')).toBe(1);
+        } finally {
+            database.$client.close();
+        }
+    });
 });
 
 function migrations(added: { tag: string; sql: string }[]) {

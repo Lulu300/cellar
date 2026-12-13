@@ -16,6 +16,14 @@ export function openDatabase(filename: string) {
     try {
         // Readers no longer block the writer, and the reverse.
         sqlite.pragma('journal_mode = WAL');
+        // Crash-safe in WAL mode without an extra fsync per commit on NAS storage.
+        sqlite.pragma('synchronous = NORMAL');
+        // Keep temporary B-trees (GROUP BY, ORDER BY) in RAM instead of writing to NAS storage.
+        sqlite.pragma('temp_store = MEMORY');
+        // ~8 MB page cache instead of the ~2 MB default.
+        sqlite.pragma('cache_size = -8000');
+        // Cap the WAL at 64 MB so it does not stay bloated after large imports or wipes.
+        sqlite.pragma('journal_size_limit = 67108864');
         // better-sqlite3 13 already sets these two; stated here so that the app does not depend
         // on its defaults: wait for a lock held by another process, such as the sqlite3 shell,
         // instead of failing at once with SQLITE_BUSY, and enforce the foreign keys.

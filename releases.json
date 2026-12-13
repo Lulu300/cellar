@@ -1,7 +1,7 @@
 [
   {
     "version": "1.11.0",
-    "summary": "1.11.0 brings the next block of the roadmap.",
+    "summary": "Cellar 1.11.0 lets you count a storage case and split a purchase between cases. Scan labels or tick bottles by hand to see what is missing, unexpected or counted twice. Counting leaves your stock unchanged until you confirm a move. When adding a batch, you can adjust the suggested split before saving all the bottles together.\n\nOn a phone, the barcode field is easier to reach and the result shows the bottle’s location. You can review a selection by location when planning a meal and remove bottles hidden by filters. Statistics now link to bottles that still need a price.\n\nThe wine list loads photos as you scroll and skips them when hidden. The history page loads fewer bottle details, and the image importer streams ZIP uploads to disk. Backups no longer report success if an image goes missing while the archive is being written.",
     "mandatoryStop": false,
     "actions": []
   },

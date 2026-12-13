@@ -4,6 +4,37 @@
 
 Upgrade actions are also collected in [UPGRADING.md](UPGRADING.md).
 
+## 1.11.0
+
+Cellar 1.11.0 lets you count a storage case and split a purchase between cases. Scan labels or tick bottles by hand to see what is missing, unexpected or counted twice. Counting leaves your stock unchanged until you confirm a move. When adding a batch, you can adjust the suggested split before saving all the bottles together.
+
+On a phone, the barcode field is easier to reach and the result shows the bottle’s location. You can review a selection by location when planning a meal and remove bottles hidden by filters. Statistics now link to bottles that still need a price.
+
+The wine list loads photos as you scroll and skips them when hidden. The history page loads fewer bottle details, and the image importer streams ZIP uploads to disk. Backups no longer report success if an image goes missing while the archive is being written.
+
+### Upgrade actions
+
+None.
+
+### Changes
+
+#### Features
+
+- **cellar:** Guide wine entry and clarify bottle selections (9afefb0)
+- **storage:** Split purchases across cases and guide inventory counts (f62dde3)
+
+#### Bug fixes
+
+- **backup:** Protect archives and stream image transfers (b8c1619)
+
+#### Performance
+
+- **cellar:** Bound list rendering and load only matching bottle details (6fcccf7)
+
+#### Other changes
+
+- **workflow:** Centralize verification and shorten agent guidance (e6d8cde)
+
 ## 1.10.0
 
 1.10.0 gives the tools of the MCP server answers that a program can rely on.

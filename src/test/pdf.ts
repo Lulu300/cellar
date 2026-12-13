@@ -10,7 +10,7 @@ export function pdfContent(bytes: ArrayBuffer | Uint8Array): string {
         'latin1'
     );
     return raw.replace(
-        /(<<[\s\S]*?>>\r?\nstream\r?\n)([\s\S]*?)(\r?\nendstream)/g,
+        /(<<(?:(?!<<|>>)[\s\S])*>>\r?\nstream\r?\n)([\s\S]*?)(\r?\nendstream)/g,
         (match, dict: string, body: string, after: string) =>
             /\/Filter\s+\/FlateDecode\b/.test(dict)
                 ? `${dict}${inflateSync(Buffer.from(body, 'latin1')).toString('latin1')}${after}`

@@ -80,7 +80,7 @@ ENV BODY_SIZE_LIMIT=512M
 # The only healthcheck: docker-compose.yml no longer defines one. / answers 200 (server.js).
 # BusyBox wget avoids spawning Node every 30s; checking only the first status line rejects 3xx.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD wget -qS -Y off -T 5 --spider http://127.0.0.1:3000/ 2>&1 | head -n 1 | grep -Eq '^[[:space:]]*HTTP/1\.[01] 200([[:space:]]|$)'
+    CMD wget -qS -Y off -T 5 --spider http://127.0.0.1:3000/ 2>&1 | head -n 1 | grep -Eq '^[[:space:]]*HTTP/1\.[01] 200([[:space:]]|$)' || exit 1
 
 # Start the application (server.js applies ORIGIN, then starts build/)
 CMD ["node", "server.js"]

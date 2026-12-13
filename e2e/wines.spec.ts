@@ -61,11 +61,11 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     // go (UI-36), becomes a wine, then a bottle; the wine leaves the wishlist only when the user
     // says so (FEAT-02).
     await openFromMenu(page, 'Purchases', 'Wishlist');
+    const photo = await phonePhoto(page);
+    expect(jpegInfo(photo)).toEqual({ width: 2000, height: 1000, exif: true });
     const wishPhoto = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Choose a file' }).click();
-    await (
-        await wishPhoto
-    ).setFiles({ name: 'wish.jpg', mimeType: 'image/jpeg', buffer: await phonePhoto(page) });
+    await (await wishPhoto).setFiles({ name: 'wish.jpg', mimeType: 'image/jpeg', buffer: photo });
     await page
         .getByRole('dialog', { name: 'Rotate and crop the photo' })
         .getByRole('button', { name: 'Use this photo' })
@@ -173,8 +173,6 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
 
     // A photo of the label as a phone writes it, through the preview that turns and crops it. It
     // is stored the right way up (portrait), shrunk, without its EXIF data and GPS position.
-    const photo = await phonePhoto(page);
-    expect(jpegInfo(photo)).toEqual({ width: 2000, height: 1000, exif: true });
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Choose a file' }).click();
     await (await chooser).setFiles({ name: 'label.jpg', mimeType: 'image/jpeg', buffer: photo });
@@ -197,7 +195,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(row.getByRole('link', { name: 'Château Journey' })).toBeVisible();
 
     // Without a view in the URL, the preference chooses it; the switch does not change it.
-    await page.goto('/preferences', { waitUntil: 'networkidle' });
+    await openFromMenu(page, 'Settings', 'Preferences');
     await page
         .getByRole('radiogroup', { name: 'Default wine list view' })
         .getByRole('radio', { name: 'List' })
@@ -216,7 +214,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await page.getByRole('radio', { name: 'Cards' }).click();
     await expect.poll(() => query().get('view')).toBe('cards');
     await expect(page.getByRole('table')).toBeHidden();
-    await page.goto('/preferences', { waitUntil: 'networkidle' });
+    await page.goto('/preferences');
     await expect(
         page.getByRole('radiogroup', { name: 'Default wine list view' }).getByRole('radio', {
             name: 'List'
@@ -307,14 +305,15 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
             data: { definitionId: id, formatId: journey.bottles[0].formatId, barcode }
         })
     ).toBeOK();
-    for (let i = 1; i <= 25; i++) {
-        await expect(
-            await page.request.post('/api/definitions', {
+    const seeded = await Promise.all(
+        Array.from({ length: 25 }, (_, i) =>
+            page.request.post('/api/definitions', {
                 headers,
-                data: { name: 'Château Journey ' + i, appellationId, typeId, colorId }
+                data: { name: 'Château Journey ' + (i + 1), appellationId, typeId, colorId }
             })
-        ).toBeOK();
-    }
+        )
+    );
+    for (const response of seeded) expect(response).toBeOK();
     await page.goto('/wines?search=Journey&sort=name&dir=desc&view=cards&perPage=25', {
         waitUntil: 'networkidle'
     });

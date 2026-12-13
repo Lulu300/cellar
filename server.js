@@ -348,6 +348,8 @@ function attachCompression(req, res, pathname) {
         if (decided) return;
         decided = true;
 
+        if (res.destroyed || res.writableEnded) return;
+
         if (!shouldCompressResponse(res, knownLength)) {
             flushPendingHead();
             return;
@@ -427,9 +429,11 @@ function attachCompression(req, res, pathname) {
     };
 
     res.write = function write(rawChunk, rawEncoding, rawCb) {
+        if (res.destroyed) return false;
         const { chunk, encoding: chunkEncoding, cb } = parseWriteArgs(rawChunk, rawEncoding, rawCb);
         if (!decided) decide(null);
         if (!compressor) {
+            if (res.destroyed) return false;
             if (chunkEncoding !== undefined) return origWrite(chunk, chunkEncoding, cb);
             return origWrite(chunk, cb);
         }
@@ -439,12 +443,14 @@ function attachCompression(req, res, pathname) {
     };
 
     res.end = function end(rawChunk, rawEncoding, rawCb) {
+        if (res.destroyed) return res;
         const { chunk, encoding: chunkEncoding, cb } = parseWriteArgs(rawChunk, rawEncoding, rawCb);
         const hasChunk = chunk !== undefined && chunk !== null;
         if (!decided) {
             decide(hasChunk ? chunkByteLength(chunk, chunkEncoding) : 0);
         }
         if (!compressor) {
+            if (res.destroyed) return res;
             if (!hasChunk) return origEnd(cb);
             if (chunkEncoding !== undefined) return origEnd(chunk, chunkEncoding, cb);
             return origEnd(chunk, cb);

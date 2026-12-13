@@ -4,7 +4,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const largeJsonPayload = JSON.stringify({
     wines: Array.from({ length: 40 }, (_, i) => ({
@@ -24,6 +24,7 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 export const seenRequests = [];
 export const endCallbacks = [];
+export let disconnectBeforeWriteDone = null;
 const largeJson = ${JSON.stringify(largeJsonPayload)};
 const largeHtml = ${JSON.stringify(largeHtmlPayload)};
 const largeSvg = ${JSON.stringify(largeSvgPayload)};
@@ -128,6 +129,20 @@ export const server = http.createServer(options, (req, res) => {
                 res.end();
             }
         }, 15);
+    } else if (req.url === '/disconnect-before-write') {
+        let resolveDone;
+        disconnectBeforeWriteDone = new Promise((resolve) => (resolveDone = resolve));
+        res.once('close', () => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            const wrote = res.write(largeJson);
+            res.end();
+            resolveDone({
+                destroyed: res.destroyed,
+                wrote,
+                headersSent: res.headersSent,
+                contentEncoding: res.getHeader('content-encoding')
+            });
+        });
     } else if (req.url === '/repeated-end') {
         endCallbacks.length = 0;
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -148,6 +163,17 @@ let base: string;
 let server: Server;
 let seenRequests: string[];
 let endCallbacks: string[];
+let buildModule: {
+    server: Server;
+    seenRequests: string[];
+    endCallbacks: string[];
+    disconnectBeforeWriteDone: Promise<{
+        destroyed: boolean;
+        wrote: boolean;
+        headersSent: boolean;
+        contentEncoding: string | number | string[] | undefined;
+    }> | null;
+};
 
 beforeAll(async () => {
     folder = mkdtempSync(path.join(tmpdir(), 'cellar-server-'));
@@ -155,7 +181,8 @@ beforeAll(async () => {
     writeFileSync(path.join(folder, 'build', 'index.js'), stubBuild);
     copyFileSync('server.js', path.join(folder, 'server.js'));
     await import(path.join(folder, 'server.js'));
-    ({ server, seenRequests, endCallbacks } = await import(path.join(folder, 'build', 'index.js')));
+    buildModule = await import(path.join(folder, 'build', 'index.js'));
+    ({ server, seenRequests, endCallbacks } = buildModule);
     if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
     const address = server.address();
     if (typeof address !== 'object' || address === null) throw new Error('Not listening');
@@ -584,6 +611,44 @@ describe('server.js', () => {
             expect(repeated.headers['content-encoding']).toBe('gzip');
             expect(zlib.gunzipSync(repeated.body).toString('utf8')).toBe(largeJsonPayload);
             expect(endCallbacks).toEqual(['first', 'second']);
+        });
+
+        it('does not allocate a compressor when a client disconnects before the first write', async () => {
+            const brotliSpy = vi.spyOn(zlib, 'createBrotliCompress');
+            try {
+                const { port } = new URL(base);
+                await new Promise<void>((resolve) => {
+                    const socket = connect(Number(port), '127.0.0.1', () => {
+                        socket.write(
+                            'GET /disconnect-before-write HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept-Encoding: br\r\n\r\n'
+                        );
+                        setTimeout(() => {
+                            socket.destroy();
+                            resolve();
+                        }, 30);
+                    });
+                });
+
+                const result = await buildModule.disconnectBeforeWriteDone;
+                expect(result).toEqual({
+                    destroyed: true,
+                    wrote: false,
+                    headersSent: false,
+                    contentEncoding: undefined
+                });
+                expect(brotliSpy).not.toHaveBeenCalled();
+
+                // Server stays healthy and allocates a compressor on a subsequent live request.
+                const ok = await requestRaw('/api/large-json', {
+                    headers: { 'Accept-Encoding': 'br' }
+                });
+                expect(ok.status).toBe(200);
+                expect(ok.headers['content-encoding']).toBe('br');
+                expect(zlib.brotliDecompressSync(ok.body).toString('utf8')).toBe(largeJsonPayload);
+                expect(brotliSpy).toHaveBeenCalledTimes(1);
+            } finally {
+                brotliSpy.mockRestore();
+            }
         });
     });
 });

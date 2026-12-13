@@ -12,6 +12,7 @@ import { open as openFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pipeline } from 'node:stream';
+import zlib from 'node:zlib';
 
 const PROTOCOL_HEADER = 'x-cellar-origin-protocol';
 const HOST_HEADER = 'x-cellar-origin-host';
@@ -197,6 +198,236 @@ function requestPathname(url) {
     return queryIndex === -1 ? url : url.slice(0, queryIndex);
 }
 
+const MIN_COMPRESS_BYTES = 1024;
+const COMPRESSIBLE_TYPES = new Set([
+    'application/json',
+    'application/javascript',
+    'application/manifest+json',
+    'application/xml',
+    'image/svg+xml'
+]);
+
+/** Negotiates `br` or `gzip` from `Accept-Encoding`, respecting `q` weights and preferring `br` on ties. */
+function negotiateEncoding(header) {
+    if (typeof header !== 'string' || !header) return null;
+    const weights = new Map();
+    for (const part of header.toLowerCase().split(',')) {
+        const [rawCoding, ...params] = part.split(';');
+        const coding = rawCoding.trim();
+        if (!coding) continue;
+        let weight = 1;
+        for (const param of params) {
+            const [name, value] = param.split('=');
+            if (name?.trim() === 'q') {
+                const parsed = Number.parseFloat(value);
+                weight = Number.isNaN(parsed) ? 0 : parsed;
+            }
+        }
+        weights.set(coding, weight);
+    }
+    const br = weights.get('br') ?? 0;
+    const gzip = weights.get('gzip') ?? weights.get('*') ?? 0;
+    if (br > 0 && br >= gzip) return 'br';
+    if (gzip > 0) return 'gzip';
+    return null;
+}
+
+function isCompressibleContentType(header) {
+    if (header === undefined) return false;
+    const raw = Array.isArray(header) ? header[0] : String(header);
+    const mime = raw.split(';', 1)[0].trim().toLowerCase();
+    if (!mime || mime === 'text/event-stream') return false;
+    return mime.startsWith('text/') || COMPRESSIBLE_TYPES.has(mime);
+}
+
+function appendVary(res, token) {
+    const current = res.getHeader('vary');
+    if (current === undefined) {
+        res.setHeader('Vary', token);
+        return;
+    }
+    const raw = Array.isArray(current) ? current.join(', ') : String(current);
+    const parts = raw
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean);
+    if (parts.some((part) => part === '*' || part.toLowerCase() === token.toLowerCase())) return;
+    res.setHeader('Vary', [...parts, token].join(', '));
+}
+
+function applyHeaders(res, headers) {
+    if (!headers) return;
+    if (Array.isArray(headers)) {
+        for (let i = 0; i + 1 < headers.length; i += 2) {
+            res.setHeader(headers[i], headers[i + 1]);
+        }
+        return;
+    }
+    for (const [key, value] of Object.entries(headers)) {
+        if (value !== undefined) res.setHeader(key, value);
+    }
+}
+
+function parseWriteArgs(chunk, encoding, cb) {
+    if (typeof chunk === 'function') return { chunk: undefined, encoding: undefined, cb: chunk };
+    if (typeof encoding === 'function') return { chunk, encoding: undefined, cb: encoding };
+    return { chunk, encoding, cb };
+}
+
+function chunkByteLength(chunk, encoding) {
+    if (chunk === undefined || chunk === null) return 0;
+    if (typeof chunk === 'string') return Buffer.byteLength(chunk, encoding || 'utf8');
+    if (ArrayBuffer.isView(chunk)) return chunk.byteLength;
+    return Buffer.byteLength(chunk);
+}
+
+function shouldCompressResponse(res, knownLength) {
+    const status = res.statusCode;
+    if (status < 200 || status === 204 || status === 304) return false;
+    if (res.getHeader('content-encoding')) return false;
+    const cacheControl = res.getHeader('cache-control');
+    if (cacheControl && /(?:^|,)\s*no-transform\b/i.test(String(cacheControl))) return false;
+    if (!isCompressibleContentType(res.getHeader('content-type'))) return false;
+    if (knownLength !== null) return knownLength >= MIN_COMPRESS_BYTES;
+    const contentLengthHeader = res.getHeader('content-length');
+    if (contentLengthHeader !== undefined) {
+        const parsed = Number(contentLengthHeader);
+        if (!Number.isNaN(parsed)) return parsed >= MIN_COMPRESS_BYTES;
+    }
+    return true;
+}
+
+function createCompressor(encoding) {
+    if (encoding === 'br') {
+        return zlib.createBrotliCompress({
+            params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 }
+        });
+    }
+    return zlib.createGzip({ level: 5 });
+}
+
+/**
+ * Wraps `res` to dynamically compress eligible text/JSON responses without buffering SSE, `/mcp`,
+ * binary payloads, precompressed static assets, or small single-chunk answers.
+ */
+function attachCompression(req, res, pathname) {
+    if (req.method === 'HEAD') return;
+    if (pathname === '/mcp' || pathname.startsWith('/mcp/')) return;
+    const encoding = negotiateEncoding(req.headers['accept-encoding']);
+    if (!encoding) return;
+
+    const origWriteHead = res.writeHead.bind(res);
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+    const origFlushHeaders = res.flushHeaders.bind(res);
+
+    let writeHeadCalled = false;
+    let pendingStatus = 200;
+    let pendingMessage;
+    let decided = false;
+    let compressor = null;
+    let endCallback;
+
+    function flushPendingHead() {
+        if (!writeHeadCalled) return;
+        writeHeadCalled = false;
+        if (pendingMessage !== undefined) origWriteHead(pendingStatus, pendingMessage);
+        else origWriteHead(pendingStatus);
+    }
+
+    function decide(knownLength) {
+        if (decided) return;
+        decided = true;
+
+        if (!shouldCompressResponse(res, knownLength)) {
+            flushPendingHead();
+            return;
+        }
+
+        res.setHeader('Content-Encoding', encoding);
+        res.removeHeader('Content-Length');
+        appendVary(res, 'Accept-Encoding');
+
+        // A strong ETag no longer represents the exact byte sequence once dynamically compressed.
+        const etag = res.getHeader('etag');
+        if (typeof etag === 'string' && etag.startsWith('"')) {
+            res.setHeader('ETag', `W/${etag}`);
+        }
+
+        flushPendingHead();
+
+        const stream = createCompressor(encoding);
+        compressor = stream;
+
+        stream.on('data', (chunk) => {
+            if (!origWrite(chunk)) stream.pause();
+        });
+        res.on('drain', () => stream.resume());
+        stream.on('drain', () => res.emit('drain'));
+        stream.on('end', () => {
+            if (endCallback) origEnd(endCallback);
+            else origEnd();
+        });
+        stream.on('error', (error) => res.destroy(error));
+        res.once('close', () => {
+            if (!res.writableEnded) stream.destroy();
+        });
+    }
+
+    res.writeHead = function writeHead(statusCode, statusMessage, headers) {
+        if (decided) {
+            return origWriteHead(statusCode, statusMessage, headers);
+        }
+        res.statusCode = statusCode;
+        pendingStatus = statusCode;
+        if (typeof statusMessage === 'string') {
+            pendingMessage = statusMessage;
+            applyHeaders(res, headers);
+        } else {
+            pendingMessage = undefined;
+            applyHeaders(res, statusMessage);
+        }
+        writeHeadCalled = true;
+        return res;
+    };
+
+    res.flushHeaders = function flushHeaders() {
+        if (!decided) {
+            decided = true;
+            flushPendingHead();
+        }
+        origFlushHeaders();
+    };
+
+    res.write = function write(rawChunk, rawEncoding, rawCb) {
+        const { chunk, encoding: chunkEncoding, cb } = parseWriteArgs(rawChunk, rawEncoding, rawCb);
+        if (!decided) decide(null);
+        if (!compressor) {
+            if (chunkEncoding !== undefined) return origWrite(chunk, chunkEncoding, cb);
+            return origWrite(chunk, cb);
+        }
+        if (chunkEncoding !== undefined) return compressor.write(chunk, chunkEncoding, cb);
+        return compressor.write(chunk, cb);
+    };
+
+    res.end = function end(rawChunk, rawEncoding, rawCb) {
+        const { chunk, encoding: chunkEncoding, cb } = parseWriteArgs(rawChunk, rawEncoding, rawCb);
+        if (!decided) {
+            decide(chunkByteLength(chunk, chunkEncoding));
+        }
+        if (!compressor) {
+            if (chunk === undefined) return origEnd(cb);
+            if (chunkEncoding !== undefined) return origEnd(chunk, chunkEncoding, cb);
+            return origEnd(chunk, cb);
+        }
+        endCallback = cb;
+        if (chunk === undefined) compressor.end();
+        else if (chunkEncoding !== undefined) compressor.end(chunk, chunkEncoding);
+        else compressor.end(chunk);
+        return res;
+    };
+}
+
 const originProtocol = origin ? origin.protocol.slice(0, -1) : null;
 const existingListeners = server.listeners('request');
 server.removeAllListeners('request');
@@ -207,6 +438,7 @@ server.removeAllListeners('request');
 // 2. Apply ORIGIN headers before adapter-node reads them.
 // 3. Short-circuit lightweight endpoints (GET/HEAD / and GET/HEAD /uploads/wines/*) without
 //    invoking SvelteKit SSR or touching SQLite.
+// 4. Dynamically compress eligible text/JSON responses for clients advertising Accept-Encoding.
 server.on('request', (req, res) => {
     // No other site may show Cellar in a frame: a page of another app on the same NAS would get the
     // admin with its session, and could hide it under a decoy to make the user click "Wipe all data".
@@ -243,6 +475,8 @@ server.on('request', (req, res) => {
         });
         return;
     }
+
+    attachCompression(req, res, pathname);
 
     for (const listener of existingListeners) {
         listener.call(server, req, res);

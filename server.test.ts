@@ -3,13 +3,33 @@ import http, { type Server } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const largeJsonPayload = JSON.stringify({
+    wines: Array.from({ length: 40 }, (_, i) => ({
+        id: `wine-${i}`,
+        name: `Chateau Example Reserve ${i}`,
+        region: 'Bordeaux'
+    }))
+});
+const largeHtmlPayload = `<!doctype html><html><body>${'<p>Cellar wine entry</p>'.repeat(120)}</body></html>`;
+const largeSvgPayload = `<svg xmlns="http://www.w3.org/2000/svg">${'<rect width="10" height="10"/>'.repeat(80)}</svg>`;
+const smallJsonPayload = JSON.stringify({ ok: true });
 
 // server.js starts build/index.js, which only a build writes. This one stands in for it: it
 // answers the way each part of the built app does, without going through hooks.server.ts.
 const stubBuild = `
 import http from 'node:http';
+import zlib from 'node:zlib';
 export const seenRequests = [];
+const largeJson = ${JSON.stringify(largeJsonPayload)};
+const largeHtml = ${JSON.stringify(largeHtmlPayload)};
+const largeSvg = ${JSON.stringify(largeSvgPayload)};
+const smallJson = ${JSON.stringify(smallJsonPayload)};
+const precompressedJs = zlib.gzipSync(Buffer.from('console.log("cellar");'.repeat(150)));
+const fakePdf = Buffer.from('%PDF-1.3\\n' + 'x'.repeat(2048));
+const fakeWasm = Buffer.from('\\0asm' + 'y'.repeat(2048));
 // Node's default of 5 minutes for a request to arrive, made 1 second, checked every 100 ms.
 const options = { requestTimeout: 1000, connectionsCheckingInterval: 100 };
 export const server = http.createServer(options, (req, res) => {
@@ -29,6 +49,49 @@ export const server = http.createServer(options, (req, res) => {
         // SvelteKit's answer when handle throws.
         res.setHeader('content-type', 'text/html');
         res.writeHead(500).end('Internal Error');
+    } else if (req.url === '/api/large-json') {
+        // Mimics SvelteKit setResponse: setHeader + writeHead + write + end.
+        res.setHeader('content-type', 'application/json');
+        res.setHeader('content-length', String(Buffer.byteLength(largeJson)));
+        res.setHeader('vary', 'Cookie, Accept-Language');
+        res.writeHead(200);
+        res.write(largeJson);
+        res.end();
+    } else if (req.url === '/page-html') {
+        res.setHeader('content-type', 'text/html; charset=utf-8');
+        res.setHeader('vary', 'Cookie, Accept-Language');
+        res.writeHead(200);
+        res.end(largeHtml);
+    } else if (req.url === '/icon.svg') {
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml' }).end(largeSvg);
+    } else if (req.url === '/api/small-json') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(smallJson);
+    } else if (req.url === '/api/small-json-stream') {
+        res.setHeader('content-type', 'application/json');
+        res.setHeader('content-length', String(Buffer.byteLength(smallJson)));
+        res.writeHead(200);
+        res.write(smallJson);
+        res.end();
+    } else if (req.url === '/precompressed.js') {
+        res.writeHead(200, {
+            'Content-Type': 'application/javascript',
+            'Content-Encoding': 'gzip',
+            'Content-Length': String(precompressedJs.byteLength),
+            Vary: 'Accept-Encoding'
+        });
+        res.end(precompressedJs);
+    } else if (req.url === '/binary.pdf') {
+        res.writeHead(200, { 'Content-Type': 'application/pdf' }).end(fakePdf);
+    } else if (req.url === '/binary.wasm') {
+        res.writeHead(200, { 'Content-Type': 'application/wasm' }).end(fakeWasm);
+    } else if (req.url === '/events') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
+        res.write('data: ' + 'a'.repeat(1500) + '\\n\\n');
+        res.end();
+    } else if (req.url === '/mcp') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(largeJson);
+    } else if (req.url === '/empty-204') {
+        res.writeHead(204, { 'Content-Type': 'application/json' }).end();
     } else {
         // adapter-node's answer to a request it cannot read.
         res.statusCode = 400;
@@ -285,6 +348,120 @@ describe('server.js', () => {
                 expect((await fetch(`${base}/uploads/wines/label.jpg`)).status).toBe(404);
             } finally {
                 process.env.UPLOADS_DIR = uploadsDir;
+            }
+        });
+    });
+
+    describe('dynamic HTTP compression', () => {
+        function requestRaw(
+            rawPath: string,
+            {
+                method = 'GET',
+                headers = {}
+            }: { method?: string; headers?: Record<string, string> } = {}
+        ) {
+            const { port } = new URL(base);
+            return new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>(
+                (resolve, reject) => {
+                    const req = http.request(
+                        { host: '127.0.0.1', port: Number(port), method, path: rawPath, headers },
+                        (res) => {
+                            const chunks: Buffer[] = [];
+                            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+                            res.on('end', () =>
+                                resolve({
+                                    status: res.statusCode ?? 0,
+                                    headers: res.headers,
+                                    body: Buffer.concat(chunks)
+                                })
+                            );
+                        }
+                    );
+                    req.on('error', reject);
+                    req.end();
+                }
+            );
+        }
+
+        it('compresses JSON, HTML and SVG with brotli or gzip and preserves Vary', async () => {
+            const brJson = await requestRaw('/api/large-json', {
+                headers: { 'Accept-Encoding': 'gzip, deflate, br' }
+            });
+            expect(brJson.status).toBe(200);
+            expect(brJson.headers['content-encoding']).toBe('br');
+            expect(brJson.headers['content-length']).toBeUndefined();
+            expect(brJson.headers.vary).toBe('Cookie, Accept-Language, Accept-Encoding');
+            expect(brJson.body.byteLength).toBeLessThan(Buffer.byteLength(largeJsonPayload));
+            expect(zlib.brotliDecompressSync(brJson.body).toString('utf8')).toBe(largeJsonPayload);
+
+            const gzHtml = await requestRaw('/page-html', {
+                headers: { 'Accept-Encoding': 'gzip' }
+            });
+            expect(gzHtml.status).toBe(200);
+            expect(gzHtml.headers['content-encoding']).toBe('gzip');
+            expect(gzHtml.headers.vary).toBe('Cookie, Accept-Language, Accept-Encoding');
+            expect(gzHtml.body.byteLength).toBeLessThan(Buffer.byteLength(largeHtmlPayload));
+            expect(zlib.gunzipSync(gzHtml.body).toString('utf8')).toBe(largeHtmlPayload);
+
+            const brSvg = await requestRaw('/icon.svg', {
+                headers: { 'Accept-Encoding': 'br' }
+            });
+            expect(brSvg.status).toBe(200);
+            expect(brSvg.headers['content-encoding']).toBe('br');
+            expect(brSvg.headers.vary).toBe('Accept-Encoding');
+            expect(zlib.brotliDecompressSync(brSvg.body).toString('utf8')).toBe(largeSvgPayload);
+
+            // Respects quality weights when gzip is preferred over br.
+            const preferredGz = await requestRaw('/api/large-json', {
+                headers: { 'Accept-Encoding': 'br;q=0.5, gzip;q=1.0' }
+            });
+            expect(preferredGz.headers['content-encoding']).toBe('gzip');
+            expect(zlib.gunzipSync(preferredGz.body).toString('utf8')).toBe(largeJsonPayload);
+        });
+
+        it('skips compression for small payloads, HEAD, 204, or absent Accept-Encoding', async () => {
+            for (const route of ['/api/small-json', '/api/small-json-stream']) {
+                const res = await requestRaw(route, {
+                    headers: { 'Accept-Encoding': 'br, gzip' }
+                });
+                expect(res.status, route).toBe(200);
+                expect(res.headers['content-encoding'], route).toBeUndefined();
+                expect(res.body.toString('utf8'), route).toBe(smallJsonPayload);
+            }
+
+            const noAccept = await requestRaw('/api/large-json');
+            expect(noAccept.headers['content-encoding']).toBeUndefined();
+            expect(noAccept.body.toString('utf8')).toBe(largeJsonPayload);
+
+            const head = await requestRaw('/api/large-json', {
+                method: 'HEAD',
+                headers: { 'Accept-Encoding': 'br, gzip' }
+            });
+            expect(head.headers['content-encoding']).toBeUndefined();
+
+            const empty = await requestRaw('/empty-204', {
+                headers: { 'Accept-Encoding': 'br, gzip' }
+            });
+            expect(empty.status).toBe(204);
+            expect(empty.headers['content-encoding']).toBeUndefined();
+        });
+
+        it('never double-compresses or compresses binary, SSE, or /mcp responses', async () => {
+            const precompressed = await requestRaw('/precompressed.js', {
+                headers: { 'Accept-Encoding': 'br, gzip' }
+            });
+            expect(precompressed.headers['content-encoding']).toBe('gzip');
+            expect(precompressed.headers.vary).toBe('Accept-Encoding');
+            expect(zlib.gunzipSync(precompressed.body).toString('utf8')).toBe(
+                'console.log("cellar");'.repeat(150)
+            );
+
+            for (const route of ['/binary.pdf', '/binary.wasm', '/events', '/mcp']) {
+                const res = await requestRaw(route, {
+                    headers: { 'Accept-Encoding': 'br, gzip' }
+                });
+                expect(res.status, route).toBe(200);
+                expect(res.headers['content-encoding'], route).toBeUndefined();
             }
         });
     });

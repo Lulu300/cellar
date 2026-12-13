@@ -1237,3 +1237,60 @@ describe('migrations making the producers a list', () => {
         ).toThrow(/FOREIGN KEY/);
     });
 });
+
+describe('migration adding availability and target quantity indexes', () => {
+    const TAG = '0026_availability_and_target_indexes';
+    let migrationsFolder = '';
+    beforeAll(() => {
+        migrationsFolder = migrationsBefore(TAG);
+    });
+    afterAll(() => rmSync(migrationsFolder, { recursive: true, force: true }));
+
+    it('creates the composite availability indexes and partial target quantity index', () => {
+        const database = openOldDatabase(':memory:', migrationsFolder);
+        try {
+            migrateSchema(database);
+            const indexNames = database.$client
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name")
+                .pluck()
+                .all() as string[];
+            expect(indexNames).toEqual(
+                expect.arrayContaining([
+                    'wine_bottles_availability_storage_case_id_idx',
+                    'wine_bottles_availability_definition_id_idx',
+                    'wine_definitions_target_quantity_idx'
+                ])
+            );
+
+            const planDetails = (query: string, ...params: unknown[]) =>
+                (
+                    database.$client.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...params) as {
+                        detail: string;
+                    }[]
+                )
+                    .map((row) => row.detail)
+                    .join('\n');
+
+            expect(
+                planDetails(
+                    'SELECT storage_case_id, count(*) FROM wine_bottles WHERE availability = ? AND storage_case_id IS NOT NULL GROUP BY storage_case_id',
+                    'available'
+                )
+            ).toContain('wine_bottles_availability_storage_case_id_idx');
+
+            expect(
+                planDetails(
+                    'SELECT count(*) FROM wine_bottles WHERE availability = ? AND definition_id = ?',
+                    'available',
+                    'margaux'
+                )
+            ).toContain('wine_bottles_availability_definition_id_idx');
+
+            expect(
+                planDetails('SELECT id FROM wine_definitions WHERE target_quantity > 0')
+            ).toContain('wine_definitions_target_quantity_idx');
+        } finally {
+            database.$client.close();
+        }
+    });
+});

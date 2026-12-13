@@ -183,6 +183,13 @@
       "when": 1794417950209,
       "tag": "0025_csv_import_choices",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797179241856,
+      "tag": "0026_availability_and_target_indexes",
+      "breakpoints": true
     }
   ]
 }

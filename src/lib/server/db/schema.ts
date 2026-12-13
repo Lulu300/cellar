@@ -141,6 +141,9 @@ export const wineDefinitions = sqliteTable(
         index('wine_definitions_type_id_idx').on(table.typeId),
         index('wine_definitions_color_id_idx').on(table.colorId),
         index('wine_definitions_image_id_idx').on(table.imageId),
+        index('wine_definitions_target_quantity_idx')
+            .on(table.targetQuantity)
+            .where(sql`${table.targetQuantity} > 0`),
         check('wine_definitions_rating_check', sql.raw('rating BETWEEN 1 AND 5'))
     ]
 );
@@ -329,6 +332,14 @@ export const wineBottles = sqliteTable(
         index('wine_bottles_origin_id_idx').on(table.originId),
         index('wine_bottles_format_id_idx').on(table.formatId),
         index('wine_bottles_storage_case_id_idx').on(table.storageCaseId),
+        index('wine_bottles_availability_storage_case_id_idx').on(
+            table.availability,
+            table.storageCaseId
+        ),
+        index('wine_bottles_availability_definition_id_idx').on(
+            table.availability,
+            table.definitionId
+        ),
         check('wine_bottles_availability_check', sql.raw(`availability IN (${AVAILABILITIES})`))
     ]
 );

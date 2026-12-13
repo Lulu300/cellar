@@ -1,0 +1,3 @@
+CREATE INDEX `wine_bottles_availability_storage_case_id_idx` ON `wine_bottles` (`availability`,`storage_case_id`);--> statement-breakpoint
+CREATE INDEX `wine_bottles_availability_definition_id_idx` ON `wine_bottles` (`availability`,`definition_id`);--> statement-breakpoint
+CREATE INDEX `wine_definitions_target_quantity_idx` ON `wine_definitions` (`target_quantity`) WHERE "wine_definitions"."target_quantity" > 0;

@@ -58,17 +58,17 @@ export const drinkingDates = (bottle: TableBottle): DrinkingDates => ({
     optimum: bottle.optimum ?? null
 });
 
-const text = (value: string | null | undefined) => value?.trim() || null;
+export const bottleSortText = (value: string | null | undefined) => value?.trim() || null;
 const time = (value: Date | string | null | undefined) =>
     value ? new Date(value).getTime() : null;
 
 const sortValues: Record<SortColumn, (bottle: TableBottle) => string | number | null> = {
-    definition: (bottle) => text(bottle.definition?.name),
-    location: (bottle) => text(bottle.storageCase?.name),
-    origin: (bottle) => text(bottle.origin?.name),
+    definition: (bottle) => bottleSortText(bottle.definition?.name),
+    location: (bottle) => bottleSortText(bottle.storageCase?.name),
+    origin: (bottle) => bottleSortText(bottle.origin?.name),
     availability: (bottle) => bottle.availability,
-    format: (bottle) => text(bottle.format),
-    barcode: (bottle) => text(bottle.barcode),
+    format: (bottle) => bottleSortText(bottle.format),
+    barcode: (bottle) => bottleSortText(bottle.barcode),
     vintage: (bottle) => bottle.vintage,
     purchasePrice: (bottle) => bottle.purchasePrice,
     purchaseDate: (bottle) => time(bottle.purchaseDate),
@@ -77,7 +77,7 @@ const sortValues: Record<SortColumn, (bottle: TableBottle) => string | number | 
     urgency: (bottle) => urgency(drinkingDates(bottle), monthOf(new Date())),
     optimum: (bottle) => bottle.optimum ?? null,
     drinkBefore: (bottle) => (bottle.drinkBefore ? drinkBeforeMonth(bottle.drinkBefore) : null),
-    color: (bottle) => text(bottle.definition?.color)
+    color: (bottle) => bottleSortText(bottle.definition?.color)
 };
 
 /**

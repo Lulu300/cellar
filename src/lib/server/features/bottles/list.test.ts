@@ -1,8 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '#lib/server/db/index.js';
-import { wineBottles, wineDefinitions } from '#lib/server/db/schema.js';
+import { origins, wineBottles, wineDefinitions, wineFormats } from '#lib/server/db/schema.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
-import { bottleData, insertWineDefinition } from '../../../../test/wine';
+import { sortBottles } from '#lib/utils/bottle-sort.js';
+import { createContainer } from '#lib/server/features/storage/service.js';
+import { bottleData, insertBottles, insertWineDefinition } from '../../../../test/wine';
 import {
     createBottles,
     listBottlePage,
@@ -101,6 +103,71 @@ describe('listBottlePage', () => {
         const page = listBottlePage({ ...firstPage, sort: 'definition', direction: 'asc' });
 
         expect(ids(page.bottles)).toEqual([emile.id, eric.id, zoe.id]);
+    });
+
+    it('matches the table across page boundaries, with blank values, ties and times on one day', async () => {
+        db.insert(origins)
+            .values([
+                { id: 'gift', name: 'Émile' },
+                { id: 'empty', name: '  ' }
+            ])
+            .run();
+        db.insert(wineFormats).values({ id: 'magnum', name: 'Magnum' }).run();
+        const {
+            cases: [place]
+        } = createContainer({ name: 'A', cases: ['1'], caseCapacities: [2] });
+        const morning = new Date('2025-01-02T08:00:00Z');
+        const evening = new Date('2025-01-02T21:00:00Z');
+        await insertBottles(margaux, [
+            {
+                id: 'z',
+                barcode: ' ábc ',
+                availability: CONSUMED,
+                consumedDate: morning,
+                purchaseDate: evening,
+                purchasePrice: 0
+            },
+            {
+                id: 'A',
+                barcode: 'ABC',
+                availability: CONSUMED,
+                consumedDate: evening,
+                purchaseDate: morning,
+                purchasePrice: 0
+            },
+            {
+                id: 'a',
+                barcode: ' ',
+                originId: 'empty',
+                formatId: 'magnum',
+                storageCaseId: place.id,
+                availability: OUT_OF_CELLAR
+            },
+            { id: 'b', definitionId: 'emile', barcode: 'z', originId: 'gift', purchasePrice: 20 },
+            { id: 'c', definitionId: 'zoe', storageCaseId: place.id }
+        ]);
+        const byId = listBottlesWithDefinitions().sort((a, b) => (a.id < b.id ? -1 : 1));
+        for (const sort of [
+            'definition',
+            'origin',
+            'location',
+            'format',
+            'barcode',
+            'availability',
+            'purchaseDate',
+            'consumedDate',
+            'purchasePrice'
+        ] as const) {
+            for (const direction of ['asc', 'desc'] as const) {
+                const shown = [1, 2, 3].flatMap(
+                    (page) =>
+                        listBottlePage({ ...firstPage, sort, direction, page, perPage: 2 }).bottles
+                );
+                expect(ids(shown), `${sort} ${direction}`).toEqual(
+                    ids(sortBottles(byId, { column: sort, direction }))
+                );
+            }
+        }
     });
 
     it('shows each bottle on one page only, even when they sort the same', () => {

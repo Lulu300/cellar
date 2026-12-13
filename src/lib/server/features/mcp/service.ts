@@ -5,7 +5,10 @@ import {
     getWineShortages,
     listBottlesToDrink,
     listBottlesWithDefinitions,
-    listCaseBottles,
+    type BottleFilters,
+    bottleSearchKeys,
+    bottlesInOrder,
+    bottlesMatchingBarcode,
     updateBottles,
     type WineBottleWithFormat
 } from '#lib/server/features/bottles/service.js';
@@ -32,7 +35,7 @@ import {
     updateProducer
 } from '#lib/server/features/producers/service.js';
 import { NotFoundError } from '#lib/server/http/errors.js';
-import { storageOverview } from '#lib/server/features/storage/service.js';
+import { existingCase, storageOverview } from '#lib/server/features/storage/service.js';
 import {
     changeWish,
     createWish,
@@ -40,7 +43,6 @@ import {
     removeWish,
     type WishChanges
 } from '#lib/server/features/wishlist/service.js';
-import { findBarcodeMatches } from '#lib/shared/barcode.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import type { DrinkingRank } from '#lib/shared/drinking.js';
 import type { BottleWithDefinitionDTO, WineGroupDTO } from '#lib/shared/dto.js';
@@ -215,43 +217,13 @@ function bottleWithWine({ definition, ...bottle }: BottleWithDefinitionDTO) {
  * in other capitals, then the codes that end with it, as the bulk entry finds them.
  */
 export function bottlesByBarcode(barcode: string) {
-    const coded = listBottlesWithDefinitions().filter(
-        (bottle): bottle is BottleWithDefinitionDTO & { barcode: string } => bottle.barcode !== null
-    );
-    return { bottles: findBarcodeMatches(coded, barcode).map(bottleWithWine) };
+    return { bottles: bottlesMatchingBarcode(barcode).map(bottleWithWine) };
 }
 
-/** A day of a search: a bound left out or null sets no limit. */
-type Bound = Date | null | undefined;
-
-export interface BottleSearch extends Page {
-    caseId?: string;
-    availability?: BottleAvailability;
-    consumedFrom?: Bound;
-    consumedTo?: Bound;
-    purchasedFrom?: Bound;
-    purchasedTo?: Bound;
-    optimumFrom?: number;
-    optimumTo?: number;
-}
-
-/** Whether `date` falls from `from` to `to`, both days included. */
-function within(date: Date | null, from: Bound, to: Bound): boolean {
-    if (!from && !to) return true;
-    // Compared as days: a date of a bottle is the midnight of its day in UTC, or a time in it.
-    const when = day(date);
-    if (when === null) return false;
-    return (!from || when >= day(from)!) && (!to || when <= day(to)!);
-}
+export type BottleSearch = Page & BottleFilters;
 
 /** Two days, the latest first, a missing one last. */
 const latestFirst = (a: string | null, b: string | null) => (b ?? '').localeCompare(a ?? '');
-
-/** Whether the optimum year falls from `from` to `to`, both included; any year without bounds. */
-function optimumWithin(optimum: number | null, from?: number, to?: number): boolean {
-    if (from === undefined && to === undefined) return true;
-    return optimum !== null && optimum >= (from ?? optimum) && optimum <= (to ?? optimum);
-}
 
 /**
  * The bottles of the whole cellar, or those that the case `caseId` holds, with this availability,
@@ -260,25 +232,19 @@ function optimumWithin(optimum: number | null, from?: number, to?: number): bool
  * Throws a NotFoundError for an unknown case.
  */
 export function listBottles(search: BottleSearch) {
-    const bottles = search.caseId ? listCaseBottles(search.caseId) : listBottlesWithDefinitions();
-    const found = bottles
-        .filter(
-            (bottle) =>
-                (!search.availability || bottle.availability === search.availability) &&
-                within(bottle.consumedDate, search.consumedFrom, search.consumedTo) &&
-                within(bottle.purchaseDate, search.purchasedFrom, search.purchasedTo) &&
-                optimumWithin(bottle.optimum, search.optimumFrom, search.optimumTo)
-        )
-        .map(bottleWithWine)
-        .sort(
-            (a, b) =>
-                latestFirst(a.consumedDate, b.consumedDate) ||
-                latestFirst(a.purchaseDate, b.purchaseDate) ||
-                compareText(a.wine.name, b.wine.name) ||
-                // Bottles of a wine bought on the same day are many: the id puts each on one page.
-                a.id.localeCompare(b.id)
-        );
-    return { total: found.length, bottles: pageOf(found, search) };
+    if (search.caseId) existingCase(search.caseId);
+    const found = bottleSearchKeys(search).sort(
+        (a, b) =>
+            latestFirst(a.consumedDate, b.consumedDate) ||
+            latestFirst(a.purchaseDate, b.purchaseDate) ||
+            compareText(a.name, b.name) ||
+            // Bottles of a wine bought on the same day are many: the id puts each on one page.
+            a.id.localeCompare(b.id)
+    );
+    return {
+        total: found.length,
+        bottles: bottlesInOrder(pageOf(found, search)).map(bottleWithWine)
+    };
 }
 
 export interface ToDrinkSearch extends Page {

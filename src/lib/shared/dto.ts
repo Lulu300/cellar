@@ -6,6 +6,7 @@
  * route: the few fields that a route adds around what its service returns.
  * The imports are type-only: TypeScript erases them, so no server code reaches the browser.
  */
+import type { drinkSoon } from '#lib/server/features/bottles/drink-soon.js';
 import type { LabelPreset, StorageCase, StorageContainer } from '#lib/server/db/schema.js';
 import type { importJson } from '#lib/server/features/backup/json-import.js';
 import type {
@@ -114,6 +115,9 @@ export type ListedBottleDTO = WineGroupDTO['bottles'][number];
 
 /** GET /api/bottles: a bottle with its wine, format, case and origin. */
 export type BottleWithDefinitionDTO = ReturnType<typeof listBottlesWithDefinitions>[number];
+
+/** The counters and preview of /wines. */
+export type DrinkSoonDTO = ReturnType<typeof drinkSoon>;
 
 /** GET /api/bottles/to-drink: a bottle to drink soon, with its wine and its rank. */
 export type BottleToDrinkDTO = ReturnType<typeof listBottlesToDrink>[number];

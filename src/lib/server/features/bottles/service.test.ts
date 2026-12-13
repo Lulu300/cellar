@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { db } from '#lib/server/db/index.js';
-import { appSettings, wineBottles } from '#lib/server/db/schema.js';
+import { appSettings, wineBottles, wineFormats } from '#lib/server/db/schema.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import { BarcodeRangeError } from '#lib/shared/barcode.js';
 import { failWrites } from '../../../../test/failing-write';
@@ -9,6 +9,7 @@ import { bottleData, insertWineDefinition } from '../../../../test/wine';
 import { getBarcodeSettings, getNextBarcodeNumber } from '#lib/server/features/barcode/service.js';
 import { setAppSetting } from '#lib/server/features/settings/repository.js';
 import { createContainer } from '#lib/server/features/storage/service.js';
+import * as repository from './repository';
 import { createBottles, deleteWineBottle, updateBottles, updateWineBottle } from './service';
 
 let definitionId: string;
@@ -125,6 +126,23 @@ describe('updateBottles', () => {
         ...row,
         ...fields,
         updatedAt: expect.any(Date)
+    });
+
+    it('looks up each updated format once and returns the bottles in request order', () => {
+        db.insert(wineFormats).values({ id: 'magnum', name: 'Magnum' }).run();
+        const bottles = [
+            ...addBottles(50),
+            ...createBottles(bottleData(definitionId, { formatId: 'magnum' }), 50)
+        ].reverse();
+        const ids = bottles.map(({ id }) => id);
+        const lookup = vi.spyOn(repository, 'formatName');
+        onTestFinished(() => lookup.mockRestore());
+
+        const changed = updateBottles(ids, { notes: 'Gift' });
+        expect(changed.map(({ id, format }) => [id, format])).toEqual(
+            bottles.map(({ id, format }) => [id, format])
+        );
+        expect(lookup).toHaveBeenCalledTimes(2);
     });
 
     it('changes the status of 10 bottles and no other column', () => {

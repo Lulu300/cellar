@@ -1,9 +1,6 @@
 import { z } from 'zod';
-import {
-    createBottles,
-    listBottlesToDrink,
-    updateWineBottle
-} from '#lib/server/features/bottles/service.js';
+import { drinkSoon } from '#lib/server/features/bottles/drink-soon.js';
+import { createBottles, updateWineBottle } from '#lib/server/features/bottles/service.js';
 import {
     createDefinition,
     listWines,
@@ -27,10 +24,11 @@ import type { Actions, PageServerLoad } from './$types';
 // history grows.
 export const load: PageServerLoad = ({ depends }) => {
     depends(CELLAR);
+    const wines = listWines({ ownedOnly: true });
     return {
-        wines: listWines({ ownedOnly: true }),
+        wines,
         imageUrls: imageUrlsById(),
-        toDrink: listBottlesToDrink()
+        toDrink: drinkSoon(wines)
     };
 };
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageFields } from '#lib/shared/schemas/bottle-list.js';
 import { anyHolds } from '#lib/shared/names.js';
 import { changedParams } from '#lib/utils/pagination.js';
 import { ownedBottles, WINE_GROUP_SORT_KEYS } from '#lib/utils/wine-group-sort.js';
@@ -94,13 +95,19 @@ export type WineListQuery = z.output<typeof wineListQuerySchema>;
 
 const DEFAULT_QUERY = wineListQuerySchema.parse({});
 
-export function readWineListQuery(params: Iterable<[string, string]>): WineListQuery {
-    return wineListQuerySchema.parse(Object.fromEntries(params));
+const pagedQuery = wineListQuerySchema.extend(pageFields);
+
+export function readWineListQuery(params: Iterable<[string, string]>) {
+    return pagedQuery.parse(Object.fromEntries(params));
 }
 
 /** The URL parameters of these changes: a value back to its default leaves the URL. */
-export const wineListParams = (changes: Partial<WineListQuery>) =>
-    changedParams(changes, DEFAULT_QUERY);
+export function wineListParams(changes: Partial<WineListQuery>) {
+    const params = changedParams(changes, DEFAULT_QUERY);
+    // A view change shows the same rows. A new search or sort starts at the top.
+    if (Object.keys(params).some((key) => key !== 'view')) params.page = null;
+    return params;
+}
 
 /** The fields of a wine that the filters of the wine list read. */
 interface FilterWine {

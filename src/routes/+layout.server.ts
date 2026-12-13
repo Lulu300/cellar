@@ -1,6 +1,6 @@
 import {
     countBottlesByAvailability,
-    getWineShortages
+    countWineShortages
 } from '#lib/server/features/bottles/service.js';
 import {
     originHandlers,
@@ -26,7 +26,7 @@ export const load: LayoutServerLoad = async ({ depends, locals }) => {
         authenticated: locals.session !== null,
         accessCodeSet: await accessCodeExists(),
         // The counts of the navigation, and of the link to the bottles out of the cellar
-        shortageCount: (await getWineShortages()).length,
+        shortageCount: countWineShortages(),
         outOfCellarCount: countBottlesByAvailability(BottleAvailability.OUT_OF_CELLAR),
         // The wishlist's count, and the wish of each wine on it for the wine pages and the bottle
         // dialog

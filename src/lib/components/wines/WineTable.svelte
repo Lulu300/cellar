@@ -65,7 +65,14 @@
     {@const url = imageUrl(wine)}
     <!-- The name follows: the image adds nothing for a screen reader -->
     {#if url}
-        <img src={url} alt="" class="h-13 w-10 shrink-0 rounded-md object-cover" />
+        <img
+            src={url}
+            loading="lazy"
+            width="40"
+            height="52"
+            alt=""
+            class="h-13 w-10 shrink-0 rounded-md object-cover"
+        />
     {:else}
         <div
             class="flex h-13 w-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"

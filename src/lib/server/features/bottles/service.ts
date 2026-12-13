@@ -7,7 +7,6 @@ import { NotFoundError, ValidationError } from '#lib/server/http/errors.js';
 import type { BottleChanges, BottleInput } from '#lib/shared/schemas/bottle.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import {
-    compareDrinking,
     drinkingRank,
     endsBeforeStart,
     monthOf,
@@ -17,11 +16,19 @@ import {
 } from '#lib/shared/drinking.js';
 import { LONG_TEXT_MAX_LENGTH } from '#lib/shared/schemas/common.js';
 import type { BottleSortColumn, SortDirection } from '#lib/shared/schemas/bottle-list.js';
-import { sortBottles } from '#lib/utils/bottle-sort.js';
-import { compareText } from '#lib/utils/compare.js';
+import { bottleSortText } from '#lib/utils/bottle-sort.js';
+import { compareUrgency } from './drink-soon';
+import { compareText, compareValues } from '#lib/utils/compare.js';
 import {
+    bottlePageIds,
+    bottleTextKeys,
     cellarStatistics,
+    type BottleFilters,
+    bottleSearchKeys,
+    bottlesInOrder,
+    bottlesMatchingBarcode,
     countBottlesByAvailability,
+    countWineShortages,
     deleteBottle,
     deleteBottles,
     findBottles,
@@ -39,7 +46,12 @@ import {
 } from './repository';
 
 export {
+    type BottleFilters,
+    bottleSearchKeys,
+    bottlesInOrder,
+    bottlesMatchingBarcode,
     countBottlesByAvailability,
+    countWineShortages,
     listCaseDrinkingDates,
     listBottlesForAdmin,
     listBottlesNotConsumed,
@@ -198,13 +210,16 @@ export function updateBottles(
                 { ids: tooLong, bottles: tooLong.length, maximum: LONG_TEXT_MAX_LENGTH }
             );
         }
+        const formats = new Map<string, string>();
         return keepingCasesWithinCapacity(
             writes.map(({ fields }) => fields.storageCaseId),
             tx,
             (tx) =>
                 writes.map(({ id, fields }) => {
                     const bottle = updateBottle(id, fields, tx)!;
-                    return { ...bottle, format: formatName(bottle.formatId, tx) };
+                    const format = formats.get(bottle.formatId) ?? formatName(bottle.formatId, tx);
+                    formats.set(bottle.formatId, format);
+                    return { ...bottle, format };
                 })
         );
     });
@@ -222,9 +237,8 @@ export interface BottlePageRequest {
 /**
  * One page of the bottles of these availabilities, with how many there are and how many pages
  * they fill. A page past the last gives the last: bottles leave a list when their status changes.
- * SQLite would sort text by its bytes, capitals and accents apart: the bottles are sorted here, as
- * the tables of the browser sort them, then cut into pages. The id breaks ties, so that each
- * bottle shows on one page only.
+ * SQLite sorts dates and prices directly. For text, sort only the keys with the browser's
+ * comparator so that capitals and accents keep their place.
  */
 export function listBottlePage({
     availabilities,
@@ -233,11 +247,20 @@ export function listBottlePage({
     page,
     perPage
 }: BottlePageRequest) {
-    const all = sortBottles(listBottlesByAvailability(availabilities), { column: sort, direction });
-    const pageCount = Math.max(1, Math.ceil(all.length / perPage));
+    const byValue = sort === 'purchaseDate' || sort === 'consumedDate' || sort === 'purchasePrice';
+    const keys = byValue ? null : bottleTextKeys(availabilities, sort);
+    const total = keys?.length ?? countBottlesByAvailability(...availabilities);
+    const pageCount = Math.max(1, Math.ceil(total / perPage));
     const current = Math.min(page, pageCount);
-    const bottles = all.slice((current - 1) * perPage, current * perPage);
-    return { bottles, total: all.length, page: current, pageCount };
+    const offset = (current - 1) * perPage;
+    const ids = byValue
+        ? bottlePageIds(availabilities, sort, direction, perPage, offset)
+        : keys!
+              .sort((a, b) =>
+                  compareValues(bottleSortText(a.value), bottleSortText(b.value), direction)
+              )
+              .slice(offset, offset + perPage);
+    return { bottles: bottlesInOrder(ids), total, page: current, pageCount };
 }
 
 /** The bottles that the case holds, with their wine. Throws a NotFoundError for an unknown case. */
@@ -258,13 +281,7 @@ export function listBottlesToDrink(now: Month = monthOf(new Date())) {
             const rank = drinkingRank(bottle, now);
             return rank !== null && TO_DRINK.includes(rank) ? [{ ...bottle, rank }] : [];
         })
-        .sort(
-            (a, b) =>
-                compareDrinking(a, b, now) ||
-                compareText(a.definition.name, b.definition.name) ||
-                (a.vintage ?? 0) - (b.vintage ?? 0) ||
-                a.id.localeCompare(b.id)
-        );
+        .sort((a, b) => compareUrgency(a, b, now));
 }
 
 /** updateBottles for one bottle. */

@@ -1,4 +1,19 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import {
+    and,
+    asc,
+    count,
+    desc,
+    eq,
+    gt,
+    gte,
+    inArray,
+    isNotNull,
+    isNull,
+    lte,
+    ne,
+    or,
+    sql
+} from 'drizzle-orm';
 import type { Tx } from '#lib/server/db/connection.js';
 import { db } from '#lib/server/db/index.js';
 import { namingMissingReferences } from '#lib/server/db-errors.js';
@@ -20,6 +35,9 @@ import {
     type WineBottle
 } from '#lib/server/db/schema.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
+import { findBarcodeMatches } from '#lib/shared/barcode.js';
+import type { BottleSortColumn, SortDirection } from '#lib/shared/schemas/bottle-list.js';
+import { isoDate } from '#lib/utils/format.js';
 
 /** The fields of a bottle that a client sets. */
 export type BottleFields = Omit<NewWineBottle, 'id' | 'createdAt' | 'updatedAt'>;
@@ -140,20 +158,18 @@ export function listBottlesWithDefinitions(definitionId?: string) {
         .map(toBottleWithDefinition);
 }
 
+const heldInCase = (caseId: string) =>
+    and(
+        eq(wineBottles.storageCaseId, caseId),
+        eq(wineBottles.availability, BottleAvailability.AVAILABLE)
+    );
+
 /**
  * The bottles that a case holds, with their wine, format, case and origin: the available ones, as
  * caseLoads counts them; a bottle out of the cellar keeps its case without being in it.
  */
 export function listBottlesInCase(caseId: string) {
-    return bottlesWithDefinitions()
-        .where(
-            and(
-                eq(wineBottles.storageCaseId, caseId),
-                eq(wineBottles.availability, BottleAvailability.AVAILABLE)
-            )
-        )
-        .all()
-        .map(toBottleWithDefinition);
+    return bottlesWithDefinitions().where(heldInCase(caseId)).all().map(toBottleWithDefinition);
 }
 
 /** The bottles of these availabilities, with their wine, format, case and origin, by id. */
@@ -163,6 +179,141 @@ export function listBottlesByAvailability(availabilities: BottleAvailability[]) 
         .orderBy(asc(wineBottles.id))
         .all()
         .map(toBottleWithDefinition);
+}
+
+/**
+ * Load only the requested bottles in the order of the page or barcode matches. A short suffix
+ * can match more codes than SQLite allows bound parameters, so pass the ids as one JSON array.
+ */
+export function bottlesInOrder(rows: { id: string }[]) {
+    if (!rows.length) return [];
+    const ids = JSON.stringify(rows.map(({ id }) => id));
+    return bottlesWithDefinitions()
+        .innerJoin(sql`json_each(${ids}) as requested`, sql`requested.value = ${wineBottles.id}`)
+        .orderBy(sql`requested.key`)
+        .all()
+        .map(toBottleWithDefinition);
+}
+
+export function bottlesMatchingBarcode(code: string) {
+    // The unique index answers a scan without reading the other codes.
+    const exact = bottlesWithDefinitions().where(eq(wineBottles.barcode, code)).get();
+    if (exact) return [toBottleWithDefinition(exact)];
+
+    const codes = db
+        .select({ id: wineBottles.id, barcode: sql<string>`${wineBottles.barcode}` })
+        .from(wineBottles)
+        .where(isNotNull(wineBottles.barcode))
+        .orderBy(sql`rowid`)
+        .all();
+    return bottlesInOrder(findBarcodeMatches(codes, code));
+}
+
+export interface BottleFilters {
+    caseId?: string;
+    availability?: BottleAvailability;
+    consumedFrom?: Date | null;
+    consumedTo?: Date | null;
+    purchasedFrom?: Date | null;
+    purchasedTo?: Date | null;
+    optimumFrom?: number;
+    optimumTo?: number;
+}
+
+/** Only the fields needed to sort matching bottles before loading a page. Dates are UTC days. */
+export function bottleSearchKeys(filters: BottleFilters) {
+    const consumed = sql<string | null>`date(${wineBottles.consumedDate}, 'unixepoch')`;
+    const purchased = sql<string | null>`date(${wineBottles.purchaseDate}, 'unixepoch')`;
+    const {
+        caseId,
+        availability,
+        consumedFrom,
+        consumedTo,
+        purchasedFrom,
+        purchasedTo,
+        optimumFrom,
+        optimumTo
+    } = filters;
+    return db
+        .select({
+            id: wineBottles.id,
+            name: wineDefinitions.name,
+            consumedDate: consumed,
+            purchaseDate: purchased
+        })
+        .from(wineBottles)
+        .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
+        .where(
+            and(
+                caseId ? heldInCase(caseId) : undefined,
+                availability ? eq(wineBottles.availability, availability) : undefined,
+                consumedFrom ? gte(consumed, isoDate(consumedFrom)) : undefined,
+                consumedTo ? lte(consumed, isoDate(consumedTo)) : undefined,
+                purchasedFrom ? gte(purchased, isoDate(purchasedFrom)) : undefined,
+                purchasedTo ? lte(purchased, isoDate(purchasedTo)) : undefined,
+                optimumFrom === undefined ? undefined : gte(wineBottles.optimum, optimumFrom),
+                optimumTo === undefined ? undefined : lte(wineBottles.optimum, optimumTo)
+            )
+        )
+        .all();
+}
+
+type ValueSort = 'purchaseDate' | 'consumedDate' | 'purchasePrice';
+
+export function bottlePageIds(
+    availabilities: BottleAvailability[],
+    sort: ValueSort,
+    direction: SortDirection,
+    limit: number,
+    offset: number
+) {
+    const column = wineBottles[sort];
+    const order = direction === 'asc' ? asc : desc;
+    return db
+        .select({ id: wineBottles.id })
+        .from(wineBottles)
+        .where(inArray(wineBottles.availability, availabilities))
+        .orderBy(isNull(column), order(column), asc(wineBottles.id))
+        .limit(limit)
+        .offset(offset)
+        .all();
+}
+
+/** The id breaks ties in the stable text sort, just as in the SQL sort of dates and prices. */
+export function bottleTextKeys(
+    availabilities: BottleAvailability[],
+    sort: Exclude<BottleSortColumn, ValueSort>
+) {
+    const columns = {
+        definition: wineDefinitions.name,
+        location: storageCases.name,
+        origin: origins.name,
+        format: wineFormats.name,
+        barcode: wineBottles.barcode,
+        availability: wineBottles.availability
+    };
+    const query = db
+        .select({ id: wineBottles.id, value: columns[sort] })
+        .from(wineBottles)
+        .where(inArray(wineBottles.availability, availabilities))
+        .orderBy(asc(wineBottles.id))
+        .$dynamic();
+    switch (sort) {
+        case 'definition':
+            return query
+                .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
+                .all();
+        case 'location':
+            return query
+                .leftJoin(storageCases, eq(wineBottles.storageCaseId, storageCases.id))
+                .all();
+        case 'origin':
+            return query.leftJoin(origins, eq(wineBottles.originId, origins.id)).all();
+        case 'format':
+            return query.innerJoin(wineFormats, eq(wineBottles.formatId, wineFormats.id)).all();
+        default:
+            return query.all();
+    }
 }
 
 /**
@@ -189,12 +340,12 @@ export function listCaseDrinkingDates() {
         .all();
 }
 
-/** How many bottles have this availability. */
-export function countBottlesByAvailability(availability: BottleAvailability): number {
+/** How many bottles have one of these availabilities. */
+export function countBottlesByAvailability(...availabilities: BottleAvailability[]): number {
     return db
         .select({ count: count() })
         .from(wineBottles)
-        .where(eq(wineBottles.availability, availability))
+        .where(inArray(wineBottles.availability, availabilities))
         .get()!.count;
 }
 
@@ -461,6 +612,23 @@ export async function cellarStatistics() {
     };
 }
 
+const availableCount = sql<number>`COUNT(CASE WHEN ${wineBottles.availability} = 'available' THEN 1 END)`;
+const hasTarget = gt(wineDefinitions.targetQuantity, 0);
+const belowTarget = sql`${availableCount} < ${wineDefinitions.targetQuantity}`;
+
+/** The navigation only needs the count, without prices or wine details. */
+export function countWineShortages() {
+    const short = db
+        .select({ id: wineDefinitions.id })
+        .from(wineDefinitions)
+        .leftJoin(wineBottles, eq(wineDefinitions.id, wineBottles.definitionId))
+        .where(hasTarget)
+        .groupBy(wineDefinitions.id)
+        .having(belowTarget)
+        .as('short');
+    return db.select({ count: count() }).from(short).get()!.count;
+}
+
 /**
  * The wines with fewer available bottles than their target quantity, with their bottle counts and
  * prices. A wine without a target is left out, and one with a target of 0 is never short.
@@ -487,7 +655,7 @@ export async function winesBelowTarget() {
             classification: wineClassifications.name,
 
             // Current bottle count (available bottles only)
-            currentCount: sql<number>`COALESCE(COUNT(CASE WHEN ${wineBottles.availability} = 'available' THEN 1 END), 0)`,
+            currentCount: availableCount,
 
             // Total bottle count (all bottles including consumed/out of cellar)
             totalCount: sql<number>`COALESCE(COUNT(${wineBottles.id}), 0)`,
@@ -512,7 +680,7 @@ export async function winesBelowTarget() {
         .leftJoin(wineClassifications, eq(wineDefinitions.classificationId, wineClassifications.id))
         .leftJoin(wineBottles, eq(wineDefinitions.id, wineBottles.definitionId))
         .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
-        .where(isNotNull(wineDefinitions.targetQuantity))
+        .where(hasTarget)
         .groupBy(
             wineDefinitions.id,
             wineDefinitions.name,
@@ -526,9 +694,7 @@ export async function winesBelowTarget() {
             wineColors.color,
             wineClassifications.name
         )
-        .having(
-            sql`COALESCE(COUNT(CASE WHEN ${wineBottles.availability} = 'available' THEN 1 END), 0) < ${wineDefinitions.targetQuantity}`
-        );
+        .having(belowTarget);
 
     return shortageData;
 }

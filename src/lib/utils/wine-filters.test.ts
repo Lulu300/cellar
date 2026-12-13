@@ -58,9 +58,23 @@ describe('the URL of the wine list', () => {
         ).toMatchObject({ sort: 'price', dir: 'desc', view: 'list' });
     });
 
+    it('bounds pagination and keeps a page only for a change of view', () => {
+        expect(readWineListQuery(new URLSearchParams('page=-2&perPage=50000'))).toMatchObject({
+            page: 1,
+            perPage: 50
+        });
+        expect(readWineListQuery(new URLSearchParams('page=3&perPage=25'))).toMatchObject({
+            page: 3,
+            perPage: 25
+        });
+        expect(wineListParams({ view: 'list' })).toEqual({ view: 'list' });
+        expect(wineListParams({ search: 'rouge' })).toEqual({ search: 'rouge', page: null });
+    });
+
     it('leaves out of the URL a value back to its default', () => {
         expect(wineListParams({ search: 'Bug04', type: '', sort: 'name', dir: 'desc' })).toEqual({
             search: 'Bug04',
+            page: null,
             type: null,
             sort: null,
             dir: 'desc'

@@ -17,6 +17,15 @@ export type SortDirection = 'asc' | 'desc';
 export const PAGE_SIZES = [25, 50, 75, 100] as const;
 const DEFAULT_PAGE_SIZE = 50;
 
+/** Shared by the wine list and the bottle tables. */
+export const pageFields = {
+    page: z.coerce.number().int().min(1).catch(1),
+    perPage: z.coerce
+        .number()
+        .refine((size) => (PAGE_SIZES as readonly number[]).includes(size))
+        .catch(DEFAULT_PAGE_SIZE)
+};
+
 /** The query of a URL, as `URL.searchParams` and the page state of SvelteKit give it. */
 export type QueryParams = Pick<URLSearchParams, 'get'> & Iterable<[string, string]>;
 
@@ -41,11 +50,7 @@ export function parsePageQuery<Column extends string>(
     const schema = z.object({
         sort: z.enum(columns).catch(defaultSort),
         dir: z.enum(['asc', 'desc']).optional().catch(undefined),
-        page: z.coerce.number().int().min(1).catch(1),
-        perPage: z.coerce
-            .number()
-            .refine((size) => (PAGE_SIZES as readonly number[]).includes(size))
-            .catch(DEFAULT_PAGE_SIZE)
+        ...pageFields
     });
     const { sort, dir, page, perPage } = schema.parse(Object.fromEntries(params));
     const direction = (params.get('sort') === sort && dir) || defaultDirection(sort);

@@ -239,4 +239,74 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(wine).toBeInViewport();
     await expect(wine).toHaveAttribute('aria-invalid', 'true');
     await expect(wine).toHaveAccessibleDescription(/Required/);
+
+    // A cold visit with photos hidden must not fetch the label, even before hydration.
+    const requests: string[] = [];
+    await page.route('**/uploads/wines/**', (route) => {
+        requests.push(route.request().url());
+        return route.continue();
+    });
+    await page.evaluate(() => localStorage.setItem('wine-cellar-show-images', 'false'));
+    await page.goto('/wines?view=cards', { waitUntil: 'networkidle' });
+    await expect(short).toBeVisible();
+    const photos = page.locator('#show-images-toggle');
+    await expect(photos).toHaveAttribute('aria-checked', 'false');
+    expect(requests).toEqual([]);
+    await photos.click();
+    const label = short.getByRole('img', { name: 'Château Journey' });
+    await expect(label).toHaveAttribute('loading', 'lazy');
+    await label.scrollIntoViewIfNeeded();
+    await expect
+        .poll(() => label.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBeGreaterThan(0);
+
+    // Keep the labelled wine on the second page of this search. Scanning still finds it
+    // from the first page, and changing the view preserves the page number.
+    const wines: {
+        definition: {
+            name: string;
+            id: string;
+            appellationId: string;
+            typeId: string;
+            colorId: string;
+        };
+        bottles: { formatId: string }[];
+    }[] = await (await page.request.get('/api/wines')).json();
+    const journey = wines.find(({ definition }) => definition.name === 'Château Journey')!;
+    const { id, appellationId, typeId, colorId } = journey.definition;
+    const headers = { Origin: new URL(page.url()).origin };
+    const barcode = 'JOURNEY-987654';
+    await expect(
+        await page.request.post('/api/bottles', {
+            headers,
+            data: { definitionId: id, formatId: journey.bottles[0].formatId, barcode }
+        })
+    ).toBeOK();
+    for (let i = 1; i <= 25; i++) {
+        await expect(
+            await page.request.post('/api/definitions', {
+                headers,
+                data: { name: 'Château Journey ' + i, appellationId, typeId, colorId }
+            })
+        ).toBeOK();
+    }
+    await page.goto('/wines?search=Journey&sort=name&dir=desc&view=cards&perPage=25', {
+        waitUntil: 'networkidle'
+    });
+    const original = page.getByRole('link', { name: 'Château Journey', exact: true });
+    await expect(original).toHaveCount(0);
+    await page.locator('#barcode').fill(barcode);
+    await page.locator('#barcode').press('Enter');
+    await expect(page.getByRole('dialog')).toContainText(barcode);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Next', exact: true }).first().click();
+    await expect(original).toBeVisible();
+    await page.getByRole('radio', { name: 'List', exact: true }).click();
+    await expect.poll(() => query().get('view')).toBe('list');
+    await expect.poll(() => query().get('page')).toBe('2');
+    await expect(original).toBeVisible();
+    await page.getByRole('button', { name: 'Previous', exact: true }).first().click();
+    await expect(original).toHaveCount(0);
+    await page.getByLabel('Search', { exact: true }).fill('Château Cancelled');
+    await expect(page.getByRole('link', { name: 'Château Cancelled', exact: true })).toBeVisible();
 });

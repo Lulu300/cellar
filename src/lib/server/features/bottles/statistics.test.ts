@@ -11,7 +11,7 @@ import {
 } from '#lib/server/db/schema.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import { insertBottles, insertProducer, insertWineDefinition } from '../../../../test/wine';
-import { getStatistics, getWineShortages } from './service';
+import { countWineShortages, getStatistics, getWineShortages } from './service';
 
 const { AVAILABLE, OUT_OF_CELLAR, CONSUMED } = BottleAvailability;
 const now = new Date();
@@ -67,7 +67,9 @@ describe('getWineShortages', () => {
         await addBottles(wine, 1, { availability: OUT_OF_CELLAR });
         await addBottles(wine, 1, { availability: CONSUMED });
 
-        expect(await getWineShortages()).toEqual([
+        const shortages = await getWineShortages();
+        expect(countWineShortages()).toBe(shortages.length);
+        expect(shortages).toEqual([
             expect.objectContaining({
                 id: 'short',
                 currentCount: 1,
@@ -85,7 +87,9 @@ describe('getWineShortages', () => {
         await addWine('zero target', { targetQuantity: 0 });
         await addBottles(await addWine('enough', { targetQuantity: 1 }), 1);
 
-        expect(await getWineShortages()).toEqual([
+        const shortages = await getWineShortages();
+        expect(countWineShortages()).toBe(shortages.length);
+        expect(shortages).toEqual([
             expect.objectContaining({
                 id: 'empty',
                 currentCount: 0,
@@ -104,6 +108,7 @@ describe('getWineShortages', () => {
 
         const names = (await getWineShortages()).map((wine) => wine.name);
 
+        expect(countWineShortages()).toBe(names.length);
         expect(names).toEqual(['Échezeaux', 'alpha', 'Zeta']);
     });
 });

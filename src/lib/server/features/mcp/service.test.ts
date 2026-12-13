@@ -269,6 +269,45 @@ describe('listBottles', () => {
         expect(idsOf(list({ availability: BottleAvailability.OUT_OF_CELLAR }))).toEqual(['out']);
     });
 
+    it('compares UTC days for both filtering and sorting, then breaks ties by wine and id', async () => {
+        const morning = day('2025-01-02T00:00:00Z');
+        const evening = day('2025-01-02T23:59:59Z');
+        await insertBottles(margaux, [
+            { id: 'b', availability: 'consumed', consumedDate: evening, purchaseDate: morning },
+            { id: 'a', availability: 'consumed', consumedDate: morning, purchaseDate: morning },
+            {
+                id: 'c',
+                definitionId: barolo,
+                availability: 'consumed',
+                consumedDate: morning,
+                purchaseDate: evening
+            },
+            {
+                id: 'previous',
+                availability: 'consumed',
+                consumedDate: morning,
+                purchaseDate: day('2025-01-01T23:59:59Z')
+            },
+            {
+                id: 'next',
+                availability: 'consumed',
+                consumedDate: day('2025-01-03'),
+                purchaseDate: morning
+            }
+        ]);
+        const bounds = {
+            consumedFrom: evening,
+            consumedTo: morning,
+            purchasedFrom: evening,
+            purchasedTo: morning
+        };
+        expect(idsOf(list(bounds))).toEqual(['c', 'a', 'b']);
+        expect(list({ ...bounds, offset: 1, limit: 1 })).toMatchObject({
+            total: 3,
+            bottles: [{ id: 'a' }]
+        });
+    });
+
     it('returns at most `limit` bottles from `offset`, and counts them all', () => {
         expect(list({ limit: 2 })).toMatchObject({
             total: 5,

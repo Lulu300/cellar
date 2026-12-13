@@ -83,9 +83,14 @@
             {#if imageUrl}
                 <img
                     src={imageUrl}
+                    loading="lazy"
+                    width="100"
+                    height="140"
                     alt={wine.name}
                     class="h-35 w-25 shrink-0 rounded-md object-cover"
                 />
+            {:else if wine.imageId}
+                <div class="h-35 w-25 shrink-0 rounded-md bg-muted" aria-hidden="true"></div>
             {:else}
                 <div
                     class="flex h-35 w-25 shrink-0 flex-col items-center justify-center gap-1 rounded-md bg-muted p-1 text-center text-[10px] text-muted-foreground"

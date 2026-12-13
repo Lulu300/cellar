@@ -75,7 +75,7 @@
     </div>
 </div>
 
-<DrinkSoonBanner bottles={data.toDrink} />
+<DrinkSoonBanner summary={data.toDrink} />
 
 <WineListView
     wineList={data.wines}

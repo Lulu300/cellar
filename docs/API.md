@@ -2708,6 +2708,8 @@ README-Docker says how to set up an assistant (see
 
 The tools that read:
 
+<!-- mcp:read -->
+
 - `search_wines`: finds wines.
   - **Parameters:** `query`: string, optional, at most 500 characters: words that the wine must all
     hold, capitals, accents and the kind of apostrophe aside, in its name, producer, color, type, classification,
@@ -2805,6 +2807,8 @@ read-only token gets `isError: true` with the text "This MCP token is read-only:
 allowed in Cellar, under Admin › Settings › MCP access.", and nothing changes. They check their
 arguments with the rules of the API and refuse an argument they do not know, so that a misspelt
 one is not dropped; each one writes all or nothing.
+
+<!-- mcp:write -->
 
 - `add_wine`: creates a wine, without bottles.
   - **Parameters:** the [wine fields](#wine-fields) but `imageId`: `name`, `appellationId` (from
@@ -2940,6 +2944,8 @@ one is not dropped; each one writes all or nothing.
   - **Parameters:** `bottleIds` as above.
   - **Answer:** `{ "deleted": [<bottleId>, …] }`.
   - **Refusals:** an unknown bottle, which deletes none.
+
+<!-- mcp:end -->
 
 No tool reaches the admin: backups, restore, wipe, imports and the access code stay out of the MCP
 server.

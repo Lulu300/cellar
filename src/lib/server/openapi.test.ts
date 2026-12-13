@@ -4,21 +4,9 @@ import { LONG_TEXT_MAX_LENGTH, NAME_MAX_LENGTH } from '#lib/shared/schemas/commo
 import { GRAPE_MAX_LENGTH } from '#lib/shared/schemas/wine.js';
 import { apiRoutes } from '../../test/api-routes';
 import { fakeEvent } from '../../test/event';
-import { openApiDocument, openApiPath } from './openapi';
+import { document, operationOf } from '../../test/openapi';
+import { openApiPath } from './openapi';
 import { requiresSession } from './session';
-
-type Schema = { properties: Record<string, Schema>; items: Schema; maxLength?: number };
-
-interface OperationObject {
-    security: Record<string, string[]>[];
-    requestBody?: { content: Record<string, { schema: Schema }> };
-}
-
-const document = openApiDocument();
-const paths = document.paths as Record<string, Record<string, OperationObject>>;
-
-const operationOf = (method: string, routeId: string) =>
-    paths[openApiPath(routeId)]?.[method.toLowerCase()];
 
 const jsonBodyOf = (method: string, routeId: string) =>
     operationOf(method, routeId)!.requestBody!.content['application/json'].schema;
@@ -33,7 +21,7 @@ describe('the OpenAPI description', () => {
     });
 
     it('describes every route and method of the API, and nothing else', () => {
-        const described = Object.entries(paths).flatMap(([path, operations]) =>
+        const described = Object.entries(document.paths).flatMap(([path, operations]) =>
             Object.keys(operations).map((method) => `${method.toUpperCase()} ${path}`)
         );
         const inCode = apiRoutes.map(({ method, routeId }) => `${method} ${openApiPath(routeId)}`);

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createBottles } from '#lib/server/features/bottles/service.js';
 import { setAppSetting } from '#lib/server/features/settings/repository.js';
 import { fakeEvent } from '../../../../test/event';
+import { expectOpenApiSuccess } from '../../../../test/openapi';
 import { bottleData, insertWineDefinition } from '../../../../test/wine';
 import { POST } from './+server';
 
@@ -29,7 +30,7 @@ describe('POST /api/barcode/csv', () => {
     it('fills in the bottles that already have a code of the range', async () => {
         const response = await exportCsv({ startNumber: 1, count: 3 });
 
-        expect(response.status).toBe(200);
+        expectOpenApiSuccess('POST', '/api/barcode/csv', response, 200);
         expect((await response.text()).trim().split('\n')).toEqual([
             'barcode,wine_name,producer,appellation,vintage,wine_type,color,location',
             'CV00000001,Château Margaux,,Margaux,2015,Still,Red,',

@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '#lib/server/db/index.js';
 import { producers, wineDefinitions } from '#lib/server/db/schema.js';
 import { fakeEvent } from '../../../test/event';
+import { expectOpenApiSuccess } from '../../../test/openapi';
 import { insertProducer, insertWineDefinition } from '../../../test/wine';
 import { POST as MERGE } from '../admin/merge-producers/+server';
 import { DELETE, GET as GET_ONE, PUT } from './[id]/+server';
@@ -59,15 +60,16 @@ describe('/api/producers', () => {
             name: 'Château  Margaux',
             website: 'https://margaux.example'
         });
-        expect(created.status).toBe(201);
+        expectOpenApiSuccess('POST', '/api/producers', created, 201);
         const producer = await created.json();
         expect(producer).toMatchObject({ name: 'Château Margaux', wineCount: 0 });
 
         const again = await post({ name: 'chateau margaux' });
-        expect(again.status).toBe(200);
+        expectOpenApiSuccess('POST', '/api/producers', again, 200);
         expect((await again.json()).id).toBe(producer.id);
 
         const list = await GET(fakeEvent<Parameters<typeof GET>[0]>({ routeId: '/api/producers' }));
+        expectOpenApiSuccess('GET', '/api/producers', list, 200);
         expect((await list.json()).map((row: { name: string }) => row.name)).toEqual([
             'Château Margaux'
         ]);
@@ -82,7 +84,7 @@ describe('/api/producers', () => {
         expect(details.wines.map((wine: { id: string }) => wine.id)).toEqual(['margaux']);
 
         const changed = await put(id, { name: 'Margaux SA', description: 'An estate' });
-        expect(changed.status).toBe(200);
+        expectOpenApiSuccess('PUT', '/api/producers/[id]', changed, 200);
         expect(await changed.json()).toMatchObject({ description: 'An estate' });
 
         expect((await getOne('nobody')).status).toBe(404);
@@ -101,7 +103,7 @@ describe('/api/producers', () => {
         });
 
         db.update(wineDefinitions).set({ producerId: null }).run();
-        expect((await remove(id)).status).toBe(204);
+        expectOpenApiSuccess('DELETE', '/api/producers/[id]', await remove(id), 204);
     });
 });
 

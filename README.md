@@ -77,7 +77,7 @@ Cellar runs from its published image, `ghcr.io/lulu300/cellar`, with Docker and 
 
 ## Development
 
-Use Node 26 and pnpm 12. `packageManager` in `package.json` pins the exact pnpm version (`npx -y pnpm@<that version> …` works if pnpm is not installed), and `pnpm install` refuses other Node versions.
+Use the Node version in `.nvmrc` and the pnpm version pinned by `packageManager` in `package.json`. Without pnpm, use `npx -y "$(node -p "require('./package.json').packageManager")" …` from the checkout.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -86,24 +86,23 @@ pnpm dev
 
 The development server creates its database in `data/cellar.db`, relative to the working directory (`DATA_DIR` or `DATABASE_PATH` move it). To save changes, choose an access code first: the app asks for the setup token that the `pnpm dev` terminal prints.
 
-Before a commit, run the checks that CI runs (`.github/workflows/ci.yml`), in its order:
+### Verification
 
-```sh
-pnpm db:generate                # CI fails if this adds a migration: commit it with schema.ts
-pnpm check                      # type-check
-pnpm lint                       # Prettier and ESLint (pnpm format fixes the formatting)
-pnpm test                       # Vitest
-pnpm i18n:check                 # translations, see below
-pnpm knip                       # unused files, exports and dependencies
-pnpm build                      # production server
-node scripts/check-origin.mjs   # the built server applies ORIGIN, refuses cross-site writes, answers /
-pnpm test:e2e                   # end-to-end journeys in Chromium, against the built server
-```
+- Before each commit, stage the changes and run `pnpm run verify:commit`. It checks the tool versions, Git index, types, formatting and lint. Only the data check reads the index. The other checks see the files in the worktree.
+- Before handing off the rebased branch, run `pnpm run verify`. Install Chromium once with `pnpm exec playwright install chromium`. The two built-server checks need free ports 3999 and 4421. Both use temporary data.
+- CI runs the same `verify:server` script as the local verification, with independent Chromium and Docker health checks. See [the workflow](.github/workflows/ci.yml) and [package scripts](package.json). Run an individual failing step again by name. Use `pnpm format` to apply Prettier.
 
-`pnpm i18n:check` fails on a translation key that is missing, defined twice, in one locale only, unused or not written out (`m['key']`), on a value that is not text (a nested object or a number in a locale file), on a plural made by hand, on the same text under two keys, on text with `...` instead of …, in either locale, on French text with `'` or `"` instead of ’ and « », and on text written in a component instead of the locale files. `pnpm test:e2e` needs Chromium once: `pnpm exec playwright install chromium`. CI also builds the Docker image and waits until it is healthy (`scripts/check-image.sh <image>`).
+For an optional local safeguard, `git -c core.hooksPath=.githooks commit` runs the data check on that commit. To enable it for this checkout, use `git config --local core.hooksPath .githooks` **only if you have no existing hooks**. This setting applies to all linked worktrees. Remove it with `git config --local --unset core.hooksPath`. The hook does not run lint a second time.
 
 Start the built server with `ORIGIN=http://localhost:3000 BODY_SIZE_LIMIT=512M node server.js`. `node build` alone ignores `ORIGIN`, so every save would fail with 403, sends no header that forbids framing, and cuts an upload that takes more than 5 minutes. Without `BODY_SIZE_LIMIT`, which the Docker image sets to `512M`, the server refuses any request body over 512 KB with 413, such as a backup to restore, a ZIP to import or an image to upload.
 
-After a change to `src/lib/server/db/schema.ts`, create a migration with `pnpm db:generate`.
+### Working on Cellar
+
+- Routes use domain services under `src/lib/server/features/`. Only server code accesses SQLite. Use `#lib` imports with file extensions and the shared `db`. Keep request schemas shared by forms in `src/lib/shared/schemas/`. Server diagnostics use `debugLogger` for opt-in details.
+- Use Svelte 5 runes, place components under their domain in `src/lib/components/` and reserve `ui/` for the shadcn CLI. Put flat ICU messages in both files under `src/lib/i18n/locales/`. Reuse common messages and call `m['literal.key']()` from `#lib/paraglide/messages.js`. Run `pnpm i18n:check` for diagnostics.
+- Put Vitest tests beside the code. Each file gets a migrated temporary database via `src/test/setup.ts`. Extend existing journeys in `e2e/` for cross-screen behaviour. Run a focused suite with `pnpm exec vitest run <path>`.
+- After changing `src/lib/server/db/schema.ts`, run `pnpm db:generate` and commit the new migration with the schema. Verification regenerates in a temporary directory, compares existing migrations with `develop` or `origin/develop` and accepts an explicit `MIGRATION_BASE` revision in CI. Before starting the planned `feat/tasting` integration branch, configure its pull requests to compare against `develop` so that only its provisional migrations can be regenerated (roadmap P20).
+- Update the operations in `src/lib/server/openapi.ts` when request schemas, statuses or response formats change. Run `pnpm openapi` and compare the real responses with the documented contract in the route tests.
+- Look up a roadmap task, phase or topic with `node docs/roadmap/build.mjs --show FEAT-15` (or `P20`, or a quoted phrase). Check generated text without writing files with `node docs/roadmap/build.mjs --check`.
 
 Contributors and coding agents follow [AGENTS.md](AGENTS.md): conventions, branches, tests and review. [RELEASING.md](RELEASING.md) describes how versions are published.

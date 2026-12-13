@@ -38,7 +38,7 @@ jobs:
       labels: ${{ steps.meta.outputs.labels }}
       notes: ${{ steps.notes.outputs.notes }}
     steps:
-      # Keep the action versions in step with ci.yml. Updating a pinned action: see AGENTS.md.
+      # Keep the action versions in step with ci.yml. Updating a pinned action: see RELEASING.md.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

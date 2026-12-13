@@ -6,13 +6,7 @@ Revue du code du 2026-10-08, commit `556c7bb`. Ce fichier est la version pour le
 - Page de suivi, en lecture seule : `node docs/roadmap/build.mjs`, puis ouvrez `docs/roadmap/roadmap.html` (non versionnée).
 - Rapports détaillés, avec `fichier:ligne` et scénarios : `docs/roadmap/reviews/` (les références `review-N-*.md#X` des tâches y renvoient).
 - Les numéros de ligne datent de l’audit : revérifiez-les avant de modifier le code.
-
-## Règles pour les agents
-
-1. Une tâche par branche, créée depuis `develop` et mergée dans `develop` (rebase puis fast-forward). `main` ne reçoit que les versions publiées. Respectez les dépendances (`Dépend de`).
-2. Avant de coder, relisez la section citée dans `Sources` et vérifiez que le problème existe toujours.
-3. La tâche est terminée quand son critère d’acceptation est vérifié et que `pnpm check`, ainsi que `pnpm test` et `pnpm lint` une fois en place (QA-01, QA-02), passent.
-4. Avant le merge dans `develop`, passez la tâche à « Fait » dans un dernier commit de la branche : `node docs/roadmap/status.mjs <ID> done "<note>"`, la note donnant le numéro de la PR ou la plage de commits, puis commitez `status.json` et `ROADMAP.md`.
+- Consignes de travail et de validation : [AGENTS.md](../../AGENTS.md).
 
 ## Décisions prises
 

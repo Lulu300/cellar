@@ -17,6 +17,18 @@ const svelteConfig = loaded.config;
 
 const ignoreFile = (name) => includeIgnoreFile(fileURLToPath(new URL(name, import.meta.url)));
 
+const applicationImports = [
+    {
+        group: ['better-sqlite3'],
+        allowTypeImports: true,
+        message: 'Use the shared db from #lib/server/db/index.js.'
+    },
+    {
+        group: ['svelte/store'],
+        message: 'Use Svelte 5 runes for application state.'
+    }
+];
+
 export default defineConfig(
     ignoreFile('./.gitignore'),
     // Shared with Prettier, so both tools skip the same files.
@@ -43,6 +55,18 @@ export default defineConfig(
         }
     },
     {
+        files: ['src/**'],
+        ignores: [
+            '**/*.test.ts',
+            'src/lib/components/ui/**',
+            'src/lib/server/db/connection.ts',
+            'src/lib/server/db-errors.ts'
+        ],
+        rules: {
+            '@typescript-eslint/no-restricted-imports': ['error', { patterns: applicationImports }]
+        }
+    },
+    {
         // Routes go through the services of src/lib/server/features: only they reach the
         // database. Types stay importable, such as the row types that pages show.
         files: ['src/routes/**'],
@@ -52,6 +76,7 @@ export default defineConfig(
                 'error',
                 {
                     patterns: [
+                        ...applicationImports,
                         {
                             // `#` starts a comment in these gitignore-style patterns.
                             group: [
@@ -59,8 +84,7 @@ export default defineConfig(
                                 '$lib/server/db/*',
                                 '**/lib/server/db/*',
                                 'drizzle-orm',
-                                'drizzle-orm/*',
-                                'better-sqlite3'
+                                'drizzle-orm/*'
                             ],
                             allowTypeImports: true,
                             message:
@@ -80,7 +104,7 @@ export default defineConfig(
     },
     {
         // The server logs to the container's output, and command-line scripts report through the
-        // console (log convention in AGENTS.md).
+        // console.
         files: [
             'src/lib/server/**',
             'src/**/*.server.ts',

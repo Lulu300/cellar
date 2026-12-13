@@ -1,4 +1,4 @@
-# The official Node.js image, pinned by digest: a tag can be moved. Updating it: see AGENTS.md.
+# The official Node.js image, pinned by digest: a tag can be moved. Updating it: see RELEASING.md.
 # .nvmrc names the same version, which CI tests with.
 ARG NODE_IMAGE=node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
 

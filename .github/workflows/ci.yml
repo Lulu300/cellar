@@ -18,10 +18,12 @@ jobs:
     # Far above a normal run: this stops a hung test long before the 6-hour default.
     timeout-minutes: 15
     steps:
-      # Keep the action versions in step with release.yml. Updating a pinned action: see AGENTS.md.
+      # Keep the action versions in step with release.yml. Updating a pinned action: see RELEASING.md.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Compare committed migrations with the base of this change.
+          fetch-depth: 0
           # Nothing is pushed with git; keeps the token away from dependency code.
           persist-credentials: false
 
@@ -39,35 +41,11 @@ jobs:
           npm install -g "$(node -p "require('./package.json').packageManager")"
           pnpm install --frozen-lockfile
 
-      # The tests migrate from drizzle/, so a schema.ts change without its migration would pass them
-      # and reach no installed database.
-      - name: Check that the migrations match schema.ts
-        run: |
-          pnpm db:generate
-          git diff --exit-code drizzle/
-
-      - name: Type-check
-        run: pnpm check
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Test
-        run: pnpm test
-
-      - name: Check translations
-        run: pnpm i18n:check
-
-      - name: Find unused files, exports and dependencies
-        run: pnpm knip
-
-      - name: Build
-        run: pnpm build
-
-      # server.js applies ORIGIN, which adapter-node no longer reads: without it every write over
-      # plain http would get 403.
-      - name: Check ORIGIN and CSRF on the built app
-        run: node scripts/check-origin.mjs
+      - name: Verify the project and the built server
+        env:
+          # Tag pushes call this workflow from release.yml. Their before value can be all zeros.
+          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || (github.ref_type == 'branch' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || 'HEAD^' }}
+        run: pnpm run verify:server
 
   # Same check as release.yml runs before it pushes an image, so that a Dockerfile that builds an
   # image that does not start fails the pull request rather than the release.

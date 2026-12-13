@@ -7,7 +7,7 @@ export default defineConfig({
     testDir: 'e2e',
     // The journeys share one server and one database, and one of them wipes the cellar.
     workers: 1,
-    forbidOnly: !!process.env.CI,
+    forbidOnly: true,
     reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
     use: {
         baseURL: origin,

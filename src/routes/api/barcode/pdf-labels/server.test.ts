@@ -5,6 +5,7 @@ import { setAppSetting } from '#lib/server/features/settings/repository.js';
 import { generateCODE128Pattern } from '#lib/shared/barcode.js';
 import type { LabelLayout } from '#lib/shared/schemas/label.js';
 import { fakeEvent } from '../../../../test/event';
+import { expectOpenApiSuccess } from '../../../../test/openapi';
 import { POST as exportCsv } from '../csv/+server';
 import { POST } from './+server';
 
@@ -91,6 +92,7 @@ describe('POST /api/barcode/pdf-labels', () => {
         const range = { startNumber: 98, count: 4 };
 
         const response = await labelsPdf(range);
+        expectOpenApiSuccess('POST', '/api/barcode/pdf-labels', response, 200);
         expect(response.headers.get('content-type')).toBe('application/pdf');
         const pdf = await response.text();
         const csv = await (await rangeCsv(range)).text();

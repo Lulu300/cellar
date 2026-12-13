@@ -6,6 +6,7 @@ import { extractZip } from '#lib/server/zip.js';
 import { filenameFromContentDisposition } from '#lib/utils/content-disposition.js';
 import { fakeEvent } from '../../../../test/event';
 import { insertImageRow, jpegBytes } from '../../../../test/image';
+import { expectOpenApiSuccess } from '../../../../test/openapi';
 import { POST } from './+server';
 
 const download = (body: unknown) =>
@@ -30,7 +31,7 @@ describe('POST /api/admin/download-images', () => {
     it('answers a zip of the files of the images asked for, leaving out those it cannot find', async () => {
         const response = await download({ imageIds: ['second', 'unknown', 'lost', 'first'] });
 
-        expect(response.status).toBe(200);
+        expectOpenApiSuccess('POST', '/api/admin/download-images', response, 200);
         expect(response.headers.get('Content-Type')).toBe('application/zip');
         expect(filenameFromContentDisposition(response.headers.get('Content-Disposition'))).toMatch(
             /^wine-images-\d{4}-\d{2}-\d{2}\.zip$/

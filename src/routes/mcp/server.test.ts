@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
@@ -90,7 +91,7 @@ beforeAll(async () => {
 });
 
 describe('POST /mcp', () => {
-    it('opens to a 2025 client, which sees the read tools and the write tools', async () => {
+    it('shows a 2025 client the read and write tools listed in docs/API.md', async () => {
         const initialized = await legacy('initialize', {
             protocolVersion: '2025-06-18',
             capabilities: {},
@@ -106,38 +107,16 @@ describe('POST /mcp', () => {
             tool.name,
             tool.annotations.readOnlyHint
         ];
-        // The client asks before a write: the annotations tell it which tools change the cellar.
-        expect(result.tools.map(readOnly)).toEqual([
-            ['search_wines', true],
-            ['get_wine', true],
-            ['list_producers', true],
-            ['get_producer', true],
-            ['find_bottle_by_barcode', true],
-            ['get_statistics', true],
-            ['list_bottles', true],
-            ['list_bottles_to_drink', true],
-            ['get_wine_shortage', true],
-            ['get_wishlist', true],
-            ['get_free_space', true],
-            ['list_choices', true],
-            ['search_appellations', true],
-            ['add_wine', false],
-            ['create_producer', false],
-            ['add_bottles', false],
-            ['add_wish', false],
-            ['remove_wish', false],
-            ['mark_bottles_drunk', false],
-            ['move_bottles', false],
-            ['update_bottle_notes', false],
-            ['rate_wine', false],
-            ['update_wine', false],
-            ['update_producer', false],
-            ['update_bottles', false],
-            ['take_bottles_out', false],
-            ['put_bottles_back', false],
-            ['update_wish', false],
-            ['delete_bottles', false]
-        ]);
+        const lists = readFileSync('docs/API.md', 'utf8').match(
+            /<!-- mcp:read -->(.*?)<!-- mcp:write -->(.*?)<!-- mcp:end -->/s
+        );
+        if (!lists) throw new Error('Missing MCP list markers in docs/API.md');
+
+        // Only top-level bullets name tools. Descriptions and parameters can mention other tools.
+        const toolsIn = (list: string, readOnlyHint: boolean) =>
+            [...list.matchAll(/^- `([^`]+)`/gm)].map(([, name]) => [name, readOnlyHint]);
+        const documented = [...toolsIn(lists[1], true), ...toolsIn(lists[2], false)];
+        expect(result.tools.map(readOnly).toSorted()).toEqual(documented.toSorted());
     });
 
     // An assistant reads nothing else to know what a tool does and what to give it (FEAT-12).

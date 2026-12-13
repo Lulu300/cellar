@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
 import { fakeEvent } from '../../../../test/event';
 import { fileOf, insertImageRow, jpegBytes } from '../../../../test/image';
+import { expectOpenApiSuccess } from '../../../../test/openapi';
 import { buildZip } from '../../../../test/zip';
 import { POST } from './+server';
 
@@ -42,7 +43,7 @@ describe('POST /api/admin/import-images-zip', () => {
 
         const response = await importZip({ zipFile: fileOf('images.zip', zip) });
 
-        expect(response.status).toBe(201);
+        expectOpenApiSuccess('POST', '/api/admin/import-images-zip', response, 201);
         expect(await response.json()).toEqual({
             success: true,
             message: 'ZIP import completed. 1 successful, 1 skipped, 0 errors',
@@ -80,7 +81,7 @@ describe('POST /api/admin/import-images-zip', () => {
 
         const response = await importZip({ zipFile: fileOf('images.zip', zip) });
 
-        expect(response.status).toBe(201);
+        expectOpenApiSuccess('POST', '/api/admin/import-images-zip', response, 201);
         expect(await response.json()).toMatchObject({
             successful: 0,
             skipped: 0,

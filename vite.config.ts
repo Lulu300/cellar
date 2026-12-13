@@ -66,6 +66,7 @@ export default defineConfig({
         alias: [{ find: /^zxing-wasm\/reader\/zxing_reader\.wasm/, replacement: zxingReaderWasm }]
     },
     test: {
+        allowOnly: false,
         include: [
             'src/**/*.test.ts',
             'scripts/**/*.test.ts',

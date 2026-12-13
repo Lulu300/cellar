@@ -54,7 +54,7 @@ There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#fin
    ```bash
    node scripts/release.mjs prepare X.Y.Z-rc.N
    ```
-3. Run the commands CI runs before the build (`pnpm db:generate`, which must add nothing to `drizzle/`, then `pnpm check`, `pnpm lint`, `pnpm test`, `pnpm i18n:check` and `pnpm knip`), then commit everything as `chore(release): X.Y.Z-rc.N`. The changelog leaves out this commit; with any other message, the release check reports `CHANGELOG.md` as out of date.
+3. Run `pnpm run verify:quality`, the checks CI runs before building, then commit everything as `chore(release): X.Y.Z-rc.N`. The changelog leaves out this commit; with any other message, the release check reports `CHANGELOG.md` as out of date.
 4. Push `develop` and wait for its CI run to pass, its `verify`, `image` and `e2e` jobs all. Then run the check the workflow runs, tag and push the tag:
    ```bash
    git push origin develop
@@ -90,3 +90,13 @@ If any job before `release` fails, nothing was published: the builds push their 
 If any step, `verify` included, fails for an outside reason (registry, network, GitHub, or a job stopped by its time limit), re-run the workflow: it pushes the same image tags again. "Re-run failed jobs" is enough: it re-runs only the failed or cancelled jobs and the ones after them, and reuses the image of a platform whose build passed. If the `release` job then fails on an empty digest, use "Re-run all jobs". A re-run cannot fix a failure in the code or the Dockerfile, since it builds the same commit. If nothing was published yet, delete the tag, fix, and tag the fixed commit with the same version, as above. If the image tags were already pushed by the `release` job, publish the fix as a new rc or a new patch version instead, before `develop` moves to the next rc number.
 
 Re-running the workflow of an older release moves `:dev` or `:latest` back to that release's image.
+
+## Dependency updates
+
+Use pnpm, keep the lockfile in sync, and declare each package with the installed version as its minimum. Respect the seven-day minimum age and record an explicit `allowBuilds` choice in `pnpm-workspace.yaml` for packages with installation scripts.
+
+Server imports and native modules belong in `dependencies`. Component-only and build packages belong in `devDependencies`, including `@sveltejs/kit`, which adapter-node bundles. Only production dependencies reach the final image.
+
+For GitHub Actions, check the release date with `gh release view <tag> -R <owner>/<repo> --json publishedAt` and resolve `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`. Update the full SHA and version comment together in all workflows.
+
+For the Docker base image, check `tag_last_pushed` and `digest` at `https://hub.docker.com/v2/repositories/library/node/tags/<tag>`. Verify with `docker buildx imagetools inspect node:<tag>@<digest>` and update `.nvmrc` with the same Node release. Both image tags and Actions releases must be at least seven days old. The automated checks verify pin format and consistency. Verify age and origin when updating.

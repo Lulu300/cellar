@@ -18,16 +18,8 @@ vite.config.ts.timestamp-*
 !/project.inlang/settings.json
 !/project.inlang/paraglide.config.js
 
-data/*.zip
-data/*.json
-data/*.db
-data/*.db*
-data/*.csv
-data/*.png
-# Left by a stop during a backup, a restore or an import; the next start removes them
-data/*.partial
-data/temp-*
-static/uploads/*
+/data/
+/static/uploads/
 # Editable copies of scripts/data, which the app makes at its first start
 /csv-imports/
 

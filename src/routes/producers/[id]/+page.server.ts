@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { imageUrlsById } from '#lib/server/features/images/service.js';
+import { imageUrlsForIds } from '#lib/server/features/images/service.js';
 import { getProducerDetails } from '#lib/server/features/producers/service.js';
 import { NotFoundError } from '#lib/server/http/errors.js';
 import { CELLAR } from '#lib/shared/dependencies.js';
@@ -9,7 +9,14 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = ({ params, depends }) => {
     depends(CELLAR);
     try {
-        return { producer: getProducerDetails(params.id), imageUrls: imageUrlsById() };
+        const producer = getProducerDetails(params.id);
+        return {
+            producer,
+            imageUrls: imageUrlsForIds([
+                producer.imageId,
+                ...producer.wines.map((wine) => wine.imageId)
+            ])
+        };
     } catch (cause) {
         if (cause instanceof NotFoundError) error(404, cause.message);
         throw cause;

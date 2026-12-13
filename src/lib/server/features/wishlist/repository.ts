@@ -1,9 +1,64 @@
-import { count, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Tx } from '#lib/server/db/connection.js';
 import { db } from '#lib/server/db/index.js';
 import { namingMissingReferences } from '#lib/server/db-errors.js';
-import { wishes, type Wish } from '#lib/server/db/schema.js';
+import {
+    appellations,
+    countries,
+    producers,
+    regions,
+    wineBottles,
+    wineColors,
+    wineDefinitions,
+    wineTypes,
+    wishes,
+    type Wish
+} from '#lib/server/db/schema.js';
+import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import type { WishInput } from '#lib/shared/schemas/wish.js';
+
+/** The wines referenced by wishes, with their location and available bottle count. */
+export function listWishedWineDetails(definitionIds: string[]) {
+    if (definitionIds.length === 0) return [];
+    const availableBottles = db
+        .select({
+            definitionId: wineBottles.definitionId,
+            inCellar: count().as('in_cellar')
+        })
+        .from(wineBottles)
+        .where(
+            and(
+                eq(wineBottles.availability, BottleAvailability.AVAILABLE),
+                inArray(wineBottles.definitionId, definitionIds)
+            )
+        )
+        .groupBy(wineBottles.definitionId)
+        .as('available_bottles');
+
+    return db
+        .select({
+            id: wineDefinitions.id,
+            name: wineDefinitions.name,
+            producer: producers.name,
+            color: wineColors.color,
+            type: wineTypes.type,
+            appellation: appellations.name,
+            region: regions.name,
+            country: countries.name,
+            imageId: wineDefinitions.imageId,
+            inCellar: sql<number>`coalesce(${availableBottles.inCellar}, 0)`
+        })
+        .from(wineDefinitions)
+        .innerJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
+        .innerJoin(regions, eq(appellations.regionId, regions.id))
+        .innerJoin(countries, eq(regions.countryId, countries.id))
+        .innerJoin(wineTypes, eq(wineDefinitions.typeId, wineTypes.id))
+        .innerJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
+        .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
+        .leftJoin(availableBottles, eq(wineDefinitions.id, availableBottles.definitionId))
+        .where(inArray(wineDefinitions.id, definitionIds))
+        .all();
+}
 
 /** The wishes, the newest first. */
 export function listWishRows(): Wish[] {

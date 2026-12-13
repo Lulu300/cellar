@@ -1,49 +1,56 @@
 import type { Tx } from '#lib/server/db/connection.js';
 import { db } from '#lib/server/db/index.js';
-import { listWines } from '#lib/server/features/catalog/service.js';
+import type { Wish } from '#lib/server/db/schema.js';
 import {
     dropUnusedImages,
-    imageUrlsById,
+    imageUrlsForIds,
     removeImageFiles
 } from '#lib/server/features/images/service.js';
 import { ConflictError, NotFoundError } from '#lib/server/http/errors.js';
-import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import type { WishInput } from '#lib/shared/schemas/wish.js';
 import {
     countWishes,
     deleteWish,
     getWish,
     insertWish,
+    listWishedWineDetails,
     listWishRows,
     updateWish,
     wishedWines,
     wishOfWine
 } from './repository';
 
-type ListedWine = ReturnType<typeof listWines>[number];
+type WishedWineRow = ReturnType<typeof listWishedWineDetails>[number];
 
 /** The wine of a wish as the wishlist shows it, with its bottles in the cellar. */
-function wishedWine({ definition, bottles }: ListedWine, imageUrls: Map<string, string>) {
+function wishedWine(wine: WishedWineRow, imageUrls: Map<string, string>) {
     return {
-        id: definition.id,
-        name: definition.name,
-        producer: definition.producer,
-        color: definition.color,
-        type: definition.type,
-        appellation: definition.appellationName,
-        region: definition.region,
-        country: definition.country,
-        imageUrl: (definition.imageId && imageUrls.get(definition.imageId)) || null,
-        inCellar: bottles.filter((bottle) => bottle.availability === BottleAvailability.AVAILABLE)
-            .length
+        id: wine.id,
+        name: wine.name,
+        producer: wine.producer,
+        color: wine.color,
+        type: wine.type,
+        appellation: wine.appellation,
+        region: wine.region,
+        country: wine.country,
+        imageUrl: (wine.imageId && imageUrls.get(wine.imageId)) || null,
+        inCellar: wine.inCellar
     };
 }
 
-/** The wishes, the newest first, each with its photo or its wine. */
-export function listWishes() {
-    const imageUrls = imageUrlsById();
-    const wines = new Map(listWines({ ownedOnly: true }).map((wine) => [wine.definition.id, wine]));
-    return listWishRows().map((wish) => {
+/** Enriches wish rows with only the referenced wines and image URLs. */
+function enrichWishes(rows: Wish[]) {
+    if (rows.length === 0) return [];
+    const definitionIds = [
+        ...new Set(rows.map((wish) => wish.definitionId).filter((id): id is string => Boolean(id)))
+    ];
+    const wineDetails = listWishedWineDetails(definitionIds);
+    const wines = new Map(wineDetails.map((wine) => [wine.id, wine]));
+    const imageUrls = imageUrlsForIds([
+        ...rows.map((wish) => wish.imageId),
+        ...wineDetails.map((wine) => wine.imageId)
+    ]);
+    return rows.map((wish) => {
         const wine = wish.definitionId ? wines.get(wish.definitionId) : undefined;
         return {
             id: wish.id,
@@ -59,13 +66,18 @@ export function listWishes() {
     });
 }
 
+/** The wishes, the newest first, each with its photo or its wine. */
+export function listWishes() {
+    return enrichWishes(listWishRows());
+}
+
 const wishNotFound = () => new NotFoundError('Wish not found');
 
 /** The wish as the wishlist lists it. */
 function listedWish(id: string) {
-    const wish = listWishes().find((listed) => listed.id === id);
+    const wish = getWish(id);
     if (!wish) throw wishNotFound();
-    return wish;
+    return enrichWishes([wish])[0];
 }
 
 /** Refuses a second wish for a wine: a wine is on the wishlist once. */

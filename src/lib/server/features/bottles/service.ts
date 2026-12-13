@@ -34,7 +34,7 @@ import {
     findBottles,
     formatName,
     insertBottle,
-    listBottlesByAvailability,
+    listAvailableBottlesWithDrinkingDates,
     listBottlesForAdmin,
     listBottlesInCase,
     listBottlesNotConsumed,
@@ -287,7 +287,7 @@ export function listCaseBottles(caseId: string) {
  * keeps the ranks of SOON. A bottle drunk or taken out leaves the list, its dates kept.
  */
 export function listBottlesToDrink(now: Month = monthOf(new Date())) {
-    return listBottlesByAvailability([BottleAvailability.AVAILABLE])
+    return listAvailableBottlesWithDrinkingDates()
         .flatMap((bottle) => {
             const rank = drinkingRank(bottle, now);
             return rank !== null && TO_DRINK.includes(rank) ? [{ ...bottle, rank }] : [];

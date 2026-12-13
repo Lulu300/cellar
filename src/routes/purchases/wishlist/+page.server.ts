@@ -1,4 +1,4 @@
-import { listDefinitions } from '#lib/server/features/catalog/service.js';
+import { listDefinitionNames } from '#lib/server/features/catalog/service.js';
 import { listWishes } from '#lib/server/features/wishlist/service.js';
 import { CELLAR } from '#lib/shared/dependencies.js';
 import { compareText } from '#lib/utils/compare.js';
@@ -11,9 +11,7 @@ export const load: PageServerLoad = ({ depends, locals }) => {
         wishes: listWishes(),
         // The wines that the field suggests, by their name: the field needs a session
         wines: locals.session
-            ? listDefinitions()
-                  .map(({ id, name, producer }) => ({ id, name, producer }))
-                  .sort((a, b) => compareText(a.name, b.name))
+            ? listDefinitionNames().sort((a, b) => compareText(a.name, b.name))
             : []
     };
 };

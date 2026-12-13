@@ -8,6 +8,7 @@ import { fileOf, jpegBytes } from '../../../../test/image';
 import {
     deleteImages,
     dropUnusedImages,
+    imageUrlsForIds,
     listImagesWithStats,
     listImageUrls,
     uploadImage,
@@ -106,5 +107,28 @@ describe('the photo of a producer', () => {
         await expect(deleteImages([imageId], false)).rejects.toMatchObject({ code: 'in_use' });
         await deleteImages([imageId], true);
         expect(db.select().from(producers).get()?.imageId).toBeNull();
+    });
+});
+
+describe('imageUrlsForIds', () => {
+    it('loads only the requested image ids and skips the database when given none', async () => {
+        const { successful } = await uploadImages([
+            fileOf('first.jpg', jpegBytes('first')),
+            fileOf('second.jpg', jpegBytes('second'))
+        ]);
+        const [first, second] = successful;
+
+        const subset = imageUrlsForIds([first.imageId, null, undefined, first.imageId]);
+        expect(subset.size).toBe(1);
+        expect(subset.get(first.imageId)).toBe(`/uploads/wines/${first.filename}`);
+        expect(subset.has(second.imageId)).toBe(false);
+
+        const prepare = vi.spyOn(db.$client, 'prepare');
+        try {
+            expect(imageUrlsForIds([null, undefined])).toEqual(new Map());
+            expect(prepare).not.toHaveBeenCalled();
+        } finally {
+            prepare.mockRestore();
+        }
     });
 });

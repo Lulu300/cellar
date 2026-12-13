@@ -172,10 +172,22 @@ export function listBottlesInCase(caseId: string) {
     return bottlesWithDefinitions().where(heldInCase(caseId)).all().map(toBottleWithDefinition);
 }
 
-/** The bottles of these availabilities, with their wine, format, case and origin, by id. */
-export function listBottlesByAvailability(availabilities: BottleAvailability[]) {
+/**
+ * Available bottles with at least one drinking date or optimum year, with their wine, format,
+ * case and origin, by id.
+ */
+export function listAvailableBottlesWithDrinkingDates() {
     return bottlesWithDefinitions()
-        .where(inArray(wineBottles.availability, availabilities))
+        .where(
+            and(
+                eq(wineBottles.availability, BottleAvailability.AVAILABLE),
+                or(
+                    isNotNull(wineBottles.drinkFrom),
+                    isNotNull(wineBottles.drinkBefore),
+                    isNotNull(wineBottles.optimum)
+                )
+            )
+        )
         .orderBy(asc(wineBottles.id))
         .all()
         .map(toBottleWithDefinition);
@@ -486,19 +498,19 @@ export async function cellarStatistics() {
         .from(wineBottles)
         .groupBy(wineBottles.availability);
 
-    // The joins below are inner: every bottle has a wine, and every wine an appellation (in a
-    // region of a country), a type and a color.
+    // The joins below are strictly many-to-one (every foreign key points to a primary key), so
+    // each available bottle appears once and COUNT(*) matches COUNT(DISTINCT wine_bottles.id).
 
     // Wine distribution by type
     const winesByType = await db
         .select({
             type: wineTypes.type,
-            count: sql<number>`COUNT(DISTINCT ${wineBottles.id})`
+            count: count()
         })
         .from(wineBottles)
         .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
         .innerJoin(wineTypes, eq(wineDefinitions.typeId, wineTypes.id))
-        .where(eq(wineBottles.availability, 'available'))
+        .where(eq(wineBottles.availability, BottleAvailability.AVAILABLE))
         .groupBy(wineTypes.type);
 
     // Wine distribution by color
@@ -506,12 +518,12 @@ export async function cellarStatistics() {
         .select({
             color: wineColors.color,
             hex: wineColors.hex,
-            count: sql<number>`COUNT(DISTINCT ${wineBottles.id})`
+            count: count()
         })
         .from(wineBottles)
         .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
         .innerJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
-        .where(eq(wineBottles.availability, 'available'))
+        .where(eq(wineBottles.availability, BottleAvailability.AVAILABLE))
         .groupBy(wineColors.id)
         .orderBy(wineColors.color);
 
@@ -519,16 +531,16 @@ export async function cellarStatistics() {
     const winesByCountry = await db
         .select({
             country: countries.name,
-            count: sql<number>`COUNT(DISTINCT ${wineBottles.id})`
+            count: count()
         })
         .from(wineBottles)
         .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
         .innerJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
         .innerJoin(regions, eq(appellations.regionId, regions.id))
         .innerJoin(countries, eq(regions.countryId, countries.id))
-        .where(eq(wineBottles.availability, 'available'))
+        .where(eq(wineBottles.availability, BottleAvailability.AVAILABLE))
         .groupBy(countries.id)
-        .orderBy(sql`COUNT(DISTINCT ${wineBottles.id}) DESC`)
+        .orderBy(desc(count()))
         .limit(10);
 
     // Wine distribution by region (top 10). Two countries may each have a region of the same
@@ -538,39 +550,43 @@ export async function cellarStatistics() {
             id: regions.id,
             region: regions.name,
             country: countries.name,
-            count: sql<number>`COUNT(DISTINCT ${wineBottles.id})`
+            count: count()
         })
         .from(wineBottles)
         .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
         .innerJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
         .innerJoin(regions, eq(appellations.regionId, regions.id))
         .innerJoin(countries, eq(regions.countryId, countries.id))
-        .where(eq(wineBottles.availability, 'available'))
+        .where(eq(wineBottles.availability, BottleAvailability.AVAILABLE))
         .groupBy(regions.id)
-        .orderBy(sql`COUNT(DISTINCT ${wineBottles.id}) DESC`)
+        .orderBy(desc(count()))
         .limit(10);
 
     // Vintage distribution; never null, which the where leaves out
     const winesByVintage = await db
         .select({
             vintage: sql<number>`${wineBottles.vintage}`,
-            count: sql<number>`COUNT(DISTINCT ${wineBottles.id})`
+            count: count()
         })
         .from(wineBottles)
-        .where(and(eq(wineBottles.availability, 'available'), isNotNull(wineBottles.vintage)))
+        .where(
+            and(
+                eq(wineBottles.availability, BottleAvailability.AVAILABLE),
+                isNotNull(wineBottles.vintage)
+            )
+        )
         .groupBy(wineBottles.vintage)
         .orderBy(wineBottles.vintage);
 
-    // Age distribution (bottles by decade)
-    const winesByDecade = await db
-        .select({
-            decade: sql<number>`(${wineBottles.vintage} / 10) * 10`,
-            count: sql<number>`COUNT(DISTINCT ${wineBottles.id})`
-        })
-        .from(wineBottles)
-        .where(and(eq(wineBottles.availability, 'available'), isNotNull(wineBottles.vintage)))
-        .groupBy(sql`(${wineBottles.vintage} / 10) * 10`)
-        .orderBy(sql`(${wineBottles.vintage} / 10) * 10`);
+    // Age distribution (bottles by decade), derived from winesByVintage without re-scanning.
+    const decadeCounts = new Map<number, number>();
+    for (const { vintage, count: vintageCount } of winesByVintage) {
+        const decade = Math.trunc(vintage / 10) * 10;
+        decadeCounts.set(decade, (decadeCounts.get(decade) ?? 0) + vintageCount);
+    }
+    const winesByDecade = [...decadeCounts.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([decade, count]) => ({ decade, count }));
 
     // Top producers by bottle count. The wines without a producer are left out by the join before
     // the top 10 is taken, so that they do not hold one of its places.
@@ -578,26 +594,35 @@ export async function cellarStatistics() {
         .select({
             producerId: producers.id,
             producer: producers.name,
-            count: sql<number>`COUNT(DISTINCT ${wineBottles.id})`
+            count: count()
         })
         .from(wineBottles)
         .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
         .innerJoin(producers, eq(wineDefinitions.producerId, producers.id))
-        .where(eq(wineBottles.availability, 'available'))
+        .where(eq(wineBottles.availability, BottleAvailability.AVAILABLE))
         .groupBy(producers.id)
-        .orderBy(sql`COUNT(DISTINCT ${wineBottles.id}) DESC`)
+        .orderBy(desc(count()))
         .limit(10);
 
-    // Total counts
-    const totalStats = await db
-        .select({
-            totalDefinitions: sql<number>`COUNT(DISTINCT ${wineDefinitions.id})`,
-            totalBottles: sql<number>`COUNT(CASE WHEN ${wineBottles.availability} = 'available' THEN 1 END)`,
-            totalConsumed: sql<number>`COUNT(CASE WHEN ${wineBottles.availability} = 'consumed' THEN 1 END)`,
-            totalOutOfCellar: sql<number>`COUNT(CASE WHEN ${wineBottles.availability} = 'out_of_cellar' THEN 1 END)`
-        })
+    // Total counts: reuse bottlesByAvailability instead of re-scanning wine_bottles.
+    const { totalDefinitions } = db
+        .select({ totalDefinitions: count() })
         .from(wineDefinitions)
-        .leftJoin(wineBottles, eq(wineDefinitions.id, wineBottles.definitionId));
+        .get()!;
+    const countByAvailability = new Map(
+        bottlesByAvailability.map(({ availability, count: availabilityCount }) => [
+            availability,
+            availabilityCount
+        ])
+    );
+    const totalStats = [
+        {
+            totalDefinitions,
+            totalBottles: countByAvailability.get(BottleAvailability.AVAILABLE) ?? 0,
+            totalConsumed: countByAvailability.get(BottleAvailability.CONSUMED) ?? 0,
+            totalOutOfCellar: countByAvailability.get(BottleAvailability.OUT_OF_CELLAR) ?? 0
+        }
+    ];
 
     return {
         valueStats,
@@ -619,15 +644,14 @@ const belowTarget = sql`${availableCount} < ${wineDefinitions.targetQuantity}`;
 
 /** The navigation only needs the count, without prices or wine details. */
 export function countWineShortages() {
-    const short = db
-        .select({ id: wineDefinitions.id })
+    const availableBottles = sql<number>`(SELECT count(*) FROM ${wineBottles}
+        WHERE ${wineBottles.availability} = ${BottleAvailability.AVAILABLE}
+            AND ${wineBottles.definitionId} = ${wineDefinitions.id})`;
+    return db
+        .select({ count: count() })
         .from(wineDefinitions)
-        .leftJoin(wineBottles, eq(wineDefinitions.id, wineBottles.definitionId))
-        .where(hasTarget)
-        .groupBy(wineDefinitions.id)
-        .having(belowTarget)
-        .as('short');
-    return db.select({ count: count() }).from(short).get()!.count;
+        .where(and(hasTarget, sql`${availableBottles} < ${wineDefinitions.targetQuantity}`))
+        .get()!.count;
 }
 
 /**

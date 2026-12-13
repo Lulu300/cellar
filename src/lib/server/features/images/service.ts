@@ -55,9 +55,11 @@ export function listImageUrls() {
     return listImages().map((image) => ({ id: image.id, url: imageUrl(image) }));
 }
 
-/** The URL of each image by its id, for the load functions of the pages that show wines. */
-export function imageUrlsById(): Map<string, string> {
-    return new Map(listImageUrls().map(({ id, url }) => [id, url]));
+/** The URL of each requested image by its id, querying only the ids actually referenced. */
+export function imageUrlsForIds(ids: Iterable<string | null | undefined>): Map<string, string> {
+    const unique = [...new Set([...ids].filter((id): id is string => Boolean(id)))];
+    if (unique.length === 0) return new Map();
+    return new Map(getImages(unique).map((image) => [image.id, imageUrl(image)]));
 }
 
 /** The image with the size and date of its file. */

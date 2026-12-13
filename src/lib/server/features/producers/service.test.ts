@@ -190,7 +190,9 @@ describe('the producer of a wine', () => {
 describe('a producer page', () => {
     it('lists its wines with their bottles in the cellar and drunk', async () => {
         const producerId = await insertProducer('Huet');
+        const emptyProducerId = await insertProducer('Leflaive');
         const { id } = createDefinition(wine('Le Mont', { producerId }));
+        const emptyWine = createDefinition(wine('Clos du Bourg', { producerId }));
         await insertBottles(id, [
             { availability: 'available' },
             { availability: 'available' },
@@ -200,10 +202,19 @@ describe('a producer page', () => {
 
         expect(getProducerDetails(producerId)).toMatchObject({
             name: 'Huet',
-            wineCount: 1,
+            wineCount: 2,
             bottleCount: 2,
             consumedCount: 1,
-            wines: [{ id, name: 'Le Mont', bottleCount: 2, consumedCount: 1 }]
+            wines: [
+                { id: emptyWine.id, name: 'Clos du Bourg', bottleCount: 0, consumedCount: 0 },
+                { id, name: 'Le Mont', bottleCount: 2, consumedCount: 1 }
+            ]
+        });
+        expect(listProducers().find((row) => row.id === emptyProducerId)).toMatchObject({
+            name: 'Leflaive',
+            wineCount: 0,
+            bottleCount: 0,
+            consumedCount: 0
         });
     });
 });

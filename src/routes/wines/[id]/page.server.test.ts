@@ -2,8 +2,9 @@ import { isHttpError } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db } from '#lib/server/db/index.js';
-import { wineDefinitions, wineImages } from '#lib/server/db/schema.js';
+import { wineBottles, wineDefinitions, wineImages } from '#lib/server/db/schema.js';
 import { createBottles } from '#lib/server/features/bottles/service.js';
+import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import { fakeEvent } from '../../../test/event';
 import { bottleData, insertWineDefinition } from '../../../test/wine';
 import type { PageServerData } from './$types';
@@ -78,6 +79,7 @@ describe('the load of /wines/[id]', () => {
     // The page offers to remove the target only while the wine is short of it (UI-36).
     it.each([
         [null, false],
+        [0, false],
         [3, true],
         [2, false],
         [1, false]
@@ -92,4 +94,26 @@ describe('the load of /wines/[id]', () => {
             expect((await loadWine(margaux)).inShortage).toBe(expected);
         }
     );
+
+    it('counts only available bottles toward the target quantity', async () => {
+        const [consumed] = createBottles(
+            bottleData(margaux, { availability: BottleAvailability.CONSUMED }),
+            1
+        );
+        const [outOfCellar] = createBottles(
+            bottleData(margaux, { availability: BottleAvailability.OUT_OF_CELLAR }),
+            1
+        );
+        try {
+            await db
+                .update(wineDefinitions)
+                .set({ targetQuantity: 3 })
+                .where(eq(wineDefinitions.id, margaux));
+
+            expect((await loadWine(margaux)).inShortage).toBe(true);
+        } finally {
+            await db.delete(wineBottles).where(eq(wineBottles.id, consumed.id));
+            await db.delete(wineBottles).where(eq(wineBottles.id, outOfCellar.id));
+        }
+    });
 });

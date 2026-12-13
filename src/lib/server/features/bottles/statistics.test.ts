@@ -142,11 +142,33 @@ describe('getStatistics', () => {
     it('leaves the bottles without a vintage out of the vintages and decades', async () => {
         await addBottles(margaux, 1, { vintage: null });
         await addBottles(margaux, 2, { vintage: 2012 });
+        await addBottles(margaux, 1, { vintage: 2019 });
+        await addBottles(margaux, 1, { vintage: 1998 });
 
         const stats = await getStatistics();
 
-        expect(stats.winesByVintage).toEqual([{ vintage: 2012, count: 2 }]);
-        expect(stats.winesByDecade).toEqual([{ decade: 2010, count: 2 }]);
+        expect(stats.winesByVintage).toEqual([
+            { vintage: 1998, count: 1 },
+            { vintage: 2012, count: 2 },
+            { vintage: 2019, count: 1 }
+        ]);
+        expect(stats.winesByDecade).toEqual([
+            { decade: 1990, count: 1 },
+            { decade: 2010, count: 3 }
+        ]);
+    });
+
+    it('counts wine definitions with zero bottles in totalStats', async () => {
+        await addWine('empty-wine');
+
+        const stats = await getStatistics();
+
+        expect(stats.totalStats).toEqual({
+            totalDefinitions: 2,
+            totalBottles: 0,
+            totalConsumed: 0,
+            totalOutOfCellar: 0
+        });
     });
 
     it('gives no average price when no bottle has one', async () => {

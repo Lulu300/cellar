@@ -16,7 +16,7 @@ import {
     type ReferenceRow,
     type ReferenceSlug
 } from '#lib/shared/reference-tables.js';
-import { imageUrlsById } from '#lib/server/features/images/service.js';
+import { imageUrlsForIds } from '#lib/server/features/images/service.js';
 import { producerHandlers } from '#lib/server/features/producers/service.js';
 import { redirectWithoutSession } from '#lib/server/session.js';
 import type { PageServerLoad } from './$types';
@@ -38,11 +38,17 @@ export const load: PageServerLoad = ({ params, locals }) => {
     redirectWithoutSession(locals);
     const slug = params.entity;
     if (!isReferenceSlug(slug)) error(404, 'Not Found');
+    const items = HANDLERS[slug].list() as ReferenceRow[];
     // The countries and regions that the form offers as parents come from the root layout.
     return {
         slug,
-        items: HANDLERS[slug].list() as ReferenceRow[],
+        items,
         // The photos of the producers, which a merge compares
-        imageUrls: slug === 'producers' ? imageUrlsById() : new Map<string, string>()
+        imageUrls:
+            slug === 'producers'
+                ? imageUrlsForIds(
+                      (items as { imageId?: string | null }[]).map((item) => item.imageId)
+                  )
+                : new Map<string, string>()
     };
 };

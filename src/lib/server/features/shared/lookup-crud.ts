@@ -100,16 +100,19 @@ export function createLookupCrud<Table extends SQLiteTable>(config: LookupConfig
     }
 
     /**
-     * The rows with the name of `fields` (under its parent), whatever their case, as the CSV
-     * import compares names (API-03). Several only when older versions stored the name in
-     * several cases.
+     * The ids and names of the rows with the name of `fields` (under its parent), whatever their
+     * case, as the CSV import compares names (API-03). Queries the base table directly so checks
+     * never run the full joined `rows(tx)` query.
      */
-    function namesakes(fields: Fields, tx: Tx): LookupRow[] {
+    function namesakes(fields: Fields, tx: Tx): { id: string; name: string }[] {
         const ofParent = parentColumn && eq(parentColumn, fields[config.parent!]);
         // SQLite's lower() leaves accented letters as they are: the names are compared here.
-        return (rows(tx).where(ofParent).all() as LookupRow[]).filter(
-            (row) => key(row.name) === key(fields.name)
-        );
+        return (
+            tx.select({ id: idColumn, name: nameColumn }).from(table).where(ofParent).all() as {
+                id: string;
+                name: string;
+            }[]
+        ).filter((row) => key(row.name) === key(fields.name));
     }
 
     /**
@@ -119,7 +122,7 @@ export function createLookupCrud<Table extends SQLiteTable>(config: LookupConfig
     function findOrCreate(fields: Fields, tx?: Tx): { row: LookupRow; created: boolean } {
         if (!tx) return db.transaction((tx) => findOrCreate(fields, tx));
         const [existing] = namesakes(fields, tx);
-        if (existing) return { row: existing, created: false };
+        if (existing) return { row: getRow(existing.id, tx)!, created: false };
 
         const prepared = prepare(fields, tx);
         const { id } = tx
@@ -139,7 +142,9 @@ export function createLookupCrud<Table extends SQLiteTable>(config: LookupConfig
      */
     function update(id: string, fields: Fields): LookupRow {
         return db.transaction((tx) => {
-            if (!getRow(id, tx)) throw notFound();
+            if (!tx.select({ id: idColumn }).from(table).where(eq(idColumn, id)).get()) {
+                throw notFound();
+            }
             if (namesakes(fields, tx).some((row) => row.id !== id)) {
                 throw duplicateNameError(getTableName(table));
             }

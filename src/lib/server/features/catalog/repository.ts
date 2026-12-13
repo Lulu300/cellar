@@ -59,6 +59,19 @@ export function listDefinitionsWithLocation(): WineWithLocation[] {
     return definitionsWithLocation().all().map(withLocation);
 }
 
+/** Every wine with only its id, name and producer name, for suggestion lists. */
+export function listDefinitionNames() {
+    return db
+        .select({
+            id: wineDefinitions.id,
+            name: wineDefinitions.name,
+            producer: producers.name
+        })
+        .from(wineDefinitions)
+        .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
+        .all();
+}
+
 /** The wine with its nested location. */
 export function getDefinitionWithLocation(id: string): WineWithLocation | undefined {
     const row = definitionsWithLocation().where(eq(wineDefinitions.id, id)).get();

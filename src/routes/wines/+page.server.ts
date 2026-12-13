@@ -6,7 +6,7 @@ import {
     listWines,
     replaceDefinition
 } from '#lib/server/features/catalog/service.js';
-import { imageUrlsById } from '#lib/server/features/images/service.js';
+import { imageUrlsForIds } from '#lib/server/features/images/service.js';
 import { MAX_JSON_BYTES, parseFormData, parseWith } from '#lib/server/http/body.js';
 import { formAction } from '#lib/server/http/handler.js';
 import { CELLAR } from '#lib/shared/dependencies.js';
@@ -27,7 +27,7 @@ export const load: PageServerLoad = ({ depends }) => {
     const wines = listWines({ ownedOnly: true });
     return {
         wines,
-        imageUrls: imageUrlsById(),
+        imageUrls: imageUrlsForIds(wines.map(({ definition }) => definition.imageId)),
         toDrink: drinkSoon(wines)
     };
 };

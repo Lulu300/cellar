@@ -32,7 +32,7 @@ import {
     type WineWithLocation
 } from './repository';
 
-export { listDefinitionsForAdmin } from './repository';
+export { listDefinitionNames, listDefinitionsForAdmin } from './repository';
 
 // The reference lists of the wine and bottle forms.
 

@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Tx } from '#lib/server/db/connection.js';
 import {
     appellations,
@@ -14,19 +14,47 @@ import {
 } from '#lib/server/db/schema.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 
-/** The bottles of the producer of the row, in `availability`. */
-const bottlesOfProducer = (availability: BottleAvailability) =>
-    sql<number>`(SELECT count(*) FROM ${wineBottles}
-        INNER JOIN ${wineDefinitions} ON ${wineBottles.definitionId} = ${wineDefinitions.id}
-        WHERE ${wineDefinitions.producerId} = ${producers.id}
-            AND ${wineBottles.availability} = ${availability})`;
+const COUNTED_AVAILABILITIES = [BottleAvailability.AVAILABLE, BottleAvailability.CONSUMED];
 
 /**
  * The producers with the names of their country and region, and what they count: their wines,
  * their bottles in the cellar and those drunk.
  */
-export const producerRows = (tx: Tx) =>
-    tx
+export const producerRows = (tx: Tx) => {
+    const wineCounts = tx
+        .select({
+            producerId: wineDefinitions.producerId,
+            wineCount: sql<number>`count(*)`.as('wine_count')
+        })
+        .from(wineDefinitions)
+        .where(isNotNull(wineDefinitions.producerId))
+        .groupBy(wineDefinitions.producerId)
+        .as('producer_wine_counts');
+
+    const bottleCounts = tx
+        .select({
+            producerId: wineDefinitions.producerId,
+            bottleCount:
+                sql<number>`count(*) FILTER (WHERE ${wineBottles.availability} = ${BottleAvailability.AVAILABLE})`.as(
+                    'bottle_count'
+                ),
+            consumedCount:
+                sql<number>`count(*) FILTER (WHERE ${wineBottles.availability} = ${BottleAvailability.CONSUMED})`.as(
+                    'consumed_count'
+                )
+        })
+        .from(wineBottles)
+        .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
+        .where(
+            and(
+                isNotNull(wineDefinitions.producerId),
+                inArray(wineBottles.availability, COUNTED_AVAILABILITIES)
+            )
+        )
+        .groupBy(wineDefinitions.producerId)
+        .as('producer_bottle_counts');
+
+    return tx
         .select({
             id: producers.id,
             name: producers.name,
@@ -38,17 +66,19 @@ export const producerRows = (tx: Tx) =>
             contact: producers.contact,
             description: producers.description,
             imageId: producers.imageId,
-            wineCount: sql<number>`(SELECT count(*) FROM ${wineDefinitions}
-                WHERE ${wineDefinitions.producerId} = ${producers.id})`,
-            bottleCount: bottlesOfProducer(BottleAvailability.AVAILABLE),
-            consumedCount: bottlesOfProducer(BottleAvailability.CONSUMED),
+            wineCount: sql<number>`coalesce(${wineCounts.wineCount}, 0)`,
+            bottleCount: sql<number>`coalesce(${bottleCounts.bottleCount}, 0)`,
+            consumedCount: sql<number>`coalesce(${bottleCounts.consumedCount}, 0)`,
             createdAt: producers.createdAt,
             updatedAt: producers.updatedAt
         })
         .from(producers)
         .leftJoin(countries, eq(producers.countryId, countries.id))
         .leftJoin(regions, eq(producers.regionId, regions.id))
+        .leftJoin(wineCounts, eq(producers.id, wineCounts.producerId))
+        .leftJoin(bottleCounts, eq(producers.id, bottleCounts.producerId))
         .$dynamic();
+};
 
 export type ProducerRow = ReturnType<ReturnType<typeof producerRows>['all']>[number];
 
@@ -75,14 +105,31 @@ export function deleteProducer(id: string, tx: Tx): void {
     tx.delete(producers).where(eq(producers.id, id)).run();
 }
 
-/** The bottles of the wine of the row, in `availability`. */
-const bottlesOfWine = (availability: BottleAvailability) =>
-    sql<number>`(SELECT count(*) FROM ${wineBottles}
-        WHERE ${wineBottles.definitionId} = ${wineDefinitions.id}
-            AND ${wineBottles.availability} = ${availability})`;
-
 /** The wines of a producer, by name, with where they come from and their bottles counted. */
 export function winesOfProducer(producerId: string, tx: Tx) {
+    const bottleCounts = tx
+        .select({
+            definitionId: wineBottles.definitionId,
+            bottleCount:
+                sql<number>`count(*) FILTER (WHERE ${wineBottles.availability} = ${BottleAvailability.AVAILABLE})`.as(
+                    'bottle_count'
+                ),
+            consumedCount:
+                sql<number>`count(*) FILTER (WHERE ${wineBottles.availability} = ${BottleAvailability.CONSUMED})`.as(
+                    'consumed_count'
+                )
+        })
+        .from(wineBottles)
+        .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
+        .where(
+            and(
+                eq(wineDefinitions.producerId, producerId),
+                inArray(wineBottles.availability, COUNTED_AVAILABILITIES)
+            )
+        )
+        .groupBy(wineBottles.definitionId)
+        .as('wine_bottle_counts');
+
     return tx
         .select({
             id: wineDefinitions.id,
@@ -95,8 +142,8 @@ export function winesOfProducer(producerId: string, tx: Tx) {
             appellationName: appellations.name,
             regionName: regions.name,
             countryName: countries.name,
-            bottleCount: bottlesOfWine(BottleAvailability.AVAILABLE),
-            consumedCount: bottlesOfWine(BottleAvailability.CONSUMED)
+            bottleCount: sql<number>`coalesce(${bottleCounts.bottleCount}, 0)`,
+            consumedCount: sql<number>`coalesce(${bottleCounts.consumedCount}, 0)`
         })
         .from(wineDefinitions)
         .innerJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
@@ -105,6 +152,7 @@ export function winesOfProducer(producerId: string, tx: Tx) {
         .innerJoin(wineTypes, eq(wineDefinitions.typeId, wineTypes.id))
         .innerJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
         .leftJoin(wineClassifications, eq(wineDefinitions.classificationId, wineClassifications.id))
+        .leftJoin(bottleCounts, eq(wineDefinitions.id, bottleCounts.definitionId))
         .where(eq(wineDefinitions.producerId, producerId))
         .orderBy(wineDefinitions.name)
         .all();

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { imageUrlsById } from '#lib/server/features/images/service.js';
+import { imageUrlsForIds } from '#lib/server/features/images/service.js';
 import {
     findOrCreateProducer,
     listProducers,
@@ -16,7 +16,11 @@ import type { Actions, PageServerLoad } from './$types';
 // Public data only, as GET /api/producers and /api/images give it.
 export const load: PageServerLoad = ({ depends }) => {
     depends(CELLAR);
-    return { producers: listProducers(), imageUrls: imageUrlsById() };
+    const producers = listProducers();
+    return {
+        producers,
+        imageUrls: imageUrlsForIds(producers.map((producer) => producer.imageId))
+    };
 };
 
 /**

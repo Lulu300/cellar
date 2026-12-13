@@ -92,6 +92,8 @@ The development server creates its database in `data/cellar.db`, relative to the
 - Before handing off the rebased branch, run `pnpm run verify`. Install Chromium once with `pnpm exec playwright install chromium`. The two built-server checks need free ports 3999 and 4421. Both use temporary data.
 - CI runs the same `verify:server` script as the local verification, with independent Chromium and Docker health checks. See [the workflow](.github/workflows/ci.yml) and [package scripts](package.json). Run an individual failing step again by name. Use `pnpm format` to apply Prettier.
 
+ESLint uses the Svelte parser’s experimental TypeScript hook to reuse component types during a run. It keeps type-aware rules enabled and writes no cache. To compare diagnostics without the hook, set `SVELTE_ESLINT_PARSER_EXPERIMENTAL_TS_SYS_HOOK` to `0` in your environment and run `pnpm lint`.
+
 For an optional local safeguard, `git -c core.hooksPath=.githooks commit` runs the data check on that commit. To enable it for this checkout, use `git config --local core.hooksPath .githooks` **only if you have no existing hooks**. This setting applies to all linked worktrees. Remove it with `git config --local --unset core.hooksPath`. The hook does not run lint a second time.
 
 Start the built server with `ORIGIN=http://localhost:3000 BODY_SIZE_LIMIT=512M node server.js`. `node build` alone ignores `ORIGIN`, so every save would fail with 403, sends no header that forbids framing, and cuts an upload that takes more than 5 minutes. Without `BODY_SIZE_LIMIT`, which the Docker image sets to `512M`, the server refuses any request body over 512 KB with 413, such as a backup to restore, a ZIP to import or an image to upload.

@@ -2,11 +2,14 @@ import { fileURLToPath } from 'node:url';
 import { includeIgnoreFile } from '@eslint/compat';
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
-import svelte from 'eslint-plugin-svelte';
 import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 import { loadConfig } from '@sveltejs/load-config';
+
+// Reuse virtual TypeScript files across components. The parser reads this flag at import time.
+process.env.SVELTE_ESLINT_PARSER_EXPERIMENTAL_TS_SYS_HOOK ??= '1';
+const { default: svelte } = await import('eslint-plugin-svelte');
 
 // The Svelte options live in the sveltekit() plugin of vite.config.ts.
 const loaded = await loadConfig(fileURLToPath(new URL('./vite.config.ts', import.meta.url)));

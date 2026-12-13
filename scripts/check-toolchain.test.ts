@@ -9,6 +9,7 @@ const node = read('.nvmrc').trim();
 
 it('rejects a shell with the wrong runtime, even after an install', () => {
     const agent = pkg.packageManager.replace('@', '/') + ' npm/? node/?';
+    const pnpmVersion = pkg.packageManager.replace(/^pnpm@/, '');
     const cwd = process.env.DATA_DIR!;
     const check = (manager: string) =>
         spawnSync(process.execPath, [resolve('scripts/check-toolchain.mjs')], {
@@ -17,10 +18,19 @@ it('rejects a shell with the wrong runtime, even after an install', () => {
             env: { npm_config_user_agent: manager }
         });
     writeFileSync(join(cwd, '.nvmrc'), process.versions.node);
+    writeFileSync(join(cwd, 'Dockerfile'), `ARG PNPM_VERSION=${pnpmVersion}\n`);
     expect(check(agent).status).toBe(0);
     expect(check('pnpm/0.0.0').stderr).toContain(pkg.packageManager);
+    writeFileSync(join(cwd, 'Dockerfile'), 'ARG PNPM_VERSION=0.0.0\n');
+    expect(check(agent).stderr).toContain('ARG PNPM_VERSION in Dockerfile');
+    writeFileSync(join(cwd, 'Dockerfile'), `ARG PNPM_VERSION=${pnpmVersion}\n`);
     writeFileSync(join(cwd, '.nvmrc'), '0.0.0');
     expect(check(agent).stderr).toContain('Use Node 0.0.0');
+});
+
+it('pins pnpm in Dockerfile to packageManager in package.json', () => {
+    const pnpmVersion = read('Dockerfile').match(/^ARG PNPM_VERSION=([\d.]+)$/m)?.[1];
+    expect(`pnpm@${pnpmVersion}`).toBe(pkg.packageManager);
 });
 
 it('pins the production image by digest to the Node release tested in CI', () => {

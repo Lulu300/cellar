@@ -12,3 +12,11 @@ if (manager !== pkg.packageManager) {
         `Run via ${pkg.packageManager} (package.json), found ${manager ?? 'no package manager'}.`
     );
 }
+
+const dockerfile = readFileSync('Dockerfile', 'utf8');
+const pnpmVersion = dockerfile.match(/^ARG PNPM_VERSION=([\d.]+)$/m)?.[1];
+if (`pnpm@${pnpmVersion}` !== pkg.packageManager) {
+    throw new Error(
+        `Pin ARG PNPM_VERSION in Dockerfile to ${pkg.packageManager} (package.json), found ${pnpmVersion ? `pnpm@${pnpmVersion}` : 'none'}.`
+    );
+}

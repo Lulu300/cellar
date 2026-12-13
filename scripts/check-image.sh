@@ -7,7 +7,9 @@ set -eu
 
 image="$1"
 # Writes are not tested here, but the image is meant to run with ORIGIN set.
-container="$(docker run --detach --env ORIGIN=http://localhost:3000 "$image")"
+# Poll every 2s so CI does not wait on the image's 30s production interval while still running its
+# own HEALTHCHECK command.
+container="$(docker run --detach --health-interval=2s --health-start-interval=2s --env ORIGIN=http://localhost:3000 "$image")"
 trap 'docker rm --force "$container" > /dev/null' EXIT
 
 deadline=$(($(date +%s) + 120))

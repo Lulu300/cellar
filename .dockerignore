@@ -14,6 +14,7 @@ dist
 .env
 .env.local
 .env.*.local
+.env.example
 
 # IDE and editor files
 .vscode
@@ -30,15 +31,46 @@ dist
 ehthumbs.db
 Thumbs.db
 
-# Git
+# Git and CI
 .git
 .gitignore
+.git-blame-ignore-revs
+.github/
+.githooks/
 
-# Agent worktrees and notes (each worktree holds its own node_modules, build and data), and the
-# documentation, which the image does not use
+# Agent worktrees and notes (each worktree holds its own node_modules, build and data), and
+# documentation and release files the image does not use (releases.json is kept: upgrade.ts bundles it)
 .claude/
 .omc/
 docs/
+README*.md
+RELEASING.md
+CHANGELOG.md
+UPGRADING.md
+AGENTS.md
+CLAUDE.md
+cliff.toml
+
+# Tests, E2E and reports
+**/*.test.ts
+src/test/
+e2e/
+playwright.config.ts
+playwright-report/
+test-results/
+
+# Dev tooling and scripts not used by the image (scripts/data/ is kept: seeding reads it)
+.nvmrc
+.prettierrc
+.prettierignore
+eslint.config.js
+knip.config.ts
+drizzle.config.ts
+components.json
+scripts/*.mjs
+scripts/*.sh
+scripts/check-i18n-cases/
+drizzle/meta/*_snapshot.json
 
 # Docker
 Dockerfile*

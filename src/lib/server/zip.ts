@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, open } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -13,11 +13,15 @@ import { MAX_ZIP_UNCOMPRESSED_BYTES } from '#lib/server/zip-limits.js';
  */
 export const MAX_ZIP_UPLOAD_BYTES = 500 * 1024 * 1024;
 
+// A 64 KiB network chunk fills Node's default write queue on its own. Leave room for
+// writev to batch chunks, with backpressure still applied at 1 MiB per active stream.
+const ZIP_BUFFER_BYTES = 1024 * 1024;
+
 /** Writes a zip as it arrives. The caller removes the temporary file, even on failure. */
 export async function writeZipUpload(upload: ReadableStream<Uint8Array>, tempFile: string) {
     await pipeline(
         Readable.fromWeb(upload as NodeReadableStream<Uint8Array>),
-        createWriteStream(tempFile)
+        createWriteStream(tempFile, { highWaterMark: ZIP_BUFFER_BYTES })
     );
 }
 
@@ -48,6 +52,7 @@ export function extractZip(
 
             const extracted: string[] = [];
             let uncompressedBytes = 0;
+            let block: Buffer | undefined;
 
             const fail = (error: Error) => {
                 zipfile.close();
@@ -65,8 +70,21 @@ export function extractZip(
                     destDir,
                     layout === 'numbered' ? String(extracted.length) : entry.fileName
                 );
-                await mkdir(path.dirname(target), { recursive: true });
-                await writeEntry(await openReadStream(zipfile, entry), target);
+                if (layout === 'paths' || extracted.length === 0) {
+                    await mkdir(path.dirname(target), { recursive: true });
+                }
+                if (
+                    layout === 'numbered' &&
+                    entry.compressionMethod === 0 &&
+                    !entry.isEncrypted() &&
+                    entry.compressedSize >= ZIP_BUFFER_BYTES
+                ) {
+                    block ??= Buffer.allocUnsafe(ZIP_BUFFER_BYTES);
+                    await copyStoredEntry(zipfile, entry, zipPath, target, block);
+                } else {
+                    const stream = await zipfile.openReadStreamPromise(entry).catch(invalidZip);
+                    await writeEntry(stream, target);
+                }
                 extracted.push(entry.fileName);
             };
 
@@ -92,13 +110,33 @@ export function fitsExtractionLimits(entries: number, uncompressedBytes: number)
     return entries <= MAX_ZIP_ENTRIES && uncompressedBytes <= MAX_ZIP_UNCOMPRESSED_BYTES;
 }
 
-function openReadStream(zipfile: ZipFile, entry: Entry): Promise<Readable> {
-    return new Promise((resolve, reject) => {
-        zipfile.openReadStream(entry, (error, stream) => {
-            if (error) reject(new InvalidZipError(error.message));
-            else resolve(stream);
-        });
-    });
+function invalidZip(error: Error): never {
+    throw new InvalidZipError(error.message);
+}
+
+// Only a private upload can safely be reopened by name. Cellar stores photos without
+// compression. yauzl has checked that the stored sizes match, and checks file bounds in
+// readLocalFileHeader. Reuse one block across photos and finish each write before refilling it.
+async function copyStoredEntry(
+    zipfile: ZipFile,
+    entry: Entry,
+    upload: string,
+    target: string,
+    block: Buffer
+) {
+    const { fileDataStart } = await zipfile
+        .readLocalFileHeaderPromise(entry, { minimal: true })
+        .catch(invalidZip);
+    await using source = await open(upload, 'r');
+    await using destination = await open(target, 'w');
+    let copied = 0;
+    while (copied < entry.compressedSize) {
+        const length = Math.min(block.length, entry.compressedSize - copied);
+        const { bytesRead } = await source.read(block, 0, length, fileDataStart + copied);
+        if (!bytesRead) throw new InvalidZipError('Unexpected end of ZIP entry');
+        await destination.writeFile(block.subarray(0, bytesRead));
+        copied += bytesRead;
+    }
 }
 
 // The two streams report errors separately: a read error means a corrupt archive (400),
@@ -107,17 +145,19 @@ function openReadStream(zipfile: ZipFile, entry: Entry): Promise<Readable> {
 // reference to the zip file descriptor: it must be destroyed or the descriptor leaks.
 function writeEntry(readStream: Readable, target: string): Promise<void> {
     return new Promise((resolve, reject) => {
-        const writeStream = createWriteStream(target);
+        const writeStream = createWriteStream(target, { highWaterMark: ZIP_BUFFER_BYTES });
+        let failure: Error | undefined;
         readStream.on('error', (error) => {
+            failure ??= new InvalidZipError(error.message);
             readStream.destroy();
             writeStream.destroy();
-            reject(new InvalidZipError(error.message));
         });
         writeStream.on('error', (error) => {
+            failure ??= error;
             readStream.destroy();
-            reject(error);
         });
-        writeStream.on('close', resolve);
+        // Wait for pending writes to finish before the caller removes the temporary directory.
+        writeStream.on('close', () => (failure ? reject(failure) : resolve()));
         readStream.pipe(writeStream);
     });
 }

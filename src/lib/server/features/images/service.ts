@@ -6,7 +6,7 @@ import {
     renameSync,
     type Stats
 } from 'node:fs';
-import { copyFile, lstat, mkdir, mkdtemp, open, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { Tx } from '#lib/server/db/connection.js';
@@ -49,6 +49,7 @@ import {
     producersUsingImages,
     wishesUsingImages
 } from './repository';
+import { createImageImportDir } from './zip-import';
 
 /** The URL of each image, for the wine pages. */
 export function listImageUrls() {
@@ -413,9 +414,10 @@ interface ZipImportDetail {
 export async function importImagesZip(upload: ReadableStream<Uint8Array>) {
     const tempDir = await mkdtemp(path.join(DATA_DIR, 'temp-zip-import-'));
     const tempZipPath = path.join(tempDir, 'upload.zip');
-    const tempExtractDir = path.join(tempDir, 'images');
+    let tempExtractDir: string | undefined;
     try {
         await writeZipUpload(upload, tempZipPath);
+        tempExtractDir = await createImageImportDir();
 
         // Extract every file first, so that a corrupt archive fails before any file is replaced.
         // Hidden files (.DS_Store) and the resource forks of a zip made on a Mac (__MACOSX/) are
@@ -437,7 +439,6 @@ export async function importImagesZip(upload: ReadableStream<Uint8Array>) {
         const existingFilenames = imageFilenames();
         const copied = new Set<string>();
         const details: ZipImportDetail[] = [];
-        await mkdir(IMAGES_DIR, { recursive: true });
 
         for (const [index, entryName] of entries.entries()) {
             const sourcePath = path.join(tempExtractDir, String(index));
@@ -455,7 +456,7 @@ export async function importImagesZip(upload: ReadableStream<Uint8Array>) {
                 } else if (copied.has(filename)) {
                     report('error', 'duplicate_filename');
                 } else {
-                    await copyFile(sourcePath, targetPath);
+                    await rename(sourcePath, targetPath);
                     copied.add(filename);
                     report('success', 'image_imported_successfully');
                 }
@@ -483,7 +484,10 @@ export async function importImagesZip(upload: ReadableStream<Uint8Array>) {
         }
         throw error;
     } finally {
-        await rm(tempDir, { recursive: true, force: true });
+        await Promise.all([
+            rm(tempDir, { recursive: true, force: true }),
+            tempExtractDir && rm(tempExtractDir, { recursive: true, force: true })
+        ]);
     }
 }
 

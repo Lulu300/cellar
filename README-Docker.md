@@ -457,8 +457,9 @@ sudo chown -R 1000:1000 docker-data/uploads
 Cellar only shows the files whose name matches an imported wine image.
 
 **Import images from ZIP** in the **Images** tab streams the ZIP to disk. Leave room in the data
-folder for both the ZIP (up to 500 MiB) and its extracted files (up to 2 GiB), plus room in the
-uploads folder for the saved images. Scripts should send the ZIP as
+folder for the ZIP (up to 500 MiB) and in the uploads folder for its extracted files (up to 2 GiB).
+Once the archive passes validation, Cellar moves each matching photo into place on that same volume.
+Scripts should send the ZIP as
 [`application/zip`](docs/API.md#post-apiadminimport-images-zip). The older multipart form still
 works, but Cellar buffers it in memory.
 

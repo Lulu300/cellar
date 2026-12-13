@@ -1,12 +1,14 @@
-import { readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '#lib/server/db/index.js';
 import { producers, wineImages } from '#lib/server/db/schema.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
-import { fileOf, jpegBytes } from '../../../../test/image';
+import { fileOf, insertImageRow, jpegBytes } from '../../../../test/image';
+import { buildZip } from '../../../../test/zip';
 import {
     deleteImages,
+    importImagesZip,
     dropUnusedImages,
     imageUrlsForIds,
     listImagesWithStats,
@@ -49,6 +51,44 @@ describe('uploadImages', () => {
 
     it('refuses a request without images', async () => {
         await expect(uploadImages([])).rejects.toMatchObject({ status: 422 });
+    });
+});
+
+describe('importImagesZip', () => {
+    const file = path.join(IMAGES_DIR, 'label.jpg');
+    const original = jpegBytes('old');
+    const replacement = jpegBytes('new');
+
+    beforeEach(async () => {
+        await insertImageRow('label', 'label.jpg');
+        writeFileSync(file, original);
+    });
+
+    it('replaces a photo without changing the file already open by a reader', async () => {
+        const archive = buildZip([{ name: 'label.jpg', data: replacement, stored: true }]);
+        const reader = openSync(file, 'r');
+        try {
+            await importImagesZip(fileOf('photos.zip', archive).stream());
+            expect(readFileSync(file)).toEqual(replacement);
+            expect(readFileSync(reader)).toEqual(original);
+        } finally {
+            closeSync(reader);
+        }
+        expect(readdirSync(IMAGES_DIR)).toEqual(['label.jpg']);
+    });
+
+    it('leaves photos untouched if a later entry is corrupt, even an unknown one', async () => {
+        const archive = buildZip([
+            { name: 'label.jpg', data: replacement, stored: true },
+            { name: 'other.jpg', compressed: Buffer.from([0xff]) }
+        ]);
+        await expect(importImagesZip(fileOf('photos.zip', archive).stream())).rejects.toMatchObject(
+            {
+                status: 422
+            }
+        );
+        expect(readFileSync(file)).toEqual(original);
+        expect(readdirSync(IMAGES_DIR)).toEqual(['label.jpg']);
     });
 });
 

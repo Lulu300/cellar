@@ -3,21 +3,28 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildZip, type ZipEntry } from '../../test/zip';
-import { extractZip, fitsExtractionLimits, InvalidZipError } from './zip';
+import { extractZip, fitsExtractionLimits, InvalidZipError, writeZipUpload } from './zip';
 
 // Lower the uncompressed ceiling in this suite so zip-bomb tests exercise the exact same guard in
-// milliseconds with a few KiB instead of deflating 2 GiB of zeros.
-const { LIMIT } = vi.hoisted(() => ({ LIMIT: 64 * 1024 }));
+// milliseconds with a few KiB instead of deflating 2 GiB of zeros. Tests that exercise the 1 MiB
+// stored-entry fast path temporarily raise this ceiling above their fixture size.
+const { LIMIT, limits } = vi.hoisted(() => ({
+    LIMIT: 64 * 1024,
+    limits: { maxUncompressedBytes: 64 * 1024 }
+}));
 
 vi.mock('#lib/server/zip-limits.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('#lib/server/zip-limits.js')>()),
-    MAX_ZIP_UNCOMPRESSED_BYTES: LIMIT
+    get MAX_ZIP_UNCOMPRESSED_BYTES() {
+        return limits.maxUncompressedBytes;
+    }
 }));
 
 let tempDir: string;
 let destDir: string;
 
 beforeEach(() => {
+    limits.maxUncompressedBytes = LIMIT;
     tempDir = mkdtempSync(path.join(tmpdir(), 'cellar-zip-test-'));
     destDir = path.join(tempDir, 'extract', 'here');
 });
@@ -56,6 +63,27 @@ function watchDescriptors(file: string): () => boolean {
         opened.every((fd) => close.mock.calls.some(([closed]) => closed === fd));
 }
 
+describe('writeZipUpload', () => {
+    it('batches network chunks but stops reading if the disk fills up', async () => {
+        const chunk = new Uint8Array(64 * 1024);
+        let chunks = 0;
+        const upload = new ReadableStream({
+            pull(controller) {
+                if (chunks === 64) return controller.close();
+                controller.enqueue(chunk);
+                chunks++;
+            }
+        });
+        const full = Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+        vi.spyOn(fs, 'writev').mockImplementationOnce((...args: unknown[]) => {
+            const callback = args.at(-1) as (error: Error) => void;
+            queueMicrotask(() => callback(full));
+        });
+
+        await expect(writeZipUpload(upload, path.join(tempDir, 'upload.zip'))).rejects.toBe(full);
+        expect(chunks).toBeLessThan(64);
+    });
+});
 describe('extractZip', () => {
     it('extracts the accepted files, keeping their folders, and skips the rest', async () => {
         const zipPath = writeZip([
@@ -71,6 +99,39 @@ describe('extractZip', () => {
         expect(readFileSync(path.join(destDir, 'cellar.db'), 'utf8')).toBe('database');
         expect(readFileSync(path.join(destDir, 'images/label.jpg'), 'utf8')).toBe('jpeg bytes');
         expect(existsSync(path.join(destDir, 'notes.txt'))).toBe(false);
+    });
+
+    it('reads just the bytes of each large stored photo, even when names repeat', async () => {
+        limits.maxUncompressedBytes = 4 * 1024 * 1024;
+        const name = 'images/label.jpg';
+        const data = Buffer.alloc(2 * 1024 * 1024 + 17, 'a');
+        data[data.length - 1] = 0xff;
+        const zipPath = writeZip([
+            { name, data: Buffer.from('first') },
+            { name, data, stored: true },
+            { name, data: Buffer.from('last') }
+        ]);
+
+        const names = await extractZip(zipPath, destDir, acceptAll, 'numbered');
+        expect(names).toEqual([name, name, name]);
+        expect(readFileSync(path.join(destDir, '1')).equals(data)).toBe(true);
+        expect(readFileSync(path.join(destDir, '2'), 'utf8')).toBe('last');
+    });
+
+    it('refuses a large stored photo extending past the end of the upload', async () => {
+        limits.maxUncompressedBytes = 4 * 1024 * 1024;
+        const bytes = buildZip([
+            { name: 'photo.jpg', data: Buffer.alloc(1024 * 1024), stored: true }
+        ]);
+        // The extra field of the local header shifts the claimed start of the data.
+        bytes.writeUInt16LE(500, 28);
+        const file = path.join(tempDir, 'upload.zip');
+        writeFileSync(file, bytes);
+
+        await expect(extractZip(file, destDir, acceptAll, 'numbered')).rejects.toBeInstanceOf(
+            InvalidZipError
+        );
+        expect(existsSync(path.join(destDir, '0'))).toBe(false);
     });
 
     it.each(['images/../../x', '/tmp/x'])(

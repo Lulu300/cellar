@@ -4,6 +4,73 @@
 
 Upgrade actions are also collected in [UPGRADING.md](UPGRADING.md).
 
+## 1.12.0-rc.1
+
+Cellar 1.12.0 cuts bandwidth, memory and CPU use across the app, the Docker image and automatic backups.
+
+The server now compresses pages, API answers and static assets (including the barcode scanner’s WebAssembly module) with Brotli or gzip, streams wine photos directly from disk with ETag and 304 caching instead of buffering them in memory, compresses generated PDF label sheets and builds the OpenAPI document only when requested. The container healthcheck no longer runs a full page render and database queries every 30 seconds, and the Docker image drops unused build files and bundles.
+
+SQLite now runs with tuned WAL settings and indexes on bottle availability and target quantities, and the wine, producer, wishlist, statistics and « To drink » pages avoid loading whole-cellar data they do not display. In the browser, public pages load less JavaScript, small admin edits only reload the section they changed, and wine cards share a single layout observer without duplicating desktop and mobile tables in the DOM.
+
+Automatic backups no longer copy every wine photo a second time into the automatic JSON export: the binary database backup keeps all photos, and Admin › Backups adds an option to include photos in the automatic JSON export too if you want both archives self-contained. Manual exports still include all photos, and nothing changes for scripts or MCP assistants.
+
+### Upgrade actions
+
+None.
+
+### Changes
+
+#### Features
+
+- **backup:** Make images optional in automatic JSON exports (e2a61af)
+
+#### Bug fixes
+
+- **server:** Harden compression backpressure, disconnects, and header handling (1fcbc41)
+- **api:** Align OpenAPI weak ETag and Vary, and uploads GET Content-Length (564111f)
+- **server:** Skip compressor allocation on already-destroyed responses (e0098e6)
+- **test:** Address review findings in Vitest projects and E2E assertions (b2d040b)
+- **server:** Match partial target index literally and harden writeZip stats (46b176c)
+- **frontend:** Address review findings on lazy dialogs, responsive flash, and invalidation (e11fcc5)
+- **docker:** Ensure copied migrations and seed CSVs are readable by node user (1d3c329)
+
+#### Performance
+
+- **build:** Precompress static client assets (0efa31a)
+- **server:** Short-circuit GET and HEAD / before SvelteKit (29395d6)
+- **docker:** Use lightweight BusyBox wget healthcheck (c65526a)
+- **uploads:** Stream wine images with ETag caching and skip hooks (86fbd91)
+- **server:** Add dynamic brotli and gzip compression (debbec3)
+- **labels:** Enable PDF stream compression (fbf018a)
+- **api:** Build OpenAPI document lazily with ETag caching (dc034ba)
+- **test:** Omit tailwindcss plugin during Vitest runs (fa1e70e)
+- **test:** Reuse migrated template DB and split Vitest projects (ba69d9d)
+- **test:** Trim heavy allocations, copies, and waits in Vitest suites (8e1d1a1)
+- **e2e:** Parallelize seed requests and trim redundant waits in wines journey (763eb79)
+- **db:** Configure SQLite WAL pragmas for NAS storage (13d47b8)
+- **db:** Add availability and target quantity indexes (16e71b6)
+- **server:** Optimize hot queries and target image URL lookups (7853e2f)
+- **mcp:** Hoist static tool input schemas to module scope (0c5e640)
+- **backup:** Use deflate level 6, compact JSON and single-pass limit checks (cc93faa)
+- **ui:** Replace tailwind-variants with plain variant maps (2a35d14)
+- **bundle:** Remove zod from public query parsers and lazy-load qrcode and forms (ee021dd)
+- **invalidation:** Narrow admin and photo invalidations and trim payloads (ab55117)
+- **client:** Share ResizeObserver, remove duplicate DOM, optimize images and reactive work (43fb376)
+
+#### Build and CI
+
+- **vite:** Disable SSR sourcemaps and drop duplicate server WASM (c5e923f)
+- **docker:** Split prod-deps, cache pnpm store and strip dead weight (cfe4ef9)
+- Add concurrency, pnpm and Playwright caches, and Buildx GHA cache (2b74dbc)
+- **docker:** Pin pnpm store-dir and verify stripped jspdf at build time (e96e105)
+- Isolate non-PR concurrency groups and fail fast on empty pnpm store (7adc3e7)
+
+#### Other changes
+
+- **docker,test:** Normalize healthcheck exit code and tighten PDF stream regex (edc8a65)
+- **scripts:** Avoid redundant prepare and sync runs in verify scripts (e89b41a)
+- **scripts:** Reuse pnpm check in verify:commit (e307ce7)
+
 ## 1.11.0
 
 Cellar 1.11.0 lets you count a storage case and split a purchase between cases. Scan labels or tick bottles by hand to see what is missing, unexpected or counted twice. Counting leaves your stock unchanged until you confirm a move. When adding a batch, you can adjust the suggested split before saving all the bottles together.

@@ -60,7 +60,8 @@ export function adapterWithoutUploads(out = 'build'): Adapter {
 
 export default defineConfig({
     plugins: [
-        tailwindcss(),
+        // No test imports CSS through Vite; the CSS tests read src/app.css directly.
+        ...(process.env.VITEST ? [] : [tailwindcss()]),
         // Writes the runtime into src/lib/paraglide and serves the messages as virtual modules
         // (options in project.inlang/paraglide.config.js)
         paraglideVitePlugin({ project: './project.inlang' }),

@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { invalidateAll } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
+    import { ADMIN_BACKUPS } from '#lib/shared/dependencies.js';
     import { Dialog } from '#lib/components/ui/dialog/index.js';
     import ScrollingDialogContent from '#lib/components/layout/ScrollingDialogContent.svelte';
     import { Button } from '#lib/components/ui/button/index.js';
@@ -83,7 +84,7 @@
             await request('/api/admin/backup-settings', { method: 'PUT', json: form });
             toasts.add(m['toast.backup_settings_saved'](), 'success');
             open = false;
-            await invalidateAll();
+            await invalidate(ADMIN_BACKUPS);
         } catch (failure) {
             error = errorMessage(failure);
         } finally {

@@ -22,19 +22,22 @@
     let { wineId, wineName, photos }: { wineId: string; wineName: string; photos: Photo[] } =
         $props();
 
+    let currentPhotos = $derived(photos);
     let shownId = $state<string | null>(null);
     let busy = $state(false);
 
     // The photo chosen, until it is removed: then the main one.
-    const shown = $derived(photos.find(({ imageId }) => imageId === shownId) ?? photos[0]);
+    const shown = $derived(
+        currentPhotos.find(({ imageId }) => imageId === shownId) ?? currentPhotos[0]
+    );
     const photosUrl = $derived(`/api/definitions/${encodeURIComponent(wineId)}/photos`);
 
-    /** Runs a change of the photos, then reloads them; a refusal is told in a toast. */
-    async function change(send: () => Promise<unknown>) {
+    /** Runs a change of the photos, reloading the layout only when the main photo changed. */
+    async function change(send: () => Promise<boolean>) {
         busy = true;
         try {
-            await send();
-            await invalidate(CELLAR);
+            const mainChanged = await send();
+            if (mainChanged) await invalidate(CELLAR);
         } catch (error) {
             toasts.add(errorMessage(error), 'error');
         } finally {
@@ -45,25 +48,37 @@
     function add(photo: File) {
         const body = new FormData();
         body.append('image', photo);
+        const hadPhotos = currentPhotos.length > 0;
         return change(async () => {
             const answer = await request<{ photos: Photo[] }>(photosUrl, { method: 'POST', body });
+            currentPhotos = answer.photos;
             shownId = answer.photos.at(-1)?.imageId ?? null;
+            return !hadPhotos;
         });
     }
 
     const makeMain = (photo: Photo) =>
-        change(() =>
-            request(`/api/definitions/${encodeURIComponent(wineId)}/main-photo`, {
-                method: 'PUT',
-                json: { imageId: photo.imageId }
-            })
-        );
+        change(async () => {
+            const answer = await request<{ photos: Photo[] }>(
+                `/api/definitions/${encodeURIComponent(wineId)}/main-photo`,
+                {
+                    method: 'PUT',
+                    json: { imageId: photo.imageId }
+                }
+            );
+            currentPhotos = answer.photos;
+            return true;
+        });
 
     async function remove(photo: Photo) {
         if (!(await confirm({ message: m['wine_photos.delete_confirm']() }))) return;
-        await change(() =>
-            request(`${photosUrl}/${encodeURIComponent(photo.imageId)}`, { method: 'DELETE' })
-        );
+        await change(async () => {
+            await request(`${photosUrl}/${encodeURIComponent(photo.imageId)}`, {
+                method: 'DELETE'
+            });
+            currentPhotos = currentPhotos.filter((item) => item.imageId !== photo.imageId);
+            return photo.main;
+        });
     }
 </script>
 
@@ -72,9 +87,9 @@
         <a href={shown.url} target="_blank" rel="noopener" title={m['wine_photos.open']()}>
             <img src={shown.url} alt={wineName} class="h-64 w-48 rounded bg-muted object-contain" />
         </a>
-        {#if photos.length > 1}
+        {#if currentPhotos.length > 1}
             <div class="flex flex-wrap justify-center gap-2">
-                {#each photos as photo, index (photo.imageId)}
+                {#each currentPhotos as photo, index (photo.imageId)}
                     <button
                         type="button"
                         class="relative size-14 overflow-hidden rounded border-2 {buttonStates} {photo ===

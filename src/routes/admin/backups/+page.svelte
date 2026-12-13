@@ -1,6 +1,7 @@
 <script lang="ts">
     import { pageTitle } from '#lib/components/layout/navigation.js';
-    import { invalidateAll } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
+    import { ADMIN_BACKUPS, CELLAR } from '#lib/shared/dependencies.js';
     import { Archive, Clock, RefreshCw, Settings } from '@lucide/svelte';
     import { m } from '#lib/paraglide/messages.js';
     import { Button } from '#lib/components/ui/button/index.js';
@@ -85,7 +86,7 @@
                     if (!restorable) toasts.add(m['toast.export_too_large'](), 'warning', 0);
                 }
                 showNaming = false;
-                await invalidateAll();
+                await invalidate(ADMIN_BACKUPS);
             } catch (error) {
                 const values = { error: errorMessage(error) };
                 toasts.add(
@@ -106,7 +107,7 @@
                 json: { filename: file.filename }
             });
             toasts.add(m['toast.backup_deleted']({ kind }), 'success');
-            await invalidateAll();
+            await invalidate(ADMIN_BACKUPS);
         } catch (error) {
             toasts.add(m['toast.failed_to_delete_backup']({ kind, error: errorMessage(error) }));
         }
@@ -229,7 +230,7 @@
                         <Settings class="h-4 w-4 mr-2" />
                         {m['admin.auto_backup_settings']()}
                     </Button>
-                    <Button onclick={() => invalidateAll()} size="sm" variant="outline">
+                    <Button onclick={() => invalidate(ADMIN_BACKUPS)} size="sm" variant="outline">
                         <RefreshCw class="h-4 w-4 mr-2" />
                         {m['admin.refresh']()}
                     </Button>
@@ -292,4 +293,8 @@
         pendingCsv = null;
     }}
 />
-<CsvReviewDialog bind:open={showCsvReview} request={csvReview} onImported={() => invalidateAll()} />
+<CsvReviewDialog
+    bind:open={showCsvReview}
+    request={csvReview}
+    onImported={() => invalidate(CELLAR)}
+/>

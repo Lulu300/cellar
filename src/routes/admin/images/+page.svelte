@@ -1,6 +1,7 @@
 <script lang="ts">
     import { pageTitle } from '#lib/components/layout/navigation.js';
-    import { invalidateAll } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
+    import { ADMIN_IMAGES } from '#lib/shared/dependencies.js';
     import {
         Archive,
         Download,
@@ -120,7 +121,7 @@
                 );
             }
             // Even a lost response may have saved images.
-            await invalidateAll().catch(() =>
+            await invalidate(ADMIN_IMAGES).catch(() =>
                 toasts.add(m['toast.failed_to_load_existing_images']())
             );
         });
@@ -142,7 +143,7 @@
                     body: file.slice(0, file.size, 'application/zip')
                 });
                 showZipResults = true;
-                await invalidateAll();
+                await invalidate(ADMIN_IMAGES);
             } catch (error) {
                 toasts.add(m['toast.image_import_failed']({ error: errorMessage(error) }));
             }
@@ -265,7 +266,7 @@
             <Button
                 size="sm"
                 variant="outline"
-                onclick={() => jobs.run('refresh', invalidateAll)}
+                onclick={() => jobs.run('refresh', () => invalidate(ADMIN_IMAGES))}
                 disabled={jobs.running !== null}
             >
                 <RefreshCw

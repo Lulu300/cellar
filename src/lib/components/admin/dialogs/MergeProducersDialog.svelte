@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { invalidateAll } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
+    import { ADMIN_DATA, CELLAR } from '#lib/shared/dependencies.js';
     import { errorMessage, request } from '#lib/api/client.js';
     import { m } from '#lib/paraglide/messages.js';
     import { Button } from '#lib/components/ui/button/index.js';
@@ -107,7 +108,7 @@
                 'success'
             );
             open = false;
-            await invalidateAll();
+            await Promise.all([invalidate(ADMIN_DATA), invalidate(CELLAR)]);
         } catch (error) {
             toasts.add(errorMessage(error), 'error', 8000);
         } finally {

@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { invalidateAll } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
+    import { ADMIN_SETTINGS } from '#lib/shared/dependencies.js';
     import {
         Dialog,
         DialogContent,
@@ -44,7 +45,7 @@
             });
             toasts.add(m['toast.session_timeout_updated']({ hours: newHours }), 'success');
             open = false;
-            await invalidateAll();
+            await invalidate(ADMIN_SETTINGS);
         } catch (failure) {
             error = errorMessage(failure);
         } finally {

@@ -27,7 +27,10 @@ function loadPage(
     params: Record<string, string>,
     session: Session | null
 ) {
-    const event = fakeEvent({ path: routeId, routeId, params, session });
+    const event = {
+        ...fakeEvent({ path: routeId, routeId, params, session }),
+        depends: () => {}
+    };
     return Promise.resolve().then(() => load(event as never));
 }
 

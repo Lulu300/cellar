@@ -28,7 +28,6 @@ import type {
 } from '#lib/server/features/barcode/service.js';
 import type {
     getWineShortages,
-    listBottlesForAdmin,
     listBottlesNotConsumed,
     listBottlesToDrink,
     listBottlesWithDefinitions,
@@ -38,7 +37,6 @@ import type { listWishes } from '#lib/server/features/wishlist/service.js';
 import type {
     createDefinition,
     listDefinitions,
-    listDefinitionsForAdmin,
     listWines
 } from '#lib/server/features/catalog/service.js';
 import type {
@@ -149,12 +147,6 @@ export type StorageContainerDTO = ReturnType<typeof storageOverview>[number];
 export type WineLocationsDTO = ReturnType<typeof wineLocations>;
 
 // Admin
-
-/** GET /api/admin/wine-definitions */
-export type AdminDefinitionDTO = ReturnType<typeof listDefinitionsForAdmin>[number];
-
-/** GET /api/admin/wine-bottles */
-export type AdminBottleDTO = ReturnType<typeof listBottlesForAdmin>[number];
 
 /** An image of GET /api/admin/images, with the size and date of its file. */
 export type AdminImageDTO = Awaited<ReturnType<typeof listImagesWithStats>>[number];

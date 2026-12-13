@@ -1,6 +1,7 @@
-import { invalidateAll } from '$app/navigation';
+import { invalidate, invalidateAll } from '$app/navigation';
 import { ApiError, downloadToDisk, errorMessage } from '#lib/api/client.js';
 import { m } from '#lib/paraglide/messages.js';
+import { ADMIN_BACKUPS } from '#lib/shared/dependencies.js';
 import type { BackupFileDTO } from '#lib/shared/dto.js';
 import { toasts } from '#lib/stores/toast.svelte.js';
 
@@ -17,7 +18,7 @@ export async function downloadBackup({ filename }: BackupFileDTO) {
     } catch (error) {
         if (isGone(error)) {
             toasts.add(m['toast.backup_download_gone']({ filename }));
-            await invalidateAll();
+            await invalidate(ADMIN_BACKUPS);
             return;
         }
         toasts.add(m['toast.backup_download_failed']({ filename, error: errorMessage(error) }));

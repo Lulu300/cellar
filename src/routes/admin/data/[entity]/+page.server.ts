@@ -19,6 +19,7 @@ import {
 import { imageUrlsForIds } from '#lib/server/features/images/service.js';
 import { producerHandlers } from '#lib/server/features/producers/service.js';
 import { redirectWithoutSession } from '#lib/server/session.js';
+import { ADMIN_DATA } from '#lib/shared/dependencies.js';
 import type { PageServerLoad } from './$types';
 
 const HANDLERS: Record<ReferenceSlug, { list: () => unknown[] }> = {
@@ -33,9 +34,10 @@ const HANDLERS: Record<ReferenceSlug, { list: () => unknown[] }> = {
     producers: producerHandlers
 };
 
-export const load: PageServerLoad = ({ params, locals }) => {
+export const load: PageServerLoad = ({ depends, params, locals }) => {
     // Not only the layout's: SvelteKit can run a page load without it.
     redirectWithoutSession(locals);
+    depends(ADMIN_DATA);
     const slug = params.entity;
     if (!isReferenceSlug(slug)) error(404, 'Not Found');
     const items = HANDLERS[slug].list() as ReferenceRow[];

@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/client.js';
+import { ADMIN_DATA, CELLAR } from '#lib/shared/dependencies.js';
 import { anyHolds } from '#lib/shared/names.js';
 import { EntityCollection, PER_PAGE } from './entity-collection.svelte';
 
-const invalidateAll = vi.hoisted(() => vi.fn(() => Promise.resolve()));
-vi.mock('$app/navigation', () => ({ invalidateAll }));
+const invalidate = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('$app/navigation', () => ({ invalidate }));
 
 afterEach(() => {
     vi.unstubAllGlobals();
-    invalidateAll.mockClear();
+    invalidate.mockClear();
 });
 
 interface Row {
@@ -74,7 +75,8 @@ describe('EntityCollection', () => {
             '/api/wine-types/id1',
             expect.objectContaining({ method: 'DELETE' })
         );
-        expect(invalidateAll).toHaveBeenCalled();
+        expect(invalidate).toHaveBeenCalledWith(ADMIN_DATA);
+        expect(invalidate).toHaveBeenCalledWith(CELLAR);
         expect(list.deleting.size).toBe(0);
     });
 
@@ -89,7 +91,8 @@ describe('EntityCollection', () => {
 
         await expect(list.remove('id1')).resolves.toBeUndefined();
 
-        expect(invalidateAll).toHaveBeenCalled();
+        expect(invalidate).toHaveBeenCalledWith(ADMIN_DATA);
+        expect(invalidate).toHaveBeenCalledWith(CELLAR);
         expect(list.deleting.size).toBe(0);
     });
 
@@ -110,7 +113,7 @@ describe('EntityCollection', () => {
         expect(list.inUse.id1).toBe(
             'This item is still used by 3 bottles, so it cannot be deleted.'
         );
-        expect(invalidateAll).not.toHaveBeenCalled();
+        expect(invalidate).not.toHaveBeenCalled();
 
         vi.stubGlobal(
             'fetch',

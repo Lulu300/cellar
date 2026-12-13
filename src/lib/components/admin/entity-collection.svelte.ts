@@ -1,6 +1,7 @@
-import { invalidateAll } from '$app/navigation';
+import { invalidate } from '$app/navigation';
 import { SvelteSet } from 'svelte/reactivity';
 import { ApiError, request } from '#lib/api/client.js';
+import { ADMIN_DATA, CELLAR } from '#lib/shared/dependencies.js';
 import { clampPage } from '#lib/utils/pagination.js';
 
 export const PER_PAGE = 10;
@@ -71,10 +72,10 @@ export class EntityCollection<T extends { id: string }> {
         this.deleting.add(id);
         try {
             await request(`${this.endpoint}/${id}${query}`, { method: 'DELETE' });
-            await invalidateAll();
+            await Promise.all([invalidate(ADMIN_DATA), invalidate(CELLAR)]);
         } catch (error) {
             if (error instanceof ApiError && error.code === 'not_found') {
-                await invalidateAll();
+                await Promise.all([invalidate(ADMIN_DATA), invalidate(CELLAR)]);
                 return;
             }
             if (error instanceof ApiError && error.code === 'in_use') {

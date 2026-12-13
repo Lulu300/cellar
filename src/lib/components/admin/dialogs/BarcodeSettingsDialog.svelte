@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { invalidateAll } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
+    import { ADMIN_SETTINGS } from '#lib/shared/dependencies.js';
     import { Dialog } from '#lib/components/ui/dialog/index.js';
     import ScrollingDialogContent from '#lib/components/layout/ScrollingDialogContent.svelte';
     import { Button } from '#lib/components/ui/button/index.js';
@@ -49,7 +50,7 @@
             toasts.add(m['toast.barcode_settings_saved'](), 'success');
             open = false;
             if (result.conflictInfo?.hasConflict) onConflictInfo(result.conflictInfo);
-            await invalidateAll();
+            await invalidate(ADMIN_SETTINGS);
         } catch (failure) {
             error = errorMessage(failure);
         } finally {

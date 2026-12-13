@@ -17,6 +17,8 @@ import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import { CELLAR } from '#lib/shared/dependencies.js';
 import type { LayoutServerLoad } from './$types';
 
+const pickOption = ({ id, name }: { id: string; name: string }) => ({ id, name });
+
 // Public data only, as the GET routes of the API give it: reads need no session (SEC-02).
 export const load: LayoutServerLoad = async ({ depends, locals }) => {
     depends(CELLAR);
@@ -33,13 +35,18 @@ export const load: LayoutServerLoad = async ({ depends, locals }) => {
         ...wishlistSummary(),
         // The reference lists shared by the pages, loaded once rather than by each component
         references: {
-            wineTypes: wineTypeHandlers.list(),
-            wineColors: wineColorHandlers.list(),
-            wineClassifications: wineClassificationHandlers.list(),
-            wineFormats: wineFormatHandlers.list(),
-            countries: countryHandlers.list(),
-            regions: regionHandlers.list(),
-            origins: originHandlers.list(),
+            wineTypes: wineTypeHandlers.list().map(pickOption),
+            wineColors: wineColorHandlers.list().map(pickOption),
+            wineClassifications: wineClassificationHandlers.list().map(pickOption),
+            wineFormats: wineFormatHandlers.list().map(pickOption),
+            countries: countryHandlers.list().map(pickOption),
+            regions: regionHandlers.list().map(({ id, name, countryId, countryName }) => ({
+                id,
+                name,
+                countryId,
+                countryName
+            })),
+            origins: originHandlers.list().map(pickOption),
             producers: producerNames()
         }
     };

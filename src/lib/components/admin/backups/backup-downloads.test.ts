@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { ADMIN_BACKUPS } from '#lib/shared/dependencies.js';
 import type { BackupFileDTO } from '#lib/shared/dto.js';
 import { toasts } from '#lib/stores/toast.svelte.js';
 import { fakeLink } from '../../../../test/link';
 import { downloadBackup, savePreviousData } from './backup-downloads';
 
+const invalidate = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 const invalidateAll = vi.hoisted(() => vi.fn(() => Promise.resolve()));
-vi.mock('$app/navigation', () => ({ invalidateAll }));
+vi.mock('$app/navigation', () => ({ invalidate, invalidateAll }));
 
 const filename = 'cellar-backup-pre-restore-2026-10-30.zip';
 const url = `/api/admin/download-backup?filename=${filename}`;
@@ -53,6 +55,7 @@ const failed = () =>
 
 beforeEach(() => {
     toasts.items = [];
+    invalidate.mockClear();
     invalidateAll.mockClear();
 });
 
@@ -159,6 +162,7 @@ describe('downloadBackup', () => {
                 })
             }
         ]);
+        expect(invalidate).not.toHaveBeenCalled();
         expect(invalidateAll).not.toHaveBeenCalled();
     });
 
@@ -171,6 +175,7 @@ describe('downloadBackup', () => {
         expect(shownToasts()).toEqual([
             { type: 'error', message: m['toast.backup_download_gone']({ filename }) }
         ]);
-        expect(invalidateAll).toHaveBeenCalled();
+        expect(invalidate).toHaveBeenCalledWith(ADMIN_BACKUPS);
+        expect(invalidateAll).not.toHaveBeenCalled();
     });
 });

@@ -10,15 +10,16 @@
     import { ApiError, errorMessage } from '#lib/api/client.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { anyHolds } from '#lib/shared/names.js';
-    import type { AdminDefinitionDTO } from '#lib/shared/dto.js';
     import type { PageProps } from './$types';
 
     let { data }: PageProps = $props();
 
+    type AdminDefinition = PageProps['data']['items'][number];
+
     const NO_FILTERS = { color: '', type: '', country: '', region: '', appellation: '' };
     let filter = $state({ ...NO_FILTERS });
 
-    const collection = new EntityCollection<AdminDefinitionDTO>(
+    const collection = new EntityCollection<AdminDefinition>(
         () => data.items,
         '/api/admin/wine-definitions',
         (wine, query) =>
@@ -54,7 +55,7 @@
         collection.page = 1;
     }
 
-    async function remove(wine: AdminDefinitionDTO) {
+    async function remove(wine: AdminDefinition) {
         const name = wineLabel(wine);
         if (!(await confirm({ message: m['admin.confirm_delete_wine']({ name }) }))) {
             return;
@@ -74,7 +75,7 @@
     }
 
     // The wine still has bottles: deleting it deletes them too, once confirmed.
-    async function removeWithBottles(wine: AdminDefinitionDTO, count: number) {
+    async function removeWithBottles(wine: AdminDefinition, count: number) {
         const message = m['admin.confirm_cascade_delete']({ count });
         if (!(await confirm({ message, confirmLabel: m['admin.delete_all']() }))) return;
         try {

@@ -12,15 +12,16 @@
     import { errorMessage } from '#lib/api/client.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { anyHolds } from '#lib/shared/names.js';
-    import type { AdminBottleDTO } from '#lib/shared/dto.js';
     import type { PageProps } from './$types';
 
     let { data }: PageProps = $props();
 
+    type AdminBottle = PageProps['data']['items'][number];
+
     const NO_FILTERS = { format: '', vintage: '', availability: '' };
     let filter = $state({ ...NO_FILTERS });
 
-    const collection = new EntityCollection<AdminBottleDTO>(
+    const collection = new EntityCollection<AdminBottle>(
         () => data.items,
         '/api/bottles',
         (bottle, query) =>
@@ -52,7 +53,7 @@
         collection.page = 1;
     }
 
-    async function remove(bottle: AdminBottleDTO) {
+    async function remove(bottle: AdminBottle) {
         const name = bottleLabel(bottle);
         if (!(await confirm({ message: m['admin.confirm_delete_bottle']({ name }) }))) {
             return;
@@ -81,7 +82,10 @@
         <FilterSelect
             bind:value={filter.format}
             allLabel={m['admin.all_formats']()}
-            options={data.formats.map((format) => ({ value: format.id, label: format.name }))}
+            options={data.references.wineFormats.map((format) => ({
+                value: format.id,
+                label: format.name
+            }))}
             onchange={() => (collection.page = 1)}
         />
         <FilterSelect

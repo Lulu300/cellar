@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { invalidateAll } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
+    import { ADMIN_IMAGES } from '#lib/shared/dependencies.js';
     import {
         Dialog,
         DialogContent,
@@ -49,7 +50,7 @@
                 'success'
             );
             open = false;
-            await invalidateAll();
+            await invalidate(ADMIN_IMAGES);
         } catch (error) {
             toasts.add(errorMessage(error), 'error');
         } finally {

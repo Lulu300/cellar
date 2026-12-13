@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { invalidateAll } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
+    import { ADMIN_SETTINGS } from '#lib/shared/dependencies.js';
     import { page } from '$app/state';
     import { Bot, Copy } from '@lucide/svelte';
     import { m } from '#lib/paraglide/messages.js';
@@ -29,7 +30,7 @@
         busy = true;
         try {
             token = (await request<NewTokenDTO>(TOKEN_ROUTE, { method: 'POST' })).token;
-            await invalidateAll();
+            await invalidate(ADMIN_SETTINGS);
         } catch (failure) {
             toasts.add(errorMessage(failure));
         } finally {
@@ -63,7 +64,7 @@
             await request(TOKEN_ROUTE, { method: 'DELETE' });
             token = '';
             toasts.add(m['toast.mcp_token_revoked'](), 'success');
-            await invalidateAll();
+            await invalidate(ADMIN_SETTINGS);
         } catch (failure) {
             toasts.add(errorMessage(failure));
         } finally {
@@ -75,7 +76,7 @@
         try {
             await request(TOKEN_ROUTE, { method: 'PUT', json: { write: allowed } });
             toasts.add(m['toast.mcp_access_saved'](), 'success');
-            await invalidateAll();
+            await invalidate(ADMIN_SETTINGS);
         } catch (failure) {
             write = !allowed;
             toasts.add(errorMessage(failure));

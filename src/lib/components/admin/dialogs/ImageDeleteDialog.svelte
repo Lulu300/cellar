@@ -4,7 +4,8 @@
     import { Button } from '#lib/components/ui/button/index.js';
     import { CircleAlert } from '@lucide/svelte';
     import { m } from '#lib/paraglide/messages.js';
-    import { invalidateAll } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
+    import { ADMIN_IMAGES } from '#lib/shared/dependencies.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { ApiError, errorMessage, request } from '#lib/api/client.js';
     import { producerLabel, wineLabel, wishLabel } from '#lib/components/admin/wine-labels.js';
@@ -69,7 +70,7 @@
             );
             // The dialog may have been reopened for other images meanwhile.
             if (imageIds === imagesToDelete) closeDialog();
-            await invalidateAll();
+            await invalidate(ADMIN_IMAGES);
         } catch (error) {
             if (error instanceof ApiError && error.code === 'in_use') {
                 // The images that wines or wishes use: "Delete anyway" then removes them from those.

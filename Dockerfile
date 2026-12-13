@@ -6,6 +6,8 @@ ARG PNPM_VERSION=12.20.0
 
 FROM ${NODE_IMAGE} AS pnpm
 ARG PNPM_VERSION
+# Pin the store inside the BuildKit cache mount so pnpm never relocates it to /.pnpm-store on EXDEV.
+ENV PNPM_CONFIG_STORE_DIR=/root/.local/share/pnpm/store
 WORKDIR /app
 # Install pnpm before copying package.json so a version bump does not bust this layer.
 RUN npm install -g "pnpm@${PNPM_VERSION}"
@@ -61,6 +63,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 # - jspdf: keep only package.json, LICENSE* and dist/jspdf.node.min.js (browser bundles and
 #   sourcemaps are unused on the server); stop the build if dist/jspdf.node.min.js is missing.
 # - TypeScript declarations and sourcemaps across production node_modules.
+# Finish by generating a PDF with jspdf so any future jspdf packaging change fails the build here.
 RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 && \
     test -f "prebuilds/linuxmusl-$(node -p process.arch).node" && \
     rm -r deps src && \
@@ -69,7 +72,9 @@ RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 && \
     test -f dist/jspdf.node.min.js && \
     find . -mindepth 1 -maxdepth 1 ! -name package.json ! -name 'LICENSE*' ! -name dist -exec rm -rf {} + && \
     find dist -mindepth 1 ! -name jspdf.node.min.js -delete && \
-    find /app/node_modules -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete
+    find /app/node_modules -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete && \
+    cd /app && \
+    node -e "import('jspdf').then(({ jsPDF }) => { if (!new jsPDF().output('arraybuffer').byteLength) process.exit(1); })"
 
 # Production stage
 FROM ${NODE_IMAGE} AS production

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type BetterSqlite3 from 'better-sqlite3';
@@ -21,9 +21,14 @@ afterAll(() => {
     rmSync(scratchDir, { recursive: true, force: true });
 });
 
-// The database of the tests starts with the schema of drizzle/. A test file can mock the module
-// again to start from another schema.
+// The database of the tests starts with the schema of drizzle/, copied from the template prepared
+// once in global-setup.ts. A test file can mock the module again to start from another schema.
 vi.mock('#lib/server/db/index.js', async (importOriginal) => {
+    const template = process.env.CELLAR_TEST_TEMPLATE_DB;
+    const databasePath = process.env.DATABASE_PATH!;
+    if (template && !existsSync(databasePath)) {
+        copyFileSync(template, databasePath);
+    }
     const module = await importOriginal<typeof import('#lib/server/db/index.js')>();
     module.migrateSchema(module.db);
     return module;

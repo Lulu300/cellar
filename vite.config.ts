@@ -1,10 +1,9 @@
-/// <reference types="vitest/config" />
 import adapter from '@sveltejs/adapter-node';
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
-import { defineConfig } from 'vite';
+import { configDefaults, defineConfig } from 'vitest/config';
 import type { Adapter } from '@sveltejs/kit';
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
@@ -58,6 +57,27 @@ export function adapterWithoutUploads(out = 'build'): Adapter {
     };
 }
 
+const allTests = [
+    'src/**/*.test.ts',
+    'scripts/**/*.test.ts',
+    'vite.config.test.ts',
+    'server.test.ts'
+];
+
+// Pure, client, and script tests that never touch SQLite or app data paths.
+const unitTests = [
+    'src/lib/utils/**/*.test.ts',
+    'src/lib/shared/**/*.test.ts',
+    'src/lib/stores/**/*.test.ts',
+    'src/lib/components/**/*.test.ts',
+    'src/lib/api/**/*.test.ts',
+    'src/lib/i18n/**/*.test.ts',
+    'src/readme.test.ts',
+    'scripts/**/*.test.ts',
+    'vite.config.test.ts',
+    'server.test.ts'
+];
+
 export default defineConfig({
     plugins: [
         // No test imports CSS through Vite; the CSS tests read src/app.css directly.
@@ -90,14 +110,27 @@ export default defineConfig({
     },
     test: {
         allowOnly: false,
-        include: [
-            'src/**/*.test.ts',
-            'scripts/**/*.test.ts',
-            'vite.config.test.ts',
-            'server.test.ts'
-        ],
-        setupFiles: ['src/test/setup.ts'],
         // The server code logs a lot; show it only for the tests that fail.
-        silent: 'passed-only'
+        silent: 'passed-only',
+        projects: [
+            {
+                extends: true,
+                test: {
+                    name: 'unit',
+                    include: unitTests,
+                    pool: 'threads'
+                }
+            },
+            {
+                extends: true,
+                test: {
+                    name: 'server',
+                    include: allTests,
+                    exclude: [...configDefaults.exclude, ...unitTests],
+                    globalSetup: ['src/test/global-setup.ts'],
+                    setupFiles: ['src/test/setup.ts']
+                }
+            }
+        ]
     }
 });

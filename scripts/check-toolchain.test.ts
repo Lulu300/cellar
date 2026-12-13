@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { resolve, join } from 'node:path';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import pkg from '../package.json' with { type: 'json' };
 
@@ -10,22 +11,26 @@ const node = read('.nvmrc').trim();
 it('rejects a shell with the wrong runtime, even after an install', () => {
     const agent = pkg.packageManager.replace('@', '/') + ' npm/? node/?';
     const pnpmVersion = pkg.packageManager.replace(/^pnpm@/, '');
-    const cwd = process.env.DATA_DIR!;
-    const check = (manager: string) =>
-        spawnSync(process.execPath, [resolve('scripts/check-toolchain.mjs')], {
-            cwd,
-            encoding: 'utf8',
-            env: { npm_config_user_agent: manager }
-        });
-    writeFileSync(join(cwd, '.nvmrc'), process.versions.node);
-    writeFileSync(join(cwd, 'Dockerfile'), `ARG PNPM_VERSION=${pnpmVersion}\n`);
-    expect(check(agent).status).toBe(0);
-    expect(check('pnpm/0.0.0').stderr).toContain(pkg.packageManager);
-    writeFileSync(join(cwd, 'Dockerfile'), 'ARG PNPM_VERSION=0.0.0\n');
-    expect(check(agent).stderr).toContain('ARG PNPM_VERSION in Dockerfile');
-    writeFileSync(join(cwd, 'Dockerfile'), `ARG PNPM_VERSION=${pnpmVersion}\n`);
-    writeFileSync(join(cwd, '.nvmrc'), '0.0.0');
-    expect(check(agent).stderr).toContain('Use Node 0.0.0');
+    const cwd = mkdtempSync(join(tmpdir(), 'cellar-check-toolchain-'));
+    try {
+        const check = (manager: string) =>
+            spawnSync(process.execPath, [resolve('scripts/check-toolchain.mjs')], {
+                cwd,
+                encoding: 'utf8',
+                env: { npm_config_user_agent: manager }
+            });
+        writeFileSync(join(cwd, '.nvmrc'), process.versions.node);
+        writeFileSync(join(cwd, 'Dockerfile'), `ARG PNPM_VERSION=${pnpmVersion}\n`);
+        expect(check(agent).status).toBe(0);
+        expect(check('pnpm/0.0.0').stderr).toContain(pkg.packageManager);
+        writeFileSync(join(cwd, 'Dockerfile'), 'ARG PNPM_VERSION=0.0.0\n');
+        expect(check(agent).stderr).toContain('ARG PNPM_VERSION in Dockerfile');
+        writeFileSync(join(cwd, 'Dockerfile'), `ARG PNPM_VERSION=${pnpmVersion}\n`);
+        writeFileSync(join(cwd, '.nvmrc'), '0.0.0');
+        expect(check(agent).stderr).toContain('Use Node 0.0.0');
+    } finally {
+        rmSync(cwd, { recursive: true, force: true });
+    }
 });
 
 it('pins pnpm in Dockerfile to packageManager in package.json', () => {

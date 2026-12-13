@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { scratchFolder } from '../src/test/scratch.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // `release.mjs check` runs in a new git repository that holds the release scripts and a
 // releases.json of its own: v0.1.0 is tagged, and 0.2.0 is on its way.
@@ -62,7 +62,7 @@ function prepareOn(version: string, branch: 'develop' | 'main') {
 }
 
 beforeEach(() => {
-    repo = scratchFolder('release-');
+    repo = mkdtempSync(path.join(tmpdir(), 'cellar-release-'));
     for (const file of [...FILES, 'cliff.toml']) {
         mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
         cpSync(path.join(ROOT, file), path.join(repo, file));
@@ -83,6 +83,10 @@ beforeEach(() => {
     prepareOn('0.1.0', 'main');
     git('tag', 'v0.1.0');
     commit('feat: a feature of 0.2.0');
+});
+
+afterEach(() => {
+    rmSync(repo, { recursive: true, force: true });
 });
 
 // Each test runs node, git and git-cliff a dozen times.

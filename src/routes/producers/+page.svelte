@@ -131,7 +131,7 @@
         </Card>
     {:else if isDesktop.current}
         <!-- A table on a computer -->
-        <Card class="py-0">
+        <Card class="hidden py-0 md:block">
             <Table.Root>
                 <Table.Header>
                     <Table.Row>
@@ -185,7 +185,7 @@
         </Card>
     {:else}
         <!-- A list on a phone -->
-        <Card class="py-0">
+        <Card class="py-0 md:hidden">
             <ul class="divide-y">
                 {#each pageRows as producer (producer.id)}
                     <li

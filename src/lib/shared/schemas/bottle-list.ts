@@ -36,7 +36,7 @@ export function parsePagination(entries: Record<string, string | undefined>): {
 } {
     const rawPage = entries.page;
     const parsedPage = rawPage !== undefined && rawPage.trim() !== '' ? Number(rawPage) : NaN;
-    const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const page = Number.isSafeInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
     const rawPerPage = entries.perPage;
     const parsedPerPage =

@@ -165,7 +165,7 @@
 {/snippet}
 
 {#if isDesktop.current}
-    <Card class="gap-0 py-0">
+    <Card class="hidden gap-0 py-0 lg:flex">
         <Table.Root>
             <Table.Header>
                 <Table.Row class="hover:bg-transparent">
@@ -251,7 +251,7 @@
         </Table.Root>
     </Card>
 {:else}
-    <Card class="gap-0 py-0">
+    <Card class="gap-0 py-0 lg:hidden">
         <ul class="divide-y">
             {#each rows as { wine, facts, matchCount } (wine.id)}
                 <li

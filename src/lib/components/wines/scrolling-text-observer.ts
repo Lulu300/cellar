@@ -47,5 +47,9 @@ export function observeScrollingText(
         targets.delete(outer);
         targets.delete(inner);
         pending.delete(measure);
+        if (pending.size === 0 && frame !== null) {
+            cancelAnimationFrame(frame);
+            frame = null;
+        }
     };
 }

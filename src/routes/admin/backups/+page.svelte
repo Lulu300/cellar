@@ -296,5 +296,7 @@
 <CsvReviewDialog
     bind:open={showCsvReview}
     request={csvReview}
-    onImported={() => invalidate(CELLAR)}
+    onImported={async () => {
+        await Promise.all([invalidate(ADMIN_BACKUPS), invalidate(CELLAR)]);
+    }}
 />

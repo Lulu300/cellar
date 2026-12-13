@@ -10,6 +10,8 @@
     import { untrack } from 'svelte';
     import { page } from '$app/state';
     import { m } from '#lib/paraglide/messages.js';
+    import { errorMessage } from '#lib/api/client.js';
+    import { toasts } from '#lib/stores/toast.svelte.js';
     import {
         Dialog,
         DialogContent,
@@ -43,10 +45,21 @@
 
     $effect(() => {
         if (!open || Form) return;
-        void import('#lib/components/forms/WineBottleForm.svelte').then((module) => {
-            cachedForm = module.default;
-            Form = module.default;
-        });
+        let cancelled = false;
+        void import('#lib/components/forms/WineBottleForm.svelte')
+            .then((module) => {
+                if (cancelled) return;
+                cachedForm = module.default;
+                Form = module.default;
+            })
+            .catch((error) => {
+                if (cancelled) return;
+                toasts.add(errorMessage(error), 'error');
+                open = false;
+            });
+        return () => {
+            cancelled = true;
+        };
     });
 
     // A new form for each bottle added in a row

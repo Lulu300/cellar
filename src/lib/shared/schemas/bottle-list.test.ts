@@ -33,6 +33,7 @@ describe('parsePageQuery', () => {
             perPage: 50
         });
         expect(parse('page=1.5&perPage=abc')).toMatchObject({ page: 1, perPage: 50 });
+        expect(parse('page=1e30')).toMatchObject({ page: 1 });
     });
 
     it('accepts only the columns that the table shows', () => {

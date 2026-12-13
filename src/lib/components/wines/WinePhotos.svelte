@@ -48,25 +48,26 @@
     function add(photo: File) {
         const body = new FormData();
         body.append('image', photo);
-        const hadPhotos = currentPhotos.length > 0;
+        const previousMainId = currentPhotos.find((item) => item.main)?.imageId;
         return change(async () => {
             const answer = await request<{ photos: Photo[] }>(photosUrl, { method: 'POST', body });
             currentPhotos = answer.photos;
             shownId = answer.photos.at(-1)?.imageId ?? null;
-            return !hadPhotos;
+            const nextMainId = answer.photos.find((item) => item.main)?.imageId;
+            return nextMainId !== previousMainId;
         });
     }
 
     const makeMain = (photo: Photo) =>
         change(async () => {
-            const answer = await request<{ photos: Photo[] }>(
+            const answer = await request<{ photos?: Photo[] }>(
                 `/api/definitions/${encodeURIComponent(wineId)}/main-photo`,
                 {
                     method: 'PUT',
                     json: { imageId: photo.imageId }
                 }
             );
-            currentPhotos = answer.photos;
+            if (answer?.photos) currentPhotos = answer.photos;
             return true;
         });
 

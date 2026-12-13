@@ -77,9 +77,10 @@ ENV HOST=0.0.0.0
 # a chunked upload is read up to this cap before its file size is checked.
 ENV BODY_SIZE_LIMIT=512M
 
-# The only healthcheck: docker-compose.yml no longer defines one. / answers 200 (src/routes/+page.ts).
+# The only healthcheck: docker-compose.yml no longer defines one. / answers 200 (server.js).
+# BusyBox wget avoids spawning Node every 30s; checking only the first status line rejects 3xx.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD node -e "http.get('http://localhost:3000', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) })" || exit 1
+    CMD wget -qS -Y off -T 5 --spider http://127.0.0.1:3000/ 2>&1 | head -n 1 | grep -Eq '^[[:space:]]*HTTP/1\.[01] 200([[:space:]]|$)'
 
 # Start the application (server.js applies ORIGIN, then starts build/)
 CMD ["node", "server.js"]

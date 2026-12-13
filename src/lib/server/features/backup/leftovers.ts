@@ -2,6 +2,7 @@ import { readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { removeStagedDatabase } from '#lib/server/db/index.js';
 import { DATA_DIR } from '#lib/server/paths.js';
+import { discardAutomaticExport, interruptedPairs } from '#lib/server/features/backup/files.js';
 
 // What the services write in DATA_DIR while they run, and remove when they end, under the names
 // they give: the zips and snapshots of a backup (`.partial`, and the journal that SQLite may keep
@@ -18,10 +19,19 @@ const LEFTOVER =
  * before any of them starts; what it cannot remove is logged, as the server must start anyway.
  */
 export function removeLeftoverFiles(): void {
-    for (const name of readdirSync(DATA_DIR).filter((name) => LEFTOVER.test(name))) {
-        removeOrLog(name, () =>
-            rmSync(path.join(DATA_DIR, name), { recursive: true, force: true })
-        );
+    const entries = new Map(
+        readdirSync(DATA_DIR, { withFileTypes: true }).map((entry) => [entry.name, entry])
+    );
+    const pairs = interruptedPairs(new Set(entries.keys()));
+    for (const [name, entry] of entries) {
+        if (!LEFTOVER.test(name)) continue;
+        removeOrLog(name, () => {
+            const exported = pairs.get(name);
+            if (exported && entry.isFile() && entries.get(exported)?.isFile()) {
+                discardAutomaticExport(path.join(DATA_DIR, exported));
+            }
+            rmSync(path.join(DATA_DIR, name), { recursive: true, force: true });
+        });
     }
     removeOrLog('the copy of a database being restored', removeStagedDatabase);
 }

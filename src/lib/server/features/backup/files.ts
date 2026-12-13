@@ -1,3 +1,4 @@
+import { closeSync, fsyncSync, lstatSync, openSync, renameSync, unlinkSync } from 'node:fs';
 import { readdir, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -46,6 +47,56 @@ export const fitsNameLimit = (customName: string) =>
 /** The file name of a new automatic backup or export. */
 export function automaticFileName(kind: BackupKind, source: AutomaticSource, timestamp: string) {
     return `${backupFilePrefix(kind)}${AUTOMATIC_PREFIX}${source}-${timestamp}.zip`;
+}
+
+/** Recheck after writing the archive: a rename would replace an existing file. */
+export function publishArchive(pending: string, target: string): void {
+    if (lstatSync(target, { throwIfNoEntry: false }))
+        throw new Error('This archive already exists');
+    renameSync(pending, target);
+}
+
+let warnedAboutDirectorySync = false;
+
+/** Flushing a zip protects its contents. Its name must also reach disk before the next rename. */
+export function syncBackupDirectory(): void {
+    const directory = openSync(DATA_DIR, 'r');
+    try {
+        fsyncSync(directory);
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== 'EINVAL' && code !== 'ENOTSUP') throw error;
+        if (!warnedAboutDirectorySync) {
+            console.warn(
+                'This volume does not support syncing directories. A power loss may leave an incomplete automatic backup pair.'
+            );
+            warnedAboutDirectorySync = true;
+        }
+    } finally {
+        closeSync(directory);
+    }
+}
+
+/** Keep the pending backup as a recovery marker until the export is gone from disk. */
+export function discardAutomaticExport(exportPath: string): void {
+    unlinkSync(exportPath);
+    syncBackupDirectory();
+}
+
+// Only the scheduler's exact names: an export on its own can be a file the user chose to keep.
+const PENDING_BACKUP =
+    /^cellar-backup-(auto-(?:internal|cron)-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}\.zip)\.partial$/;
+
+/** Pending backups and their already published exports, between the two renames. */
+export function interruptedPairs(names: Set<string>): Map<string, string> {
+    const pairs = new Map<string, string>();
+    for (const name of names) {
+        const suffix = PENDING_BACKUP.exec(name)?.[1];
+        if (!suffix || names.has(`cellar-backup-${suffix}`)) continue;
+        const exported = `cellar-export-${suffix}`;
+        if (names.has(exported)) pairs.set(name, exported);
+    }
+    return pairs;
 }
 
 /** The file name of the backup that a restore, a wipe or a JSON import makes first. */
@@ -108,7 +159,10 @@ export function resolveBackupFile(name: unknown): string | null {
 /** The backups and exports in DATA_DIR, newest first. */
 export async function listBackups(): Promise<BackupFile[]> {
     const files: BackupFile[] = [];
-    for (const filename of await readdir(DATA_DIR)) {
+    const names = new Set(await readdir(DATA_DIR));
+    // A stop or a failed cleanup can leave an export that must never count towards retention.
+    for (const exported of interruptedPairs(names).values()) names.delete(exported);
+    for (const filename of names) {
         const kind = BACKUP_FILE.exec(filename)?.[1] as BackupKind | undefined;
         if (!kind) continue;
 

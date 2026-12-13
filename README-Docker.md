@@ -541,6 +541,12 @@ and start the container. The database then keeps the access code and the setting
 
 ### Automatic backups
 
+Each run saves two ZIP files, one with the SQLite database and images and one with a JSON
+export (with images when that setting is enabled). Cellar records the last backup time and removes
+older files only after saving both. If Cellar stops between the two renames, the next start removes
+the unfinished pair. On a volume that cannot sync directory changes, Cellar logs a warning and
+continues making backups. A power loss on such a volume can leave an incomplete pair.
+
 In the automatic backup settings, choose how often to back up and how many automatic backups to
 keep; Cellar keeps that many backups and as many exports, and deletes older ones. Changes apply as
 soon as you save them. The backup mode decides what starts each backup:

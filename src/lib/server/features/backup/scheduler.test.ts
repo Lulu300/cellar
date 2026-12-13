@@ -1,4 +1,4 @@
-import { chmodSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, fsyncSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +22,11 @@ vi.mock('./export', async (importOriginal) => {
 vi.mock('./archive', async (importOriginal) => {
     const module = await importOriginal<typeof import('./archive')>();
     return { ...module, createBackupZip: vi.fn(module.createBackupZip) };
+});
+
+vi.mock('node:fs', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('node:fs')>();
+    return { ...actual, fsyncSync: vi.fn(actual.fsyncSync) };
 });
 
 const HOUR = 60 * 60 * 1000;
@@ -187,6 +192,51 @@ describe('the automatic backup scheduler', () => {
         await expect(runAutomaticBackup('internal')).rejects.toThrow(/ENOENT/);
         expect(automaticFiles()).toEqual(previous);
         expect(getBackupSettings().lastBackup).toBe(last);
+    });
+
+    it('never overwrites a backup that appears while the export is being written', async () => {
+        const last = getBackupSettings().lastBackup;
+        const { createExportZip: actual } =
+            await vi.importActual<typeof import('./export')>('./export');
+        const backup = path.join(
+            DATA_DIR,
+            'cellar-backup-auto-internal-2026-10-12T12-00-00-000.zip'
+        );
+        vi.mocked(createExportZip).mockImplementationOnce(async (...args) => {
+            writeFileSync(backup, 'previous backup');
+            return actual(...args);
+        });
+        await expect(runAutomaticBackup('internal')).rejects.toThrow('already exists');
+        expect(automaticFiles()).toEqual([path.basename(backup)]);
+        expect(readFileSync(backup, 'utf8')).toBe('previous backup');
+        expect(getBackupSettings().lastBackup).toBe(last);
+    });
+
+    it('warns when the volume cannot sync directories and still writes both archives', async () => {
+        const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.mocked(fsyncSync).mockImplementationOnce(() => {
+            throw Object.assign(new Error('unsupported'), { code: 'EINVAL' });
+        });
+        await runAutomaticBackup('internal');
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining('power loss'));
+        expect(automaticFiles()).toHaveLength(2);
+    });
+
+    it('preserves both pairs and skips retention when the final directory sync fails', async () => {
+        setAppSetting('auto_backup_keep_count', '1');
+        await runAutomaticBackup('internal');
+        const last = getBackupSettings().lastBackup;
+        await vi.advanceTimersByTimeAsync(HOUR);
+        const sync = vi.mocked(fsyncSync);
+        const actual = sync.getMockImplementation()!;
+        sync.mockImplementationOnce(actual)
+            .mockImplementationOnce(actual)
+            .mockImplementationOnce(() => {
+                throw Object.assign(new Error('disk error'), { code: 'EIO' });
+            });
+        await expect(runAutomaticBackup('internal')).rejects.toThrow('disk error');
+        expect(getBackupSettings().lastBackup).toBe(last);
+        expect(automaticFiles().filter((file) => file.endsWith('.zip'))).toHaveLength(4);
     });
 
     it('waits one interval after a failed backup instead of trying again at once', async () => {

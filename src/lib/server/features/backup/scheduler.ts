@@ -1,4 +1,4 @@
-import { existsSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { ApiError } from '#lib/server/http/errors.js';
 import { runAsWrite } from '#lib/server/write-gate.js';
 import type { Tx } from '#lib/server/db/connection.js';
@@ -12,7 +12,14 @@ import {
 import { createExportZip } from '#lib/server/features/backup/export.js';
 import { DATA_DIR } from '#lib/server/paths.js';
 import { backupTimestamp, createBackupZip } from './archive';
-import { applyRetention, automaticFileName, type AutomaticSource } from './files';
+import {
+    applyRetention,
+    automaticFileName,
+    discardAutomaticExport,
+    publishArchive,
+    syncBackupDirectory,
+    type AutomaticSource
+} from './files';
 
 export const BACKUP_SETTING_KEYS = {
     enabled: 'auto_backup_enabled',
@@ -99,16 +106,21 @@ export async function runAutomaticBackup(source: AutomaticSource) {
     await createBackupZip(pending);
     let exportCreated = false;
     try {
+        // A stop after the export rename must leave its matching .partial for startup.
+        syncBackupDirectory();
         await createExportZip(exportPath, 'automatic-export', {
             includeImages: exportIncludeImages
         });
         exportCreated = true;
-        renameSync(pending, backupPath);
+        syncBackupDirectory();
+        publishArchive(pending, backupPath);
     } catch (error) {
-        if (exportCreated) rmSync(exportPath, { force: true });
+        if (exportCreated) discardAutomaticExport(exportPath);
         rmSync(pending, { force: true });
         throw error;
     }
+    // Both files now exist. A sync failure must preserve them and skip the timestamp and retention.
+    syncBackupDirectory();
     setAppSetting(BACKUP_SETTING_KEYS.lastBackup, startedAt.toISOString());
 
     const { keepCount } = getBackupSettings();

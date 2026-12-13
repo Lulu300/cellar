@@ -1,4 +1,4 @@
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, type WriteStreamOptions } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { ZipArchive, type Archiver } from 'archiver';
 import { imageContentType } from '#lib/server/upload.js';
@@ -18,11 +18,12 @@ export interface ZipWriteStats {
 /** Waits for the file to close, even on failure. The caller owns cleanup and publication. */
 export function writeZip(
     path: string,
-    addEntries: (archive: Archiver) => void
+    addEntries: (archive: Archiver) => void,
+    options: Pick<WriteStreamOptions, 'flush'> = {}
 ): Promise<ZipWriteStats> {
     return new Promise((resolve, reject) => {
         const archive = new ZipArchive({ zlib: { level: 6 } });
-        const output = createWriteStream(path);
+        const output = createWriteStream(path, options);
         let failure: Error | undefined;
         let entries = 0;
         let uncompressedBytes = 0;

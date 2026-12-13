@@ -23,6 +23,13 @@ vi.mock('node:fs', async (importOriginal) => {
 });
 
 const partialFiles = () => readdirSync(DATA_DIR).filter((name) => name.endsWith('.partial'));
+const disk = {
+    open: fs.open,
+    write: fs.write,
+    writev: fs.writev,
+    close: fs.close,
+    fsync: fs.fsync
+};
 
 /** An image the app cannot read: the archive fails on it. Returns a function that undoes it. */
 function lockedImage(): () => void {
@@ -81,11 +88,9 @@ describe('createBackupZip', () => {
             vi.mocked(fs.createWriteStream).getMockImplementation()!(file, {
                 ...(typeof options === 'object' ? options : {}),
                 fs: {
+                    ...disk,
                     open: (...args: Parameters<typeof fs.open>) =>
-                        setTimeout(() => fs.open(...args), 200),
-                    write: fs.write,
-                    writev: fs.writev,
-                    close: fs.close
+                        setTimeout(() => fs.open(...args), 200)
                 }
             })
         );
@@ -106,6 +111,39 @@ describe('createBackupZip', () => {
 });
 
 describe('writeZipWithImages', () => {
+    it('never publishes or rotates a backup when the disk cannot flush the export', async () => {
+        const last = '2026-10-12T12:00:00.000Z';
+        setAppSetting('last_auto_backup', last);
+        setAppSetting('auto_backup_keep_count', '1');
+        for (const day of ['10', '11']) {
+            for (const kind of ['backup', 'export']) {
+                const name = `cellar-${kind}-auto-internal-2026-10-${day}T12-00-00-000.zip`;
+                writeFileSync(path.join(DATA_DIR, name), 'previous');
+            }
+        }
+        const automaticFiles = () =>
+            readdirSync(DATA_DIR)
+                .filter((name) => name.includes('-auto-'))
+                .sort();
+        const before = automaticFiles();
+        const output = vi.mocked(fs.createWriteStream);
+        const write = output.getMockImplementation()!;
+        const fullDisk = {
+            ...disk,
+            fsync: (_: number, done: fs.NoParamCallback) => done(new Error('flush failed'))
+        };
+        output.mockImplementationOnce(write).mockImplementationOnce((file, options) =>
+            write(file, {
+                ...(typeof options === 'object' ? options : {}),
+                fs: fullDisk
+            })
+        );
+
+        await expect(runAutomaticBackup('internal')).rejects.toThrow('flush failed');
+        expect(automaticFiles()).toEqual(before);
+        expect(getBackupSettings().lastBackup).toBe(last);
+    });
+
     it('keeps the first manual export when two requests name the same output', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         try {

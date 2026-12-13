@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.13.0",
+    "summary": "1.13.0 brings the next block of the roadmap.",
+    "mandatoryStop": false,
+    "actions": []
+  },
+  {
     "version": "1.12.0",
     "summary": "Cellar 1.12.0 cuts bandwidth, memory and CPU use across the app, the Docker image and automatic backups.\n\nThe server now compresses pages, API answers and static assets (including the barcode scanner’s WebAssembly module) with Brotli or gzip, streams wine photos directly from disk with ETag and 304 caching instead of buffering them in memory, compresses generated PDF label sheets and builds the OpenAPI document only when requested. The container healthcheck no longer runs a full page render and database queries every 30 seconds, and the Docker image drops unused build files and bundles.\n\nSQLite now runs with tuned WAL settings and indexes on bottle availability and target quantities, and the wine, producer, wishlist, statistics and « To drink » pages avoid loading whole-cellar data they do not display. In the browser, public pages load less JavaScript, small admin edits only reload the section they changed, and wine cards share a single layout observer without duplicating desktop and mobile tables in the DOM.\n\nAutomatic backups no longer copy every wine photo a second time into the automatic JSON export: the binary database backup keeps all photos, and Admin › Backups adds an option to include photos in the automatic JSON export too if you want both archives self-contained. Manual exports still include all photos, and nothing changes for scripts or MCP assistants.",
     "mandatoryStop": false,

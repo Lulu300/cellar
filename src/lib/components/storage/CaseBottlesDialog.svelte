@@ -2,7 +2,7 @@
     import { onMount, type ComponentProps } from 'svelte';
     import { invalidate } from '$app/navigation';
     import { SvelteSet } from 'svelte/reactivity';
-    import { ArrowRightLeft, CalendarClock } from '@lucide/svelte';
+    import { ArrowRightLeft, CalendarClock, ClipboardCheck } from '@lucide/svelte';
     import { request } from '#lib/api/client.js';
     import { bottleName } from '#lib/components/bottles/bottle-table.js';
     import BottleChangeDialogs from '#lib/components/bottles/BottleChangeDialogs.svelte';
@@ -12,6 +12,8 @@
     import BottleTable from '#lib/components/bottles/BottleTable.svelte';
     import WineBottleDialog from '#lib/components/bottles/WineBottleDialog.svelte';
     import ScrollingDialogContent from '#lib/components/layout/ScrollingDialogContent.svelte';
+    import CaseInventoryDialog from './CaseInventoryDialog.svelte';
+    import { Button } from '#lib/components/ui/button/index.js';
     import { Dialog } from '#lib/components/ui/dialog/index.js';
     import { m } from '#lib/paraglide/messages.js';
     import { CELLAR } from '#lib/shared/dependencies.js';
@@ -27,16 +29,19 @@
      */
     let {
         storageCase,
+        caseNames,
         drinkingHorizon,
         onClose
     }: {
         /** The case as the storage page shows it, which a change reloads. */
         storageCase: { id: string; name: string; capacity: number; bottles: number };
+        caseNames: ReadonlyMap<string, string>;
         /** While the page marks the bottles to drink, those within this horizon get a chip. */
         drinkingHorizon?: DrinkingHorizon;
         onClose: () => void;
     } = $props();
 
+    let counting = $state(false);
     let bottles = $state.raw<Bottle[]>([]);
     let loading = $state(true);
     let failed = $state(false);
@@ -91,6 +96,12 @@
 
 <!-- Outside the scrolling list: the actions stay in view on a narrow screen. -->
 {#snippet toolbar()}
+    {#if selected.size === 0}
+        <Button class="self-start" size="sm" variant="outline" onclick={() => (counting = true)}>
+            <ClipboardCheck aria-hidden="true" />
+            {m['storage.inventory']()}
+        </Button>
+    {/if}
     <BottleSelectionBar
         selection={selected}
         focusAfterClear={() => selectAllBox}
@@ -112,7 +123,7 @@
 
 <Dialog bind:open={() => true, (open) => !open && onClose()}>
     <ScrollingDialogContent
-        title={storageCase.name}
+        title={caseNames.get(storageCase.id) ?? storageCase.name}
         description={m['common.places_used']({
             used: storageCase.bottles,
             capacity: storageCase.capacity
@@ -155,3 +166,12 @@
 </BottleChangeDialogs>
 
 <WineBottleDialog bind:open={showEditDialog} editBottle={editingBottle} onSaved={dialogs.saved} />
+
+{#if counting}
+    <CaseInventoryDialog
+        {storageCase}
+        {caseNames}
+        onClose={() => (counting = false)}
+        onChanged={dialogs.saved}
+    />
+{/if}

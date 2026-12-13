@@ -11,6 +11,7 @@
     import StorageTable from '#lib/components/storage/StorageTable.svelte';
     import { ContainerDraft } from '#lib/components/storage/container-draft.svelte.js';
     import { utilization } from '#lib/components/storage/storage.js';
+    import { caseOptions } from '#lib/components/forms/bottle-options.js';
     import Pagination from '#lib/components/table/Pagination.svelte';
     import { Button } from '#lib/components/ui/button/index.js';
     import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
@@ -68,6 +69,10 @@
     );
 
     const cases = $derived(containers.flatMap((container) => container.cases));
+    // A namesake in an empty case still matters for both the filter and the inventory.
+    const caseNames = $derived(
+        new Map(caseOptions(cases, containers).map(({ id, name }) => [id, name]))
+    );
     const totalCapacity = $derived(cases.reduce((sum, { capacity }) => sum + capacity, 0));
     const totalBottles = $derived(cases.reduce((sum, { bottles }) => sum + bottles, 0));
 
@@ -245,11 +250,12 @@
     <ContainerDialog bind:open={showContainerDialog} {draft} />
 {/if}
 
-<AllBottlesDialog bind:open={showAllBottlesDialog} {containers} />
+<AllBottlesDialog bind:open={showAllBottlesDialog} {caseNames} />
 
 {#if openedCase}
     <CaseBottlesDialog
         storageCase={openedCase}
+        {caseNames}
         drinkingHorizon={horizon}
         onClose={() => (openedCaseId = null)}
     />

@@ -3,7 +3,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
 import { wineBottles } from '#lib/server/db/schema.js';
 import { setAppSetting } from '#lib/server/features/settings/repository.js';
-import { createContainer } from '#lib/server/features/storage/service.js';
+import { createContainer, updateContainer } from '#lib/server/features/storage/service.js';
 import { fakeEvent } from '../../../test/event';
 import { failWrites } from '../../../test/failing-write';
 import { insertWineDefinition } from '../../../test/wine';
@@ -39,6 +39,102 @@ describe('POST /api/bottles', () => {
         expect(Object.keys(answer)).toEqual(['bottles', 'count']);
         expect(answer.count).toBe(2);
         expect(answer.bottles).toHaveLength(2);
+    });
+
+    it('rolls back a whole split purchase and its barcode sequence if the second case shrinks or disappears', async () => {
+        const shelf = { name: 'Split', cases: ['1', '2'], caseCapacities: [4, 2] };
+        const { container, cases } = createContainer(shelf);
+        const caseIds = cases.map(({ id }) => id);
+        const purchase = {
+            definitionId,
+            formatId: 'bottle',
+            purchasePrice: 42,
+            quantity: 6,
+            allocations: caseIds.map((caseId, i) => ({ caseId, quantity: shelf.caseCapacities[i] }))
+        };
+        setAppSetting('barcode_prefix', 'SPLIT');
+        setAppSetting('barcode_auto_generation', 'true');
+        try {
+            const before = await db.select().from(wineBottles);
+            updateContainer(container.id, { ...shelf, caseIds, caseCapacities: [4, 1] });
+            const refused = await post(purchase);
+            expect(refused.status).toBe(409);
+            expect(await refused.json()).toMatchObject({
+                error: { code: 'case_full', details: { caseId: caseIds[1] } }
+            });
+            expect(await db.select().from(wineBottles)).toEqual(before);
+
+            updateContainer(container.id, { ...shelf, caseIds });
+            const missing = await post({
+                ...purchase,
+                allocations: [
+                    purchase.allocations[0],
+                    { caseId: 'gone', quantity: 1 },
+                    { caseId: 'also-gone', quantity: 1 }
+                ]
+            });
+            expect(missing.status).toBe(409);
+            expect(await missing.json()).toMatchObject({
+                error: {
+                    code: 'missing_reference',
+                    details: [{ field: 'storageCaseId', id: 'gone' }]
+                }
+            });
+            expect(await db.select().from(wineBottles)).toEqual(before);
+
+            const accepted = await post(purchase);
+            expect(accepted.status).toBe(201);
+            expect(await accepted.json()).toMatchObject({
+                count: 6,
+                bottles: formatBarcodeRange('SPLIT', 1, 6).map((barcode, i) => ({
+                    storageCaseId: caseIds[i < 4 ? 0 : 1],
+                    purchasePrice: 42,
+                    barcode
+                }))
+            });
+        } finally {
+            setAppSetting('barcode_auto_generation', 'false');
+        }
+    });
+
+    it('rejects invalid splits before writing any bottle', async () => {
+        const first = { caseId: 'a', quantity: 1 };
+        const second = { caseId: 'b', quantity: 1 };
+        const purchase = {
+            definitionId,
+            formatId: 'bottle',
+            quantity: 2,
+            allocations: [first, second]
+        };
+        const before = await db.select().from(wineBottles);
+        for (const change of [
+            { quantity: 3 },
+            { quantity: 1 },
+            { allocations: [] },
+            { allocations: [first, { ...second, typo: 'unknown' }] },
+            { allocations: [{ ...first, quantity: 2 }] },
+            { allocations: [first, { ...second, caseId: ' a ' }] },
+            {
+                allocations: [
+                    { ...first, quantity: 2 },
+                    { ...second, quantity: 0 }
+                ]
+            },
+            {
+                allocations: [
+                    { ...first, quantity: 0.5 },
+                    { ...second, quantity: 1.5 }
+                ]
+            },
+            { storageCaseId: 'a' },
+            { availability: 'out_of_cellar' },
+            { availability: 'consumed' }
+        ]) {
+            const response = await post({ ...purchase, ...change });
+            expect(response.status, JSON.stringify(change)).toBe(422);
+            expect((await response.json()).error.code).toBe('invalid_body');
+        }
+        expect(await db.select().from(wineBottles)).toEqual(before);
     });
 
     // Only the vintage: 0 is a year like any other for the optimum.

@@ -26,9 +26,10 @@
         onScan: (value: string) => void;
         // Continuous mode keeps the camera running after each scan (bulk entry)
         continuous?: boolean;
+        feedback?: string;
     }
 
-    let { open = $bindable(false), onScan, continuous = false }: Props = $props();
+    let { open = $bindable(false), onScan, continuous = false, feedback }: Props = $props();
 
     const SCAN_INTERVAL_MS = 100;
     const DUPLICATE_SCAN_DELAY_MS = 2000;
@@ -222,7 +223,11 @@
 </script>
 
 <Dialog bind:open>
-    <DialogContent class="max-w-md">
+    <DialogContent
+        class={feedback !== undefined
+            ? 'max-w-md grid-cols-1 max-h-[90dvh] overflow-y-auto'
+            : 'max-w-md'}
+    >
         <DialogHeader>
             <DialogTitle>{m['scanner.title']()}</DialogTitle>
             <DialogDescription>{m['scanner.description']()}</DialogDescription>
@@ -313,7 +318,9 @@
                     <p class="font-medium">
                         {m['scanner.scanned_count']({ count: scanCount })}
                     </p>
-                    {#if lastScanned}
+                    {#if feedback !== undefined}
+                        <p role="status" class="wrap-anywhere">{feedback}</p>
+                    {:else if lastScanned}
                         <p class="text-muted-foreground font-mono">
                             {m['scanner.last_scanned']({ code: lastScanned })}
                         </p>

@@ -334,4 +334,37 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(original).toHaveCount(0);
     await page.getByLabel('Search', { exact: true }).fill('Château Cancelled');
     await expect(page.getByRole('link', { name: 'Château Cancelled', exact: true })).toBeVisible();
+
+    // A known zero leaves the unpriced list. Scanning the same bottle still selects it.
+    const emptyWine = wines.find(({ definition }) => definition.name === 'Château Cancelled')!;
+    const labelCode = 'VALUE-01234';
+    await expect(
+        await page.request.post('/api/bottles', {
+            headers,
+            data: {
+                definitionId: emptyWine.definition.id,
+                formatId: journey.bottles[0].formatId,
+                barcode: labelCode
+            }
+        })
+    ).toBeOK();
+    await page.goto('/wines?search=Cancelled&valuation=missing&view=cards', {
+        waitUntil: 'networkidle'
+    });
+    await page.getByRole('button', { name: '1 bottle', exact: true }).click();
+    const details = page.getByRole('dialog', { name: /Château Cancelled/ });
+    const tagged = details.getByRole('row').filter({ hasText: labelCode });
+    await tagged.getByRole('checkbox').check();
+    await tagged.getByRole('button', { name: 'Edit', exact: true }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit wine bottle' });
+    await edit.getByLabel('Current value (€)').fill('0');
+    await edit.getByRole('button', { name: 'Update bottle' }).click();
+    await expect(details).toContainText('No bottles found with current filters');
+    await expect(details.getByRole('button', { name: 'Clear selection' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(details).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Château Cancelled', exact: true })).toHaveCount(0);
+    await page.locator('#barcode').fill(labelCode);
+    await page.locator('#barcode').press('Enter');
+    await expect(tagged.getByRole('checkbox')).toBeChecked();
 });

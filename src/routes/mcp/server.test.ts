@@ -621,6 +621,32 @@ describe('POST /mcp', () => {
             ).toEqual({ caseId: cases[0].id, caseName: 'Tiny1', capacity: 1, bottles: 2 });
         });
 
+        it('adds a purchase across two cases and refuses inconsistent allocations', async () => {
+            const { cases } = createContainer({
+                name: 'Split',
+                cases: ['1', '2'],
+                caseCapacities: [4, 4]
+            });
+            const purchase = {
+                wineId: margaux,
+                formatId: 'bottle',
+                quantity: 3,
+                allocations: cases.map(({ id }, index) => ({ caseId: id, quantity: index + 1 }))
+            };
+            for (const change of [{ quantity: 4 }, { caseId: cases[0].id }]) {
+                const { result } = await modernCall(
+                    'add_bottles',
+                    { ...purchase, ...change },
+                    WRITE
+                );
+                expect(result.isError).toBe(true);
+            }
+            const { result } = await modernCall('add_bottles', purchase, WRITE);
+            expect(result.structuredContent).toMatchObject({
+                bottles: [{ caseId: cases[0].id }, { caseId: cases[1].id }, { caseId: cases[1].id }]
+            });
+        });
+
         it('checks the arguments with the rules of the API', async () => {
             const before = listBottlesWithDefinitions();
             for (const [name, args] of [

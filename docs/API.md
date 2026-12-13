@@ -124,7 +124,7 @@ The common errors, which any route may answer:
 | 403    | `cross_site_request` | The `Origin` header is not Cellar's URL (see [Origin check](#origin-check)).                                                                                        |
 | 404    | `not_found`          | The id in the path, or an id the body names, does not exist; or the path matches no route.                                                                          |
 | 405    | `method_not_allowed` | The route does not have this method; the `Allow` header lists those it has.                                                                                         |
-| 409    | `missing_reference`  | A write points at a row that does not exist (a wine, a format, a case…); for a wine, a bottle or a wish, `details` lists each unknown id as `{ "field", "id" }`.    |
+| 409    | `missing_reference`  | A write refers to a missing row. For a wine, bottle or wish, `details` lists each unknown id of the first rejected row as `{ "field", "id" }`.                      |
 | 409    | `in_use`             | A delete is refused because other rows still use the row.                                                                                                           |
 | 413    | `body_too_large`     | The body is over the limit of the route (see [Size limits](#size-limits)).                                                                                          |
 | 422    | `invalid_body`       | The body breaks a rule. `details` lists each problem as `{ "path", "message" }`, where `path` is the field as a dotted path (`cases.2`), empty for the body itself. |
@@ -941,13 +941,20 @@ Lists every bottle, whatever its availability, with its wine, format, case and o
 
 ### `POST /api/bottles`
 
-Creates one or more identical bottles of a wine, all or none.
+Creates one or more bottles of a wine with the same characteristics, all or none.
 
 - **Session:** required.
 - **Body:** JSON, the [bottle fields](#bottle-fields), and:
   - `quantity`: integer 1-100, default 1: how many bottles to create.
+  - `allocations` optionally splits an `available` purchase between cases in place of
+    `storageCaseId`. For example, with `quantity` 6, send
+    `[{"caseId":"a","quantity":4},{"caseId":"b","quantity":2}]`. Give at least two distinct
+    case ids from `GET /api/storage-cases` and positive whole quantities totalling `quantity`.
+    The response follows this order. A failure in any case rolls back every bottle and barcode.
+    If several cases no longer exist, `409 missing_reference` reports the first missing case in
+    allocation order as `{ "field": "storageCaseId", "id": "…" }`.
 
-  Fields the API does not know are ignored. A `barcode` can only be given with `quantity` 1, and
+  Unknown top-level fields are ignored. A `barcode` can only be given with `quantity` 1, and
   the bottle keeps it, whatever the settings. Without one, when automatic barcodes are on (Admin ›
   Settings › Barcode settings), each bottle gets the next barcode if it is `available`; a bottle
   created `out_of_cellar` or `consumed` gets none, and takes no number of the sequence.
@@ -955,12 +962,14 @@ Creates one or more identical bottles of a wine, all or none.
 - **Response:** `201` with `{ "bottles", "count" }`: the bottles created (see
   [bottle fields](#bottle-fields)) and their number.
 - **Errors:**
-  - `409 case_full` when the case would hold more available bottles than its capacity; `details` is
+  - `409 case_full` when any case would hold more available bottles than its capacity; `details` is
     `{ "caseId", "caseName", "capacity", "bottles" }`.
   - `409 duplicate_barcode` when another bottle already has the barcode.
   - `409 barcode_range` when automatic barcodes have no number left under their prefix.
   - `409 barcode_prefix_too_long` when a bottle takes the next barcode and the configured prefix is
     longer than 6 characters (a prefix saved before prefixes were checked).
+  - `422 invalid_body` for invalid `allocations`, including a split with a single case id or a
+    status other than `available`.
   - `422 barcode_for_one_bottle` when a barcode is given with a `quantity` over 1.
   - `422 window_ends_before_start` when `drinkBefore` ends before `drinkFrom` starts; `details` as
     in [bottle fields](#bottle-fields).
@@ -2704,9 +2713,10 @@ README-Docker says how to set up an assistant (see
   `notes_too_long` gives `{ "ids", "bottles", "maximum" }`, `window_ends_before_start`
   `{ "bottles" }`, each bottle with the window refused, `duplicate_wish` the `wishId` already
   on the wishlist, `case_full` `{ "caseId", "caseName", "capacity", "bottles" }`, and
-  `missing_reference` each unknown id as `{ "field", "id" }`, where `field` is the tool's parameter:
-  `wineId` rather than the API's `definitionId`, `caseId` rather than `storageCaseId`. Arguments that
-  the tool refuses get `isError: true` with the reason.
+  `missing_reference` each unknown id of the first rejected row as `{ "field", "id" }`. The tool
+  reports `wineId` for the API's `definitionId` and `caseId` for `storageCaseId`. If several cases
+  in `add_bottles` no longer exist, it reports the first missing case in allocation order.
+  Arguments that the tool refuses get `isError: true` with the reason.
 
 - **Restore, import, wipe:** the tools go on reading meanwhile, like the `GET` routes of this API.
   A tool that writes refuses with the message of `503 writes_held` until it ends.
@@ -2835,12 +2845,13 @@ one is not dropped; each one writes all or nothing.
     `created: false`: the other fields given are not applied, and `update_producer` changes them.
     No tool deletes or merges producers: they stay in the app.
   - **Refusals:** an unknown country or region, or a region that is not in the country given.
-- `add_bottles`: adds identical bottles of a wine to the cellar, as
+- `add_bottles`: adds bottles of a wine to the cellar, as
   [`POST /api/bottles`](#post-apibottles) does: `available`, each with the next barcode when
   automatic barcodes are on.
   - **Parameters:** `wineId`: string, required; `formatId`: string, required (from
     `list_choices`); `quantity`: integer 1-100, default 1; `caseId`: string, optional (from
-    `get_free_space`), the `storageCaseId` of the bottles; and, optional, the
+    `get_free_space`), the `storageCaseId` of the bottles. Instead of `caseId`, give `allocations`
+    as in `POST /api/bottles` to split the full quantity between cases. Optional fields include the
     [bottle fields](#bottle-fields) `vintage`, `optimum`, `drinkFrom`, `drinkBefore`, `originId`
     (from `list_choices`), `purchasePrice`, `purchaseDate`, `barcode` (with `quantity` 1 only) and
     `notes`.

@@ -11,21 +11,21 @@
     import BottleTable from '#lib/components/bottles/BottleTable.svelte';
     import Pagination from '#lib/components/table/Pagination.svelte';
     import { clampPage } from '#lib/utils/pagination.js';
-    import { caseFilterAfterLoad, caseOptions } from '#lib/components/forms/bottle-options.js';
+    import { caseFilterAfterLoad } from '#lib/components/forms/bottle-options.js';
     import { compareText } from '#lib/utils/compare.js';
     import { sortBottles, type BottleSort } from '#lib/utils/bottle-sort.js';
     import { CELLAR } from '#lib/shared/dependencies.js';
     import { anyHolds } from '#lib/shared/names.js';
     import { m } from '#lib/paraglide/messages.js';
-    import type { Jsonified, OwnedBottleDTO, StorageContainerDTO } from '#lib/shared/dto.js';
+    import type { Jsonified, OwnedBottleDTO } from '#lib/shared/dto.js';
 
     type Bottle = Jsonified<OwnedBottleDTO>;
 
     /** The bottles still owned, to find and edit one. Loaded each time the dialog opens. */
     let {
         open = $bindable(false),
-        containers
-    }: { open?: boolean; containers: StorageContainerDTO[] } = $props();
+        caseNames
+    }: { open?: boolean; caseNames: ReadonlyMap<string, string> } = $props();
 
     let bottles = $state<Bottle[]>([]);
     let loading = $state(true);
@@ -66,16 +66,6 @@
             loading = false;
         }
     }
-
-    // A namesake in an empty case still matters: the picker offers both.
-    const caseNames = $derived(
-        new Map(
-            caseOptions(
-                containers.flatMap(({ cases }) => cases),
-                containers
-            ).map(({ id, name }) => [id, name])
-        )
-    );
 
     /** The cases that hold one of the bottles, for the case filter. */
     const storageCases = $derived(

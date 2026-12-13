@@ -12,8 +12,8 @@ export const GET: RequestHandler = apiHandler(() => Response.json(listBottlesWit
 
 // 409 (CaseFullError) when the case has no room for them
 export const POST: RequestHandler = apiHandler(async ({ request }) => {
-    const { quantity, ...bottle } = await parseBody(request, newBottlesSchema);
-    const bottles = createBottles(bottle, quantity);
+    const { quantity, allocations, ...bottle } = await parseBody(request, newBottlesSchema);
+    const bottles = createBottles(bottle, quantity, allocations);
     return Response.json({ bottles, count: bottles.length }, { status: 201 });
 });
 

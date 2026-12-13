@@ -19,6 +19,7 @@
         DefinitionDTO,
         Jsonified,
         NextBarcodeDTO,
+        WineLocationsDTO,
         ReferencesDTO
     } from '#lib/shared/dto.js';
     import {
@@ -26,6 +27,7 @@
         bottleFromForm,
         newBottlesSchema
     } from '#lib/shared/schemas/bottle.js';
+    import { readNumber } from '#lib/shared/schemas/form.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { wineOptions } from './bottle-options.js';
@@ -73,10 +75,18 @@
     let originId = $state(initial.originId);
     let formatId = $state(initial.formatId);
     let storageCaseId = $state(initial.storageCaseId);
+    let availability = $state(initial.availability);
+    let quantity = $state('1');
+    let locations = $state<WineLocationsDTO | null>(null);
+    const splitQuantity = $derived(
+        !editedId && availability === BottleAvailability.AVAILABLE
+            ? (newBottlesSchema.shape.quantity.safeParse(readNumber(quantity)).data ?? 0)
+            : 0
+    );
+    let invalidSplit = $state(false);
     // The case of the bottle edited, which it keeps when drunk without taking a place there: made
     // available again, it goes back to it, which the case field then shows chosen.
     const formerCase = untrack(() => (editedId ? bottle?.storageCase?.name : undefined));
-    let availability = $state(initial.availability);
     let drinkFrom = $state(initial.drinkFrom);
     let drinkBefore = $state(initial.drinkBefore);
     const consumed = $derived(availability === BottleAvailability.CONSUMED);
@@ -139,6 +149,7 @@
             onSaved(bottles, (submitter as HTMLButtonElement | null)?.value === 'another')
     });
     const errors = $derived(save.errors);
+    const cannotSave = $derived(save.pending !== null || (splitQuantity > 1 && invalidSplit));
 
     // Either end can correct a reversed drinking window.
     function clearWindowError() {
@@ -241,7 +252,7 @@
                 name="quantity"
                 type="text"
                 inputmode="decimal"
-                value="1"
+                bind:value={quantity}
             />
         </FormField>
     {/if}
@@ -255,11 +266,23 @@
             </p>
         </FormField>
     {:else}
-        <StorageCasePicker bind:storageCaseId error={errors.storageCaseId} />
+        <StorageCasePicker
+            bind:storageCaseId
+            bind:invalidSplit
+            quantity={splitQuantity}
+            existing={locations?.definitionId === definitionId
+                ? locations.locations.map(({ caseId }) => caseId)
+                : []}
+            error={errors.storageCaseId ?? errors.allocations}
+            onChange={() => {
+                delete errors.storageCaseId;
+                delete errors.allocations;
+            }}
+        />
     {/if}
 
     {#if !editedId && definitionId}
-        <ExistingBottleLocations {definitionId} />
+        <ExistingBottleLocations {definitionId} bind:locations />
     {/if}
 
     <div class="grid gap-4 sm:grid-cols-2">
@@ -381,12 +404,12 @@
             name="next"
             value="another"
             variant="outline"
-            disabled={save.pending !== null}
+            disabled={cannotSave}
         >
             {save.pending === 'another' ? m['forms.saving']() : m['forms.save_and_add_another']()}
         </Button>
     {/if}
-    <Button type="submit" form={formId} disabled={save.pending !== null}>
+    <Button type="submit" form={formId} disabled={cannotSave}>
         {#if save.pending === ''}
             {m['forms.saving']()}
         {:else if duplicate}

@@ -21,6 +21,7 @@
         bottles,
         label,
         hint,
+        required = false,
         disabled = false
     }: {
         caseId?: string;
@@ -31,6 +32,7 @@
         bottles: MovedBottle[];
         label?: string;
         hint?: string;
+        required?: boolean;
         disabled?: boolean;
     } = $props();
 
@@ -45,7 +47,8 @@
         incoming(storageCase.id) <= loads.free(storageCase);
 
     $effect.pre(() => {
-        overfilled = !!target && !fits(target);
+        // A preselected case cannot be confirmed until its capacity is known.
+        overfilled = !!caseId && (!target || !fits(target));
     });
 
     const id = $props.id();
@@ -145,7 +148,7 @@
                     {/each}
                 </Select.Content>
             </Select.Root>
-            {#if caseId}
+            {#if caseId && !required}
                 <Button
                     variant="ghost"
                     size="sm"
@@ -158,7 +161,7 @@
                 </Button>
             {/if}
         </div>
-        {#if hint}
+        {#if hint && !required}
             <p class="text-sm text-muted-foreground">{hint}</p>
         {/if}
     </div>

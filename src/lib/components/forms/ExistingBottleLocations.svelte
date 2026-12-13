@@ -8,9 +8,14 @@
     import type { WineLocationsDTO } from '#lib/shared/dto.js';
 
     /** Where the bottles of a wine already are, so that new ones can join them. */
-    let { definitionId }: { definitionId: string } = $props();
+    let {
+        definitionId,
+        locations = $bindable(null)
+    }: {
+        definitionId: string;
+        locations?: WineLocationsDTO | null;
+    } = $props();
 
-    let locations = $state<WineLocationsDTO | null>(null);
     let failed = $state(false);
 
     $effect(() => {

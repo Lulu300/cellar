@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { Snippet } from 'svelte';
+    import { untrack, type Snippet } from 'svelte';
     import { m } from '#lib/paraglide/messages.js';
     import {
         Dialog,
@@ -19,12 +19,14 @@
      */
     let {
         bottles,
+        initialCaseId = '',
         onClose,
         onSaved,
         onMissing,
         children
     }: {
         children?: Snippet;
+        initialCaseId?: string;
         bottles: { id: string; availability: string; storageCase?: { id: string } | null }[];
         onClose: () => void;
         /** After the move, before the dialog closes: the screen reloads its bottles. */
@@ -33,7 +35,8 @@
         onMissing: (ids: string[]) => Promise<void> | void;
     } = $props();
 
-    let caseId = $state('');
+    let caseId = $state(untrack(() => initialCaseId));
+    const required = $derived(!!initialCaseId);
     let overfilled = $state(false);
 
     // A move changes no status: a bottle out of the cellar takes no place in its new case.
@@ -82,6 +85,7 @@
             <CaseTargetPicker
                 bind:caseId
                 bind:overfilled
+                {required}
                 bottles={moved}
                 label={m['forms.storage_case']()}
                 hint={m['admin.storage_location_hint']()}
@@ -89,7 +93,7 @@
             />
             <ConfirmButtons
                 sending={changes.sending}
-                refused={overfilled}
+                refused={overfilled || (required && !caseId)}
                 onCancel={onClose}
                 onConfirm={confirm}
             />

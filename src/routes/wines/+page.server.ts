@@ -60,8 +60,11 @@ export const actions = {
     // 409 (CaseFullError) when the case has no room for them
     createBottles: formAction(async ({ request }) => {
         const form = await readForm(request);
-        const { quantity, ...bottle } = parseWith(newBottlesSchema, bottleFromForm(form));
-        return { bottles: createBottles(bottle, quantity) };
+        const { quantity, allocations, ...bottle } = parseWith(
+            newBottlesSchema,
+            bottleFromForm(form)
+        );
+        return { bottles: createBottles(bottle, quantity, allocations) };
     }),
 
     // The form sends only the fields changed.

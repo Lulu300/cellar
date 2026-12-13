@@ -46,7 +46,7 @@ import {
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import type { DrinkingRank } from '#lib/shared/drinking.js';
 import type { BottleWithDefinitionDTO, WineGroupDTO } from '#lib/shared/dto.js';
-import type { BottleChanges, BottleInput } from '#lib/shared/schemas/bottle.js';
+import type { BottleChanges, BottleInput, CaseAllocation } from '#lib/shared/schemas/bottle.js';
 import type { ProducerInput } from '#lib/shared/schemas/producer.js';
 import type { WineDefinitionInput } from '#lib/shared/schemas/wine.js';
 import type { WishInput } from '#lib/shared/schemas/wish.js';
@@ -425,10 +425,10 @@ export type NewBottles = Pick<
     | 'purchaseDate'
     | 'barcode'
     | 'notes'
-> & { wineId: string; quantity: number; caseId: string | null };
+> & { wineId: string; quantity: number; caseId: string | null; allocations?: CaseAllocation[] };
 
 /** Creates `quantity` bottles of the wine in the cellar, all or none, as POST /api/bottles does. */
-export function addBottles({ wineId, quantity, caseId, ...bottle }: NewBottles) {
+export function addBottles({ wineId, quantity, caseId, allocations, ...bottle }: NewBottles) {
     const created = createBottles(
         {
             ...bottle,
@@ -439,7 +439,8 @@ export function addBottles({ wineId, quantity, caseId, ...bottle }: NewBottles) 
             currentValue: null,
             currentValueDate: null
         },
-        quantity
+        quantity,
+        allocations
     );
     return written(created);
 }

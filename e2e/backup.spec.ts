@@ -152,6 +152,7 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
     await page.getByRole('button', { name: 'Add bottle', exact: true }).click();
     const firstWine = page.getByRole('dialog', { name: 'Add wine' });
     await expect(firstWine.getByRole('button', { name: 'Save & add bottle' })).toBeVisible();
+    await expect(firstWine.getByRole('button', { name: 'Save wine' })).toHaveCount(0);
     await firstWine.getByRole('button', { name: 'Cancel' }).click();
     await expect(firstWine).toBeHidden();
 

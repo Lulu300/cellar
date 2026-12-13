@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
 import { wineBottles, wineDefinitions } from '#lib/server/db/schema.js';
 import { setAppSetting } from '#lib/server/features/settings/repository.js';
+import { createContainer } from '#lib/server/features/storage/service.js';
 import { fakeEvent } from '../../test/event';
 import { insertWineDefinition } from '../../test/wine';
 import { actions } from './+page.server';
@@ -95,6 +96,31 @@ describe('the bottle form actions', () => {
         const result = await post('createBottles', { ...bottle(), quantity: '3', vintage: '' });
 
         expect(result).toMatchObject({ bottles: [{ vintage: null }, {}, {}] });
+    });
+
+    it('uses the edited split without automatic codes and refuses malformed allocations', async () => {
+        const { cases } = createContainer({
+            name: 'Split',
+            cases: ['1', '2'],
+            caseCapacities: [4, 4]
+        });
+        const purchase = { ...bottle(), quantity: '6', vintage: '2021' };
+        const allocations = JSON.stringify(cases.map(({ id }) => ({ caseId: id, quantity: 3 })));
+        const result = await post('createBottles', { ...purchase, allocations });
+        expect(result).toMatchObject({
+            bottles: cases.flatMap(({ id }) =>
+                Array.from({ length: 3 }, () => ({
+                    storageCaseId: id,
+                    barcode: null,
+                    vintage: 2021
+                }))
+            )
+        });
+        for (const invalid of ['[', '', [allocations, allocations]]) {
+            expect(
+                refusal(await post('createBottles', { ...purchase, allocations: invalid }))
+            ).toMatchObject({ status: 422, code: 'invalid_body' });
+        }
     });
 
     it('change only the fields that the edit form sends', async () => {

@@ -21,7 +21,8 @@ import {
     bottleChangesSchema,
     bottleSchema,
     bulkBottleChangesSchema,
-    newBottlesSchema
+    newBottlesSchema,
+    validAllocations
 } from '#lib/shared/schemas/bottle.js';
 import {
     id,
@@ -74,7 +75,7 @@ const INSTRUCTIONS = `Cellar manages a home wine cellar. A wine (name, producer,
 
 The tools that change the cellar run only when its owner allowed changes for this token, and each one writes all or nothing. They take the ids that the other tools give: a wine from search_wines, a bottle from get_wine, list_bottles or find_bottle_by_barcode, a case from get_free_space, a format, color, type, classification, origin, country or region from list_choices, an appellation from search_appellations, a producer from list_producers, a wish from get_wishlist. A bottle drunk is marked with mark_bottles_drunk, one taken away without being drunk with take_bottles_out; delete_bottles is only for bottles added by mistake.
 
-A call that Cellar refuses answers why, then, when there is more to know, a line "Details: " followed by JSON: every unknown id (for an id that refers to nothing, the parameter that gave it, such as formatId or caseId), the bottles whose notes would be too long, the bottles whose drinking window would end before it starts, the wish already there, or the id, name, capacity and bottles of a case without room.`;
+A call that Cellar refuses answers why, then, when there is more to know, a line "Details: " followed by JSON: every unknown bottle id, the missing references of the first rejected row with their parameters (such as formatId or caseId, reporting only the first missing case in allocation order for add_bottles), the bottles whose notes would be too long, the bottles whose drinking window would end before it starts, the wish already there, or the id, name, capacity and bottles of a case without room.`;
 
 /** A tool that only reads: the client may call it without asking. */
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
@@ -596,7 +597,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
         'add_bottles',
         {
             title: 'Add bottles',
-            description: `Adds bottles of a wine to the cellar (available), all alike, each with its own id and, when Cellar numbers them, its own barcode: for bottles just bought. All or none: a case without room for them adds none. delete_bottles removes bottles added by mistake. When the wine is on the wishlist (get_wishlist), ask the owner whether to remove it with remove_wish. ${ANSWERS_BOTTLES}`,
+            description: `Adds bottles of a wine to the cellar (available), optionally split between cases, each with its own id and, when Cellar numbers them, its own barcode: for bottles just bought. All or none: a case without room for them adds none. delete_bottles removes bottles added by mistake. When the wine is on the wishlist (get_wishlist), ask the owner whether to remove it with remove_wish. ${ANSWERS_BOTTLES}`,
             inputSchema: z
                 .object({
                     wineId: id.describe('The id of the wine, from search_wines or add_wine.'),
@@ -616,14 +617,21 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
                     ),
                     purchaseDate: dateParam('the day they were bought'),
                     caseId: optionalId.describe(
-                        'The id of their case, from get_free_space. Left out, they are in the cellar without a place.'
+                        'The id of their case, from get_free_space. With neither caseId nor allocations, they are in the cellar without a place.'
+                    ),
+                    allocations: newBottlesSchema.shape.allocations.describe(
+                        'Instead of caseId, split the purchase between distinct cases from get_free_space. Their quantities must add up to quantity.'
                     ),
                     barcode: bottleSchema.shape.barcode.describe(
                         'The barcode of their label, for a single bottle: left out, Cellar numbers them when its automatic barcodes are on.'
                     ),
                     notes: bottleSchema.shape.notes.describe('Notes, on each bottle.')
                 })
-                .strict(),
+                .strict()
+                .refine(
+                    (purchase) => validAllocations(purchase, purchase.caseId),
+                    'Split the full quantity between distinct cases without caseId'
+                ),
             outputSchema: output.writtenBottles,
             annotations: ADDS
         },

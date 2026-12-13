@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { addWine, logIn, logInAgain, openFromMenu, pick } from './helpers.js';
 
-test('add a container on the storage page, put bottles in its cases, move three from the map, mark one to drink this month and see it on the map, in the banner and on its page, give it a drinking window and see it ready, find the wine in the cellar, then colour it from the admin', async ({
+test('add a container on the storage page, put bottles in its cases, move three from the map, mark one to drink this month and see it on the map, in the banner and on its page, give it a drinking window and see it ready, find the wine in the cellar, then colour it from the admin, split a purchase and count a case', async ({
     page,
     browser
 }) => {
+    test.setTimeout(60_000);
     await logIn(page);
     await addWine(page, 'Cuvée Stored', 4);
 
@@ -267,4 +268,58 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await expect(
         page.getByRole('button', { name: 'Rack1: 1 of 5 bottles' }).locator('svg.wine-color')
     ).toHaveCSS('fill', 'rgb(18, 52, 86)');
+
+    // A six-bottle purchase fills Rack1 and leaves one place in Rack2.
+    await openFromMenu(page, 'Cellar', 'My wines');
+    await page.getByRole('button', { name: 'Add bottle', exact: true }).click();
+    const purchase = page.getByRole('dialog', { name: 'Add wine bottle' });
+    await pick(purchase.getByPlaceholder('Search wines'), 'Cuvée Stored');
+    await pick(purchase.getByPlaceholder('Search wine formats'), '75 cl');
+    await purchase.getByLabel('Number of bottles').fill('6');
+    await pick(purchase.getByPlaceholder('Search storage cases'), 'Rack1');
+    await purchase.getByRole('button', { name: 'Split between cases' }).click();
+    const counts = purchase.getByRole('spinbutton');
+    await expect(counts.nth(0)).toHaveValue('4');
+    await expect(counts.nth(1)).toHaveValue('2');
+    const save = purchase.getByRole('button', { name: 'Save bottle' });
+    await counts.nth(1).fill('1');
+    await expect(save).toBeDisabled();
+    await counts.nth(1).fill('2');
+    await save.click();
+    await expect(purchase).toBeHidden();
+    await openFromMenu(page, 'Cellar', 'Storage');
+    await expect(page.getByRole('button', { name: 'Rack1: 5 of 5 bottles' })).toBeVisible();
+    await page.getByRole('button', { name: 'Rack2: 4 of 5 bottles' }).click();
+
+    // Read a label from the neighbouring case without assuming the next automatic number.
+    const inRack1 = async () => {
+        const list: { barcode: string; storageCase: { name: string } | null }[] = await (
+            await page.request.get('/api/bottles')
+        ).json();
+        return list.filter((b) => b.storageCase?.name === 'Rack1');
+    };
+    const [{ barcode }] = await inRack1();
+    await rack2.getByRole('button', { name: 'Count this case' }).click();
+    const count = page.getByRole('dialog', { name: 'Inventory · Rack2' });
+    // Checking a row moves it out of the list and focuses the next missing bottle.
+    const nextMissing = count.getByRole('checkbox', { checked: false }).first();
+    await nextMissing.press('Space');
+    await expect(nextMissing).toBeFocused();
+    const reader = count.getByRole('textbox', { name: 'Barcode' });
+    for (const code of [barcode, barcode, 'UNKNOWN-LABEL']) {
+        await reader.fill(code);
+        await reader.press('Enter');
+    }
+    await expect(count).toContainText('Expected bottles found · 1/4');
+    await expect(count).toContainText('Repeat scans (1)');
+    await expect(count).toContainText('Unknown codes (1)');
+    const correct = count.getByRole('button', { name: 'Move to Rack2…' });
+    await correct.click();
+    await caseMove.getByRole('button', { name: 'Cancel' }).click();
+    expect(await inRack1()).toHaveLength(5);
+    await correct.click();
+    await caseMove.getByRole('button', { name: 'Confirm' }).click();
+    await expect(count).toContainText('Expected bottles found · 2/5');
+    await expect(count).toContainText('Unknown codes (1)');
+    expect(await inRack1()).toHaveLength(4);
 });

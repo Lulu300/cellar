@@ -114,9 +114,57 @@ export type BulkBottleChangesBody = z.input<typeof bulkBottleChangesSchema>;
 /** The largest number of bottles one request creates, each with its own row and barcode. */
 const MAX_BOTTLES_PER_REQUEST = 100;
 
-export const newBottlesSchema = bottleSchema.extend({
-    quantity: z.int().min(1).max(MAX_BOTTLES_PER_REQUEST).default(1)
-});
+const quantity = z.int().min(1).max(MAX_BOTTLES_PER_REQUEST);
+const allocation = z.strictObject({ caseId: id, quantity });
+export type CaseAllocation = z.output<typeof allocation>;
+
+/** A split replaces the single case and accounts for every bottle exactly once. */
+export function validAllocations(
+    { quantity, allocations }: { quantity: number; allocations?: CaseAllocation[] },
+    caseId: string | null
+) {
+    return (
+        !allocations ||
+        (caseId === null &&
+            new Set(allocations.map((row) => row.caseId)).size === allocations.length &&
+            allocations.reduce((sum, row) => sum + row.quantity, 0) === quantity)
+    );
+}
+
+export const newBottlesSchema = bottleSchema
+    .extend({
+        quantity: quantity.default(1),
+        allocations: z
+            .array(allocation)
+            .min(2)
+            .max(MAX_BOTTLES_PER_REQUEST)
+            .optional()
+            .describe(
+                'For available bottles only, instead of storageCaseId. Give distinct cases whose quantities add up to quantity.'
+            )
+    })
+    .refine(
+        (purchase) =>
+            validAllocations(purchase, purchase.storageCaseId) &&
+            (!purchase.allocations || purchase.availability === BottleAvailability.AVAILABLE),
+        {
+            path: ['allocations'],
+            message:
+                'Split available bottles between distinct cases, without storageCaseId, for the full quantity'
+        }
+    );
+
+/** Keep a malformed split invalid: dropping it would create the purchase without a case. */
+function allocationsFromForm(form: FormData) {
+    const values = form.getAll('allocations');
+    if (!values.length) return {};
+    if (values.length !== 1 || typeof values[0] !== 'string') return { allocations: null };
+    try {
+        return { allocations: JSON.parse(values[0]) as unknown };
+    } catch {
+        return { allocations: null };
+    }
+}
 
 /**
  * The bottle of the bottle form, for newBottlesSchema or bottleChangesSchema to check: only the
@@ -138,6 +186,7 @@ export function bottleFromForm(form: FormData) {
             'availability',
             'consumedDate'
         ]),
-        ...formNumbers(form, ['vintage', 'optimum', 'purchasePrice', 'currentValue', 'quantity'])
+        ...formNumbers(form, ['vintage', 'optimum', 'purchasePrice', 'currentValue', 'quantity']),
+        ...allocationsFromForm(form)
     };
 }

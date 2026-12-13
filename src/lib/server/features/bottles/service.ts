@@ -4,7 +4,7 @@ import type { WineBottle } from '#lib/server/db/schema.js';
 import { takeNextBarcodes } from '#lib/server/features/barcode/service.js';
 import { existingCase, keepingCasesWithinCapacity } from '#lib/server/features/storage/service.js';
 import { NotFoundError, ValidationError } from '#lib/server/http/errors.js';
-import type { BottleChanges, BottleInput } from '#lib/shared/schemas/bottle.js';
+import type { BottleChanges, BottleInput, CaseAllocation } from '#lib/shared/schemas/bottle.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import {
     drinkingRank,
@@ -136,16 +136,27 @@ function checkDrinkingWindows(bottles: (DrinkingWindow & { id?: string })[]): vo
  * settings. Without one, each available bottle takes the next automatic barcode, as in the CSV
  * import: a bottle out of the cellar or consumed has no label to scan.
  */
-export function createBottles(data: BottleInput, quantity: number): WineBottleWithFormat[] {
+export function createBottles(
+    data: BottleInput,
+    quantity: number,
+    allocations?: CaseAllocation[]
+): WineBottleWithFormat[] {
     const bottle = withConsumptionRule(data);
     checkBarcodeForOneBottle(bottle.barcode, quantity);
     checkDrinkingWindows([bottle]);
-    return keepingCasesWithinCapacity([bottle.storageCaseId], db, (tx) => {
+    const groups = allocations ?? [{ caseId: bottle.storageCaseId, quantity }];
+    const destinations = groups.flatMap(({ caseId, quantity }) =>
+        Array.from({ length: quantity }, () => caseId)
+    );
+    return keepingCasesWithinCapacity(destinations, db, (tx) => {
         const takesNextBarcodes =
             !bottle.barcode && bottle.availability === BottleAvailability.AVAILABLE;
         const barcodes = takesNextBarcodes ? takeNextBarcodes(quantity, tx) : null;
-        const inserted = Array.from({ length: quantity }, (_, i) =>
-            insertBottle({ ...bottle, barcode: barcodes ? barcodes[i] : bottle.barcode }, tx)
+        const inserted = destinations.map((storageCaseId, i) =>
+            insertBottle(
+                { ...bottle, storageCaseId, barcode: barcodes ? barcodes[i] : bottle.barcode },
+                tx
+            )
         );
         // Once inserted, which refuses a format that does not exist.
         const format = formatName(bottle.formatId, tx);

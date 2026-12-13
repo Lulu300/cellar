@@ -115,7 +115,7 @@
     const active = $derived.by(() => {
         const filters: { key: string; label: string; clear: Partial<WineListQuery> }[] = [];
         const add = (key: string, label: string, value: string, clear: Partial<WineListQuery>) => {
-            filters.push({ key, label: m['wines.filter_label']({ label, value }), clear });
+            filters.push({ key, label: m['common.label_value']({ label, value }), clear });
         };
 
         if (query.search) add('search', m['wines.search'](), query.search, { search: '' });

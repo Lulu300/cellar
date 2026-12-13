@@ -263,6 +263,263 @@ const drinkBeforeParam = bottleSchema.shape.drinkBefore.describe(
     'The end of their drinking window: the year, YYYY, or the month of a year, YYYY-MM, by the end of which to drink them. For "this month" or "this year", the current month or year with drinkFrom null, as the app does: a window that would end before it starts is refused. null removes it.'
 );
 
+const bottle = bottleChangesSchema.shape;
+
+/**
+ * Static tool input schemas built once at module load rather than reconstructed on every /mcp
+ * request.
+ */
+const TOOL_INPUTS = {
+    search_wines: z.object({
+        query: z
+            .string()
+            .max(NAME_MAX_LENGTH)
+            .optional()
+            .describe(
+                'Words that the wine must all hold, capitals, accents and the kind of apostrophe aside, in its name, producer, color, type, classification, appellation, region, country or grapes. Leave it out to list every wine.'
+            ),
+        inCellarOnly: z
+            .boolean()
+            .default(false)
+            .describe('Only the wines with at least one bottle in the cellar.'),
+        ...pageParams('wines')
+    }),
+    get_wine: z.object({
+        wineId: id.describe('The id of the wine, as search_wines gives it.')
+    }),
+    list_producers: z.strictObject({
+        query: z
+            .string()
+            .max(NAME_MAX_LENGTH)
+            .optional()
+            .describe(
+                'Words that the producer must all hold, capitals, accents and the kind of apostrophe aside, in its name, region or country. Leave it out to list every producer.'
+            ),
+        ...pageParams('producers')
+    }),
+    get_producer: z.strictObject({
+        producerId: id.describe(
+            'The id of the producer, from list_producers or the producerId of a wine.'
+        )
+    }),
+    find_bottle_by_barcode: z.object({
+        barcode: z
+            .string()
+            .trim()
+            .min(1)
+            .max(BARCODE_MAX_LENGTH)
+            .describe('The barcode on the label, or its end.')
+    }),
+    list_bottles: z.strictObject({
+        caseId: z
+            .string()
+            .min(1)
+            .optional()
+            .describe(
+                'Only the bottles in the cellar that this case holds: an id of get_free_space. An unknown id is refused.'
+            ),
+        availability: z
+            .enum(BottleAvailability)
+            .optional()
+            .describe(
+                'Only the bottles with this availability: available (in the cellar), out_of_cellar (taken out, not drunk) or consumed (drunk). Left out, every bottle.'
+            ),
+        consumedFrom: dateParam('only the bottles drunk on this day or later'),
+        consumedTo: dateParam('only the bottles drunk on this day or earlier'),
+        purchasedFrom: dateParam('only the bottles bought on this day or later'),
+        purchasedTo: dateParam('only the bottles bought on this day or earlier'),
+        optimumFrom: yearParam(
+            'Only the bottles whose optimum is this year or later. A bottle without an optimum is left out once a bound is given.'
+        ),
+        optimumTo: yearParam(
+            'Only the bottles whose optimum is this year or earlier: the current year for those at their best now or past it.'
+        ),
+        ...pageParams('bottles')
+    }),
+    list_bottles_to_drink: z.strictObject({
+        rank: z
+            .enum(TO_DRINK as [DrinkingRank, ...DrinkingRank[]])
+            .optional()
+            .describe('Only the bottles of this rank. Left out, every rank.'),
+        colorId: id
+            .optional()
+            .describe(
+                'Only the bottles of wines of this color: an id of list_choices. An unknown id is refused.'
+            ),
+        order: z
+            .enum(['urgency', 'optimum'])
+            .default('urgency')
+            .describe(
+                'urgency: the most urgent first, as the page « To drink ». optimum: the oldest optimum first, a tie in the order of urgency, a bottle without an optimum last.'
+            ),
+        ...pageParams('bottles')
+    }),
+    search_appellations: z.object({
+        query: z
+            .string()
+            .max(NAME_MAX_LENGTH)
+            .describe(
+                'Words of the appellation, its region or its country, capitals, accents and the kind of apostrophe aside.'
+            )
+    }),
+    add_wine: wineDefinitionSchema
+        .omit({ imageId: true })
+        .extend({
+            ...wineFields,
+            rating: wine.rating.describe("The owner's rating, from 1 to 5, half points included."),
+            grapeVarieties: wine.grapeVarieties.describe(
+                'Its grapes, each by its name: ["Merlot", "Cabernet Sauvignon"].'
+            )
+        })
+        .strict(),
+    create_producer: z.strictObject(producerFields),
+    add_bottles: z
+        .object({
+            wineId: id.describe('The id of the wine, from search_wines or add_wine.'),
+            quantity: newBottlesSchema.shape.quantity.describe('How many bottles to add.'),
+            formatId: id.describe('The id of their format, from list_choices.'),
+            vintage: bottleSchema.shape.vintage.describe(
+                'Their vintage, a year: 0 or left out for a wine without one.'
+            ),
+            optimum: bottleSchema.shape.optimum.describe('The year they are at their best.'),
+            drinkFrom: drinkFromParam,
+            drinkBefore: drinkBeforeParam,
+            originId: originParam,
+            purchasePrice: bottleSchema.shape.purchasePrice.describe(
+                "The price of one bottle, in the cellar's currency."
+            ),
+            purchaseDate: dateParam('the day they were bought'),
+            caseId: optionalId.describe(
+                'The id of their case, from get_free_space. With neither caseId nor allocations, they are in the cellar without a place.'
+            ),
+            allocations: newBottlesSchema.shape.allocations.describe(
+                'Instead of caseId, split the purchase between distinct cases from get_free_space. Their quantities must add up to quantity.'
+            ),
+            barcode: bottleSchema.shape.barcode.describe(
+                'The barcode of their label, for a single bottle: left out, Cellar numbers them when its automatic barcodes are on.'
+            ),
+            notes: bottleSchema.shape.notes.describe('Notes, on each bottle.')
+        })
+        .strict()
+        .refine(
+            (purchase) => validAllocations(purchase, purchase.caseId),
+            'Split the full quantity between distinct cases without caseId'
+        ),
+    add_wish: z
+        .strictObject({
+            wineId: optionalId.describe(
+                'The id of a wine of the cellar, from search_wines. Give it or text.'
+            ),
+            text: wishSchema.shape.text.describe(
+                'The name of a wine not in the cellar yet, as the owner would write it. Give it or wineId.'
+            ),
+            quantity: wishSchema.shape.quantity.describe('How many bottles to buy.'),
+            note: wishSchema.shape.note.describe('A note: where to buy it, for which occasion…')
+        })
+        .refine(
+            ({ wineId, text }) => (wineId === null) !== (text === null),
+            'Give wineId or text, not both'
+        ),
+    remove_wish: z.strictObject({
+        wishId: id.describe('The id of the wish, from get_wishlist.')
+    }),
+    mark_bottles_drunk: z.strictObject({
+        bottleIds,
+        date: dateParam(
+            "the day they were drunk, on the owner's calendar; left out, today on the server's clock, often in UTC"
+        ),
+        note: longText.describe('A note to add after the notes of each bottle.')
+    }),
+    move_bottles: z.strictObject({
+        bottleIds,
+        caseId: id.describe('The id of the case, from get_free_space.')
+    }),
+    update_bottle_notes: z
+        .strictObject({
+            bottleIds,
+            notes: bottleChangesSchema.shape.notes.describe(
+                'Their new notes, in place of the old ones: empty or null removes them.'
+            ),
+            addedNote: longText.describe('A note to add after the notes of each bottle.')
+        })
+        .refine(
+            ({ notes, addedNote }) => notes !== undefined || addedNote !== null,
+            'Give notes, addedNote or both'
+        ),
+    rate_wine: z.strictObject({
+        wineId: id.describe('The id of the wine, from search_wines.'),
+        rating: rating
+            .nullable()
+            .describe('From 1 to 5, half points included: null removes the rating.')
+    }),
+    update_wine: z
+        .strictObject({
+            wineId: id.describe('The id of the wine, from search_wines.'),
+            ...wineFields,
+            grapeVarieties: wine.grapeVarieties
+                .unwrap()
+                .describe('Its grapes, in place of the old ones: [] removes them.')
+        })
+        .partial()
+        .required({ wineId: true })
+        .refine(changesSomething, 'Give at least one field to change'),
+    update_producer: z
+        .strictObject({
+            producerId: id.describe('The id of the producer, from list_producers.'),
+            ...producerFields
+        })
+        .partial()
+        .required({ producerId: true })
+        .refine(changesSomething, 'Give at least one field to change'),
+    update_bottles: z
+        .strictObject({
+            bottleIds,
+            purchasePrice: bottle.purchasePrice.describe(
+                "The price of one bottle, in the cellar's currency."
+            ),
+            purchaseDate: dateParam('the day they were bought'),
+            currentValue: bottle.currentValue.describe(
+                "What one bottle is worth now, in the cellar's currency."
+            ),
+            currentValueDate: dateParam('the day currentValue was estimated'),
+            vintage: bottle.vintage.describe(
+                'Their vintage, a year: 0 or null for a wine without one.'
+            ),
+            optimum: bottle.optimum.describe('The year they are at their best.'),
+            drinkFrom: drinkFromParam,
+            drinkBefore: drinkBeforeParam,
+            formatId: id.describe('The id of their format, from list_choices.'),
+            originId: originParam,
+            barcode: bottle.barcode.describe(
+                'The barcode of the label, for a single bottle: no two bottles share one.'
+            )
+        })
+        .partial()
+        .required({ bottleIds: true })
+        .refine(changesSomething, 'Give at least one field to change'),
+    take_bottles_out: z.strictObject({ bottleIds }),
+    put_bottles_back: z.strictObject({
+        bottleIds,
+        caseId: optionalId.describe(
+            'The id of the case, from get_free_space. Left out, each bottle goes back to its formerLocation.'
+        )
+    }),
+    update_wish: z
+        .strictObject({
+            wishId: id.describe('The id of the wish, from get_wishlist.'),
+            quantity: wishSchema.shape.quantity.describe(
+                'How many bottles to buy: null removes it.'
+            ),
+            note: wishSchema.shape.note.describe(
+                'The note, in place of the old one: null removes it.'
+            )
+        })
+        .partial()
+        .required({ wishId: true })
+        .refine(changesSomething, 'Give quantity, note or both'),
+    delete_bottles: z.strictObject({ bottleIds })
+};
+
 /**
  * What the token of the request allows, which serveMcp hands to the server of the request:
  * read-only when it says nothing.
@@ -311,20 +568,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Search wines',
             description:
                 'Finds the wines of the cellar, sorted by name: the place to start, for the id of a wine that the other tools take. Each comes with how many of its bottles are in the cellar (inCellar) and out of it (outOfCellar), and the vintages of those in the cellar. total counts every wine found; offset reads past limit.',
-            inputSchema: z.object({
-                query: z
-                    .string()
-                    .max(NAME_MAX_LENGTH)
-                    .optional()
-                    .describe(
-                        'Words that the wine must all hold, capitals, accents and the kind of apostrophe aside, in its name, producer, color, type, classification, appellation, region, country or grapes. Leave it out to list every wine.'
-                    ),
-                inCellarOnly: z
-                    .boolean()
-                    .default(false)
-                    .describe('Only the wines with at least one bottle in the cellar.'),
-                ...pageParams('wines')
-            }),
+            inputSchema: TOOL_INPUTS.search_wines,
             outputSchema: output.winesFound,
             annotations: READ_ONLY
         },
@@ -337,9 +581,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Get a wine',
             description:
                 'A wine with its description and target quantity, its bottles still owned (bottles: in the cellar or out of it) and its bottles drunk (consumed), with their dates and notes. A bottle in the cellar gives its location (container and case); one out of the cellar or drunk gives formerLocation, the case it left. Its bottle ids are what the bottle tools take.',
-            inputSchema: z.object({
-                wineId: id.describe('The id of the wine, as search_wines gives it.')
-            }),
+            inputSchema: TOOL_INPUTS.get_wine,
             outputSchema: output.wineDetails,
             annotations: READ_ONLY
         },
@@ -352,16 +594,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'List producers',
             description:
                 'The producers, the estates and houses of the wines, sorted by name, each with its region and country, how many wines it has (wineCount), its bottles in the cellar (inCellar) and drunk (consumed). Its id is what get_producer, update_producer, add_wine and update_wine take. total counts every producer found; offset reads past limit.',
-            inputSchema: z.strictObject({
-                query: z
-                    .string()
-                    .max(NAME_MAX_LENGTH)
-                    .optional()
-                    .describe(
-                        'Words that the producer must all hold, capitals, accents and the kind of apostrophe aside, in its name, region or country. Leave it out to list every producer.'
-                    ),
-                ...pageParams('producers')
-            }),
+            inputSchema: TOOL_INPUTS.list_producers,
             outputSchema: output.producersFound,
             annotations: READ_ONLY
         },
@@ -374,11 +607,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Get a producer',
             description:
                 'A producer with every field (region, country and their ids, website, contact, description), what it counts as list_producers gives it, and its wines, each with its bottles in the cellar (inCellar) and drunk (consumed): get_wine gives the bottles of one of them.',
-            inputSchema: z.strictObject({
-                producerId: id.describe(
-                    'The id of the producer, from list_producers or the producerId of a wine.'
-                )
-            }),
+            inputSchema: TOOL_INPUTS.get_producer,
             outputSchema: output.producerDetails,
             annotations: READ_ONLY
         },
@@ -391,14 +620,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Find a bottle by its barcode',
             description:
                 'The bottles of a barcode (bottles), whatever their availability, each with its wine and its location or formerLocation: the code as given, then in other capitals, then the codes that end with it. bottles is empty when none has it. For a label that the owner reads out or scans.',
-            inputSchema: z.object({
-                barcode: z
-                    .string()
-                    .trim()
-                    .min(1)
-                    .max(BARCODE_MAX_LENGTH)
-                    .describe('The barcode on the label, or its end.')
-            }),
+            inputSchema: TOOL_INPUTS.find_bottle_by_barcode,
             outputSchema: output.bottlesByBarcode,
             annotations: READ_ONLY
         },
@@ -423,32 +645,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'List bottles',
             description:
                 'The bottles of the whole cellar, or of one case, each with its wine and its location or formerLocation, by availability, by day and by optimum year: what is in case B2, what was drunk this month, what is out of the cellar, what was bought last year, what is at its best now. The latest drunk first, then the latest bought. total counts every bottle found; offset reads past limit. get_wine gives the bottles of one wine, list_bottles_to_drink those to drink soon.',
-            inputSchema: z.strictObject({
-                caseId: z
-                    .string()
-                    .min(1)
-                    .optional()
-                    .describe(
-                        'Only the bottles in the cellar that this case holds: an id of get_free_space. An unknown id is refused.'
-                    ),
-                availability: z
-                    .enum(BottleAvailability)
-                    .optional()
-                    .describe(
-                        'Only the bottles with this availability: available (in the cellar), out_of_cellar (taken out, not drunk) or consumed (drunk). Left out, every bottle.'
-                    ),
-                consumedFrom: dateParam('only the bottles drunk on this day or later'),
-                consumedTo: dateParam('only the bottles drunk on this day or earlier'),
-                purchasedFrom: dateParam('only the bottles bought on this day or later'),
-                purchasedTo: dateParam('only the bottles bought on this day or earlier'),
-                optimumFrom: yearParam(
-                    'Only the bottles whose optimum is this year or later. A bottle without an optimum is left out once a bound is given.'
-                ),
-                optimumTo: yearParam(
-                    'Only the bottles whose optimum is this year or earlier: the current year for those at their best now or past it.'
-                ),
-                ...pageParams('bottles')
-            }),
+            inputSchema: TOOL_INPUTS.list_bottles,
             outputSchema: output.bottlesFound,
             annotations: READ_ONLY
         },
@@ -461,24 +658,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Bottles to drink soon',
             description:
                 "The bottles in the cellar to drink soon and those ready to drink, the most urgent first, as the app's page « To drink » lists them, each with its rank, its wine and its location: which bottles to open first, which reds are at their best. late: its drinkBefore has passed, and it stays late until the owner changes or removes the date; this_month: its drinkBefore ends this month (a year alone in its December); this_year: it ends later this year; optimum_reached: its optimum is this year or earlier, and it has neither drinkBefore nor drinkFrom, or its window is open and ends after this year or never; ready: its window is open (drinkFrom this month or earlier) and ends after this year or never, and its optimum is after this year or it has none. The app's banner counts only late, this_month, this_year and optimum_reached. Within a rank, the earliest end first (the optimum for optimum_reached; a ready bottle with neither drinkBefore nor optimum last). Months and years are those of the server's clock. rank and colorId keep one rank, one color of wine; order optimum lists the oldest optimum first, as the app's page of the bottles to drink sorts them. Not listed: a bottle without a drinkFrom whose drinkBefore or optimum is after this year, and one whose window has not opened yet: list_bottles with optimumFrom and optimumTo finds bottles by optimum. update_bottles sets or removes drinkFrom and drinkBefore. total counts every bottle found; offset reads past limit.",
-            inputSchema: z.strictObject({
-                rank: z
-                    .enum(TO_DRINK as [DrinkingRank, ...DrinkingRank[]])
-                    .optional()
-                    .describe('Only the bottles of this rank. Left out, every rank.'),
-                colorId: id
-                    .optional()
-                    .describe(
-                        'Only the bottles of wines of this color: an id of list_choices. An unknown id is refused.'
-                    ),
-                order: z
-                    .enum(['urgency', 'optimum'])
-                    .default('urgency')
-                    .describe(
-                        'urgency: the most urgent first, as the page « To drink ». optimum: the oldest optimum first, a tie in the order of urgency, a bottle without an optimum last.'
-                    ),
-                ...pageParams('bottles')
-            }),
+            inputSchema: TOOL_INPUTS.list_bottles_to_drink,
             outputSchema: output.bottlesToDrink,
             annotations: READ_ONLY
         },
@@ -538,14 +718,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
         {
             title: 'Search appellations',
             description: `The appellations whose name, region and country hold every word of query, by name, with their id, region and country: at most ${MAX_APPELLATIONS}, total counting them all. Cellar knows only these: a missing one is added in the app.`,
-            inputSchema: z.object({
-                query: z
-                    .string()
-                    .max(NAME_MAX_LENGTH)
-                    .describe(
-                        'Words of the appellation, its region or its country, capitals, accents and the kind of apostrophe aside.'
-                    )
-            }),
+            inputSchema: TOOL_INPUTS.search_appellations,
             outputSchema: output.appellationsFound,
             annotations: READ_ONLY
         },
@@ -562,18 +735,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Add a wine',
             description:
                 'Creates a wine, without bottles: add_bottles adds them. Answers it as get_wine does. Look for it with search_wines first: a wine is added once, then gets bottles of each vintage, and no tool deletes a wine.',
-            inputSchema: wineDefinitionSchema
-                .omit({ imageId: true })
-                .extend({
-                    ...wineFields,
-                    rating: wine.rating.describe(
-                        "The owner's rating, from 1 to 5, half points included."
-                    ),
-                    grapeVarieties: wine.grapeVarieties.describe(
-                        'Its grapes, each by its name: ["Merlot", "Cabernet Sauvignon"].'
-                    )
-                })
-                .strict(),
+            inputSchema: TOOL_INPUTS.add_wine,
             outputSchema: output.wineDetails,
             annotations: ADDS
         },
@@ -586,7 +748,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Add a producer',
             description:
                 'Adds a producer to the list, without wines: add_wine and update_wine give a wine its producer. Answers it as get_producer does, with created true. A producer that has this name already, capitals, accents and blanks aside, is answered instead, unchanged, with created false: update_producer changes its fields. add_wine also creates the producer of a name that none has; no tool deletes or merges producers, the owner does it in the app.',
-            inputSchema: z.strictObject(producerFields),
+            inputSchema: TOOL_INPUTS.create_producer,
             outputSchema: output.createdProducer,
             annotations: ADDS
         },
@@ -598,40 +760,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
         {
             title: 'Add bottles',
             description: `Adds bottles of a wine to the cellar (available), optionally split between cases, each with its own id and, when Cellar numbers them, its own barcode: for bottles just bought. All or none: a case without room for them adds none. delete_bottles removes bottles added by mistake. When the wine is on the wishlist (get_wishlist), ask the owner whether to remove it with remove_wish. ${ANSWERS_BOTTLES}`,
-            inputSchema: z
-                .object({
-                    wineId: id.describe('The id of the wine, from search_wines or add_wine.'),
-                    quantity: newBottlesSchema.shape.quantity.describe('How many bottles to add.'),
-                    formatId: id.describe('The id of their format, from list_choices.'),
-                    vintage: bottleSchema.shape.vintage.describe(
-                        'Their vintage, a year: 0 or left out for a wine without one.'
-                    ),
-                    optimum: bottleSchema.shape.optimum.describe(
-                        'The year they are at their best.'
-                    ),
-                    drinkFrom: drinkFromParam,
-                    drinkBefore: drinkBeforeParam,
-                    originId: originParam,
-                    purchasePrice: bottleSchema.shape.purchasePrice.describe(
-                        "The price of one bottle, in the cellar's currency."
-                    ),
-                    purchaseDate: dateParam('the day they were bought'),
-                    caseId: optionalId.describe(
-                        'The id of their case, from get_free_space. With neither caseId nor allocations, they are in the cellar without a place.'
-                    ),
-                    allocations: newBottlesSchema.shape.allocations.describe(
-                        'Instead of caseId, split the purchase between distinct cases from get_free_space. Their quantities must add up to quantity.'
-                    ),
-                    barcode: bottleSchema.shape.barcode.describe(
-                        'The barcode of their label, for a single bottle: left out, Cellar numbers them when its automatic barcodes are on.'
-                    ),
-                    notes: bottleSchema.shape.notes.describe('Notes, on each bottle.')
-                })
-                .strict()
-                .refine(
-                    (purchase) => validAllocations(purchase, purchase.caseId),
-                    'Split the full quantity between distinct cases without caseId'
-                ),
+            inputSchema: TOOL_INPUTS.add_bottles,
             outputSchema: output.writtenBottles,
             annotations: ADDS
         },
@@ -644,23 +773,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Add to the wishlist',
             description:
                 'Adds a wine to buy to the wishlist: a wine of the cellar by its id, at most once, or the name of a wine not in the cellar yet as text. Answers the wish as get_wishlist does. A wine already on the wishlist is refused, with the id of its wish in the details: update_wish changes it.',
-            inputSchema: z
-                .strictObject({
-                    wineId: optionalId.describe(
-                        'The id of a wine of the cellar, from search_wines. Give it or text.'
-                    ),
-                    text: wishSchema.shape.text.describe(
-                        'The name of a wine not in the cellar yet, as the owner would write it. Give it or wineId.'
-                    ),
-                    quantity: wishSchema.shape.quantity.describe('How many bottles to buy.'),
-                    note: wishSchema.shape.note.describe(
-                        'A note: where to buy it, for which occasion…'
-                    )
-                })
-                .refine(
-                    ({ wineId, text }) => (wineId === null) !== (text === null),
-                    'Give wineId or text, not both'
-                ),
+            inputSchema: TOOL_INPUTS.add_wish,
             outputSchema: output.wish,
             annotations: ADDS
         },
@@ -673,9 +786,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Remove from the wishlist',
             description:
                 'Removes a wish from the wishlist, such as a wine just bought: ask the owner first, as the app does. Its quantity and note are lost; update_wish changes them instead.',
-            inputSchema: z.strictObject({
-                wishId: id.describe('The id of the wish, from get_wishlist.')
-            }),
+            inputSchema: TOOL_INPUTS.remove_wish,
             outputSchema: output.removedWish,
             annotations: changes(true)
         },
@@ -687,13 +798,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
         {
             title: 'Mark bottles drunk',
             description: `Marks bottles as drunk (consumed) on a day, the note after the notes of each one. Each keeps the case it was in as its formerLocation, without taking room there. A bottle already drunk takes the new day, and the note too. A bottle taken away but not drunk yet goes out with take_bottles_out instead. A mistake is undone with put_bottles_back, which returns it to its case, or take_bottles_out. All or none. ${ANSWERS_BOTTLES}`,
-            inputSchema: z.strictObject({
-                bottleIds,
-                date: dateParam(
-                    "the day they were drunk, on the owner's calendar; left out, today on the server's clock, often in UTC"
-                ),
-                note: longText.describe('A note to add after the notes of each bottle.')
-            }),
+            inputSchema: TOOL_INPUTS.mark_bottles_drunk,
             outputSchema: output.writtenBottles,
             annotations: changes(false)
         },
@@ -705,10 +810,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
         {
             title: 'Move bottles',
             description: `Puts bottles in a case, keeping their availability: a bottle in the cellar moves there; for a bottle out of the cellar or drunk, it becomes the case that put_bottles_back returns it to. All or none: a case without room for the bottles in the cellar moves none. take_bottles_out and put_bottles_back change the availability. ${ANSWERS_BOTTLES}`,
-            inputSchema: z.strictObject({
-                bottleIds,
-                caseId: id.describe('The id of the case, from get_free_space.')
-            }),
+            inputSchema: TOOL_INPUTS.move_bottles,
             outputSchema: output.writtenBottles,
             annotations: changes(true)
         },
@@ -720,18 +822,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
         {
             title: 'Change the notes of bottles',
             description: `Replaces the notes of bottles with notes, which loses the old ones, adds addedNote after them, or both. All or none: notes hold 5,000 characters at most, and a note that does not fit is refused with the bottles in the details. ${ANSWERS_BOTTLES}`,
-            inputSchema: z
-                .strictObject({
-                    bottleIds,
-                    notes: bottleChangesSchema.shape.notes.describe(
-                        'Their new notes, in place of the old ones: empty or null removes them.'
-                    ),
-                    addedNote: longText.describe('A note to add after the notes of each bottle.')
-                })
-                .refine(
-                    ({ notes, addedNote }) => notes !== undefined || addedNote !== null,
-                    'Give notes, addedNote or both'
-                ),
+            inputSchema: TOOL_INPUTS.update_bottle_notes,
             outputSchema: output.writtenBottles,
             annotations: changes(false)
         },
@@ -745,12 +836,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Rate a wine',
             description:
                 "Gives a wine the owner's rating, from 1 to 5, or removes it. The other fields of the wine stay; update_wine changes them.",
-            inputSchema: z.strictObject({
-                wineId: id.describe('The id of the wine, from search_wines.'),
-                rating: rating
-                    .nullable()
-                    .describe('From 1 to 5, half points included: null removes the rating.')
-            }),
+            inputSchema: TOOL_INPUTS.rate_wine,
             outputSchema: output.wineSummary,
             annotations: changes(true)
         },
@@ -763,17 +849,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Change a wine',
             description:
                 'Changes the fields given of a wine, as its form in the app does; the others stay, and null removes an optional one. rate_wine changes its rating, and its photos are changed in the app. Answers the wine as get_wine does.',
-            inputSchema: z
-                .strictObject({
-                    wineId: id.describe('The id of the wine, from search_wines.'),
-                    ...wineFields,
-                    grapeVarieties: wine.grapeVarieties
-                        .unwrap()
-                        .describe('Its grapes, in place of the old ones: [] removes them.')
-                })
-                .partial()
-                .required({ wineId: true })
-                .refine(changesSomething, 'Give at least one field to change'),
+            inputSchema: TOOL_INPUTS.update_wine,
             outputSchema: output.wineDetails,
             annotations: changes(true)
         },
@@ -786,52 +862,19 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Change a producer',
             description:
                 'Changes the fields given of a producer, as its form in the app does; the others stay, and null removes an optional one. A new name is that of all its wines; a name that another producer has, capitals, accents and blanks aside, is refused: the owner merges two producers in the app. Its photo is changed in the app. Answers the producer as get_producer does.',
-            inputSchema: z
-                .strictObject({
-                    producerId: id.describe('The id of the producer, from list_producers.'),
-                    ...producerFields
-                })
-                .partial()
-                .required({ producerId: true })
-                .refine(changesSomething, 'Give at least one field to change'),
+            inputSchema: TOOL_INPUTS.update_producer,
             outputSchema: output.producerDetails,
             annotations: changes(true)
         },
         ({ producerId, ...changes }) => write(() => editProducer(producerId, changes))
     );
 
-    const bottle = bottleChangesSchema.shape;
     tool(
         'update_bottles',
         {
             title: 'Change bottles',
             description: `Gives each bottle the fields given, the same for all: a price, a value, a vintage, their drinking window, a barcode…; the others stay, and null removes an optional one. All or none. Other changes have their own tools: notes with update_bottle_notes, the case with move_bottles, drunk with mark_bottles_drunk, out of or back in the cellar with take_bottles_out and put_bottles_back. ${ANSWERS_BOTTLES}`,
-            inputSchema: z
-                .strictObject({
-                    bottleIds,
-                    purchasePrice: bottle.purchasePrice.describe(
-                        "The price of one bottle, in the cellar's currency."
-                    ),
-                    purchaseDate: dateParam('the day they were bought'),
-                    currentValue: bottle.currentValue.describe(
-                        "What one bottle is worth now, in the cellar's currency."
-                    ),
-                    currentValueDate: dateParam('the day currentValue was estimated'),
-                    vintage: bottle.vintage.describe(
-                        'Their vintage, a year: 0 or null for a wine without one.'
-                    ),
-                    optimum: bottle.optimum.describe('The year they are at their best.'),
-                    drinkFrom: drinkFromParam,
-                    drinkBefore: drinkBeforeParam,
-                    formatId: id.describe('The id of their format, from list_choices.'),
-                    originId: originParam,
-                    barcode: bottle.barcode.describe(
-                        'The barcode of the label, for a single bottle: no two bottles share one.'
-                    )
-                })
-                .partial()
-                .required({ bottleIds: true })
-                .refine(changesSomething, 'Give at least one field to change'),
+            inputSchema: TOOL_INPUTS.update_bottles,
             outputSchema: output.writtenBottles,
             annotations: changes(true)
         },
@@ -843,7 +886,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
         {
             title: 'Take bottles out of the cellar',
             description: `Takes bottles out of the cellar without drinking them yet, such as a bottle set aside for tonight's dinner or brought to friends: they become out_of_cellar, as in the app's status dialog, and each keeps its case as its formerLocation, without taking room there, for put_bottles_back. A bottle drunk is marked with mark_bottles_drunk. Also undoes mark_bottles_drunk made by mistake for a bottle no longer in the cellar: it loses its consumed date. All or none. ${ANSWERS_BOTTLES}`,
-            inputSchema: z.strictObject({ bottleIds }),
+            inputSchema: TOOL_INPUTS.take_bottles_out,
             outputSchema: output.writtenBottles,
             annotations: changes(true)
         },
@@ -855,12 +898,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
         {
             title: 'Put bottles back in the cellar',
             description: `Puts bottles back in the cellar (available): those taken out with take_bottles_out, or marked drunk by mistake, which lose their consumed date. caseId puts them all in that case; left out, each goes back to the case it left, its formerLocation, and one without any (drunk before Cellar 1.4.0, or never in a case) is back in the cellar without a place. All or none: a case without room for them takes none. move_bottles moves bottles already in the cellar. ${ANSWERS_BOTTLES}`,
-            inputSchema: z.strictObject({
-                bottleIds,
-                caseId: optionalId.describe(
-                    'The id of the case, from get_free_space. Left out, each bottle goes back to its formerLocation.'
-                )
-            }),
+            inputSchema: TOOL_INPUTS.put_bottles_back,
             outputSchema: output.writtenBottles,
             annotations: changes(true)
         },
@@ -873,19 +911,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Change a wish',
             description:
                 'Changes how many bottles to buy, or the note, of a wish of the wishlist; its wine or text stays. Answers the wish as get_wishlist does.',
-            inputSchema: z
-                .strictObject({
-                    wishId: id.describe('The id of the wish, from get_wishlist.'),
-                    quantity: wishSchema.shape.quantity.describe(
-                        'How many bottles to buy: null removes it.'
-                    ),
-                    note: wishSchema.shape.note.describe(
-                        'The note, in place of the old one: null removes it.'
-                    )
-                })
-                .partial()
-                .required({ wishId: true })
-                .refine(changesSomething, 'Give quantity, note or both'),
+            inputSchema: TOOL_INPUTS.update_wish,
             outputSchema: output.wish,
             annotations: changes(true)
         },
@@ -898,7 +924,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
             title: 'Delete bottles',
             description:
                 'Deletes bottles for good, such as bottles added by mistake: this cannot be undone, and they leave the history and the statistics. A bottle drunk is marked with mark_bottles_drunk, and one taken away with take_bottles_out: that is usually what the owner means. Ask the owner first. All or none.',
-            inputSchema: z.strictObject({ bottleIds }),
+            inputSchema: TOOL_INPUTS.delete_bottles,
             outputSchema: output.deletedBottles,
             annotations: changes(true)
         },

@@ -53,11 +53,23 @@ jobs:
           node-version-file: .nvmrc
 
       # Same pnpm as the Dockerfile: the version pinned by packageManager in package.json.
-      # Only git-cliff is needed here, so skip install scripts.
-      - name: Install dependencies
+      - name: Install pnpm
+        id: pnpm
         run: |
           npm install -g "$(node -p "require('./package.json').packageManager")"
-          pnpm install --frozen-lockfile --ignore-scripts
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      # Only git-cliff is needed here, so skip install scripts.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Branch, package.json version, upgrade actions for breaking commits, generated files up to date.
       - name: Check the release

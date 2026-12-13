@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_call:
 
+# Cancel superseded pull request runs immediately; never cancel develop pushes or release calls.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -33,13 +38,25 @@ jobs:
           node-version-file: .nvmrc
 
       # Same pnpm as the Dockerfile: the version pinned by packageManager in package.json.
+      - name: Install pnpm
+        id: pnpm
+        run: |
+          npm install -g "$(node -p "require('./package.json').packageManager")"
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
       # Install scripts run, unlike in release.yml: esbuild's postinstall checks the native binary
       # that the build and the tests use. allowBuilds in pnpm-workspace.yaml says which packages
       # may run them.
       - name: Install dependencies
-        run: |
-          npm install -g "$(node -p "require('./package.json').packageManager")"
-          pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Verify the project and the built server
         env:
@@ -58,8 +75,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Share the amd64 BuildKit cache with release.yml. Only pushes to develop write to it so pull
+      # requests reuse the cache without overwriting it.
       - name: Build the Docker image
-        run: docker build --tag cellar:ci .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: cellar:ci
+          cache-from: type=gha,scope=amd64
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 'type=gha,mode=max,scope=amd64' || '' }}
 
       - name: Start the image and wait until it is healthy
         run: scripts/check-image.sh cellar:ci
@@ -68,7 +96,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      # Same checkout, Node.js and install as the verify job.
+      # Same checkout, Node.js and pnpm setup as the verify job.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,22 +107,47 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Install dependencies
+      - name: Install pnpm
+        id: pnpm
         run: |
           npm install -g "$(node -p "require('./package.json').packageManager")"
-          pnpm install --frozen-lockfile
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+          playwright_version="$(node -e "const v = require('node:fs').readFileSync('pnpm-lock.yaml', 'utf8').match(/^  playwright-core@([^:]+):/m)?.[1]; if (!v) process.exit(1); console.log(v)")"
+          echo "playwright-version=$playwright_version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      # Skip install scripts: pnpm build below compiles Paraglide and syncs SvelteKit.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # The journeys run against the built server (playwright.config.ts).
       - name: Build
         run: pnpm build
+
+      - name: Cache Playwright Chromium headless shell
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-shell-${{ steps.pnpm.outputs.playwright-version }}
 
       # No --with-deps: it installs through apt, and an outage of Ubuntu's apt mirror once failed
       # this step on four attempts in a row, over an hour. The runner image already has every
       # library Chromium needs; apt only added fonts that no journey needs and a few library
       # updates. If a newer image lacks a library, Playwright refuses to launch Chromium and names
       # it: the journeys fail, never skip.
+      # --only-shell downloads only the headless shell that headless Chromium runs, skipping the
+      # full browser binary.
       - name: Install Chromium
-        run: pnpm exec playwright install chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install chromium --only-shell
 
       - name: Run the end-to-end journeys
         id: e2e

@@ -3,6 +3,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
     writeFileSync
@@ -17,6 +18,17 @@ const folders: string[] = [];
 afterEach(() => {
     for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
+
+function walkFiles(dir: string, prefix = ''): string[] {
+    if (!existsSync(dir)) return [];
+    const results: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) results.push(...walkFiles(path.join(dir, entry.name), relative));
+        else results.push(relative);
+    }
+    return results;
+}
 
 /**
  * The part of SvelteKit's builder that adapter-node 6 calls, for a build whose static folder holds
@@ -39,6 +51,15 @@ function builderWithStaticFiles(root: string, files: string[]): Builder {
             return files;
         },
         writePrerendered: () => [],
+        async compress(dir: string) {
+            const compressed = walkFiles(dir);
+            for (const file of compressed) {
+                const abs = path.join(dir, file);
+                writeFileSync(`${abs}.gz`, `gz:${file}`);
+                writeFileSync(`${abs}.br`, `br:${file}`);
+            }
+            return compressed;
+        },
         getServerDirectory: () => serverDir,
         generateServerInstance: () => {},
         hasServerInstrumentationFile: () => false,
@@ -52,7 +73,7 @@ function builderWithStaticFiles(root: string, files: string[]): Builder {
 
 describe('adapterWithoutUploads', () => {
     // static/uploads holds the uploaded images when the app runs outside Docker.
-    it('leaves static/uploads out of the build and of the files it serves', async () => {
+    it('leaves static/uploads out of the build and precompresses static client assets', async () => {
         const root = mkdtempSync(path.join(tmpdir(), 'cellar-adapter-'));
         folders.push(root);
         const out = path.join(root, 'build');
@@ -61,9 +82,13 @@ describe('adapterWithoutUploads', () => {
         await adapterWithoutUploads(out).adapt(builder);
 
         expect(existsSync(path.join(out, 'client', 'robots.txt'))).toBe(true);
+        expect(existsSync(path.join(out, 'client', 'robots.txt.gz'))).toBe(true);
+        expect(existsSync(path.join(out, 'client', 'robots.txt.br'))).toBe(true);
         expect(existsSync(path.join(out, 'client', 'uploads'))).toBe(false);
         const servedFiles = readFileSync(path.join(out, 'adapter-node.js'), 'utf8');
         expect(servedFiles).toContain('robots.txt');
+        expect(servedFiles).toContain('\\"gz\\":');
+        expect(servedFiles).toContain('\\"br\\":');
         expect(servedFiles).not.toContain('uploads/');
     });
 });

@@ -26,7 +26,7 @@ const zxingReaderWasm = createRequire(
  * builder.writeClient returns, which vite.config.test.ts checks. `out`: for that test.
  */
 export function adapterWithoutUploads(out = 'build'): Adapter {
-    const nodeAdapter = adapter({ out, precompress: false, envPrefix: '' });
+    const nodeAdapter = adapter({ out, precompress: true, envPrefix: '' });
     return {
         ...nodeAdapter,
         adapt(builder) {

@@ -207,6 +207,27 @@ describe('writeZipWithImages', () => {
         );
         expect(extracted.sort()).toEqual(['cellar.db', 'images/label.jpg']);
     });
+
+    it('determines restorability without re-opening the written archive with yauzl', async () => {
+        const open = vi.spyOn(yauzl, 'open');
+        const zipPath = path.join(DATA_DIR, 'cellar-backup-no-rescan.zip');
+        try {
+            const restorable = await createBackupZip(zipPath);
+            expect(restorable).toBe(true);
+            expect(open).not.toHaveBeenCalled();
+        } finally {
+            open.mockRestore();
+        }
+    });
+
+    it('writes compact JSON in exports', async () => {
+        const { file } = await createManualExport('compact');
+        const dir = path.join(DATA_DIR, 'compact-export');
+        await extractZip(path.join(DATA_DIR, file.filename), dir, (name) => name.endsWith('.json'));
+        const raw = fs.readFileSync(path.join(dir, 'cellar-export.json'), 'utf8');
+        expect(raw).not.toContain('\n  ');
+        expect(JSON.parse(raw)).toMatchObject({ version: '1.0', backupType: 'manual-export' });
+    });
 });
 
 describe('createBackupZip while another program writes', () => {

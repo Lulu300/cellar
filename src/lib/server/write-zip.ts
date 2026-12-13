@@ -1,4 +1,5 @@
 import { createWriteStream } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
 import { ZipArchive, type Archiver } from 'archiver';
 import { imageContentType } from '#lib/server/upload.js';
 
@@ -7,12 +8,24 @@ export function storeImage(name: string): boolean {
     return imageContentType(name) !== undefined;
 }
 
+/** Counts observed while writing an archive, avoiding a post-write re-parse. */
+export interface ZipWriteStats {
+    entries: number;
+    uncompressedBytes: number;
+    compressedBytes: number;
+}
+
 /** Waits for the file to close, even on failure. The caller owns cleanup and publication. */
-export function writeZip(path: string, addEntries: (archive: Archiver) => void): Promise<void> {
+export function writeZip(
+    path: string,
+    addEntries: (archive: Archiver) => void
+): Promise<ZipWriteStats> {
     return new Promise((resolve, reject) => {
-        const archive = new ZipArchive({ zlib: { level: 9 } });
+        const archive = new ZipArchive({ zlib: { level: 6 } });
         const output = createWriteStream(path);
         let failure: Error | undefined;
+        let entries = 0;
+        let uncompressedBytes = 0;
 
         function fail(error: unknown) {
             if (failure) return;
@@ -21,12 +34,49 @@ export function writeZip(path: string, addEntries: (archive: Archiver) => void):
             output.destroy();
         }
 
+        // Track entry count and uncompressed byte sizes directly during archiving so callers can
+        // check extraction limits without reopening and scanning the ZIP afterwards.
+        archive.on('entry', (entry) => {
+            entries += 1;
+            if (entry.stats) uncompressedBytes += entry.stats.size;
+        });
+
+        // archive.file() attaches fs stats (counted in the 'entry' listener above), whereas
+        // archive.append() with a string, Buffer or stream leaves entry.stats undefined.
+        const append = archive.append.bind(archive);
+        archive.append = ((source, data) => {
+            if (!data?.stats) {
+                if (typeof source === 'string') {
+                    uncompressedBytes += Buffer.byteLength(source);
+                } else if (Buffer.isBuffer(source)) {
+                    uncompressedBytes += source.byteLength;
+                } else if (source instanceof Readable) {
+                    const counter = new Transform({
+                        transform(chunk, _encoding, callback) {
+                            uncompressedBytes += Buffer.isBuffer(chunk)
+                                ? chunk.byteLength
+                                : Buffer.byteLength(String(chunk));
+                            callback(null, chunk);
+                        }
+                    });
+                    source.on('error', (error) => counter.destroy(error));
+                    source.pipe(counter);
+                    return append(counter, data);
+                }
+            }
+            return append(source, data);
+        }) as Archiver['append'];
+
         // Archiver can skip a missing file with just a warning and finalize an incomplete zip.
         archive.on('warning', fail);
         archive.on('error', fail);
         output.on('error', fail);
         // Even a pending open creates the file after destroy(). Only then can it be removed.
-        output.on('close', () => (failure ? reject(failure) : resolve()));
+        output.on('close', () =>
+            failure
+                ? reject(failure)
+                : resolve({ entries, uncompressedBytes, compressedBytes: archive.pointer() })
+        );
         try {
             archive.pipe(output);
             addEntries(archive);

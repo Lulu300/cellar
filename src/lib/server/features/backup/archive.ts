@@ -12,7 +12,7 @@ import type { Archiver } from 'archiver';
 import { db } from '#lib/server/db/index.js';
 import { IMAGES_DIR, isImageFileName } from '#lib/server/paths.js';
 import { storeImage, writeZip } from '#lib/server/write-zip.js';
-import { EXTRACTION_LIMITS, withinExtractionLimits } from '#lib/server/zip.js';
+import { EXTRACTION_LIMITS, fitsExtractionLimits, InvalidZipError } from '#lib/server/zip.js';
 
 /** A file still being written: it never looks like a finished backup, and the next start removes it. */
 const PARTIAL_SUFFIX = '.partial';
@@ -70,7 +70,7 @@ export async function writeZipWithImages(
     try {
         closeSync(reservation);
         const images = imageFilesInFolder();
-        await writeZip(partialPath, (archive) => {
+        const stats = await writeZip(partialPath, (archive) => {
             addEntries(archive);
             for (const name of images) {
                 const entry = { name: `images/${name}`, store: storeImage(name) };
@@ -78,7 +78,12 @@ export async function writeZipWithImages(
             }
         });
         const { size } = statSync(partialPath);
-        const restorable = await withinExtractionLimits(partialPath);
+        if (size !== stats.compressedBytes) {
+            throw new InvalidZipError(
+                `Archive size mismatch: wrote ${stats.compressedBytes} bytes, found ${size}`
+            );
+        }
+        const restorable = fitsExtractionLimits(stats.entries, stats.uncompressedBytes);
         renameSync(partialPath, zipPath);
         console.log(`Archive created: ${zipPath}, ${size} bytes`);
         if (!restorable) {

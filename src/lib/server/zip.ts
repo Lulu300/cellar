@@ -27,9 +27,6 @@ const MAX_ZIP_ENTRIES = 10_000;
 /** The archive cannot be used: corrupt, unsafe entry name, or over a limit. Routes answer 400. */
 export class InvalidZipError extends Error {}
 
-// Only a limit refusal permits publishing a new backup for manual restoration.
-class ExtractionLimitError extends InvalidZipError {}
-
 /**
  * Extracts the entries accepted by `shouldExtract` into `destDir`, keeping their relative paths,
  * and returns their names. Directory entries are skipped. The numbered layout names each extracted
@@ -60,7 +57,7 @@ export function extractZip(
             const extractEntry = async (entry: Entry) => {
                 uncompressedBytes += entry.uncompressedSize;
                 if (uncompressedBytes > MAX_ZIP_UNCOMPRESSED_BYTES) {
-                    throw new ExtractionLimitError('ZIP content is too large once uncompressed');
+                    throw new InvalidZipError('ZIP content is too large once uncompressed');
                 }
                 if (entry.fileName.endsWith('/') || !shouldExtract(entry.fileName)) return;
 
@@ -80,9 +77,7 @@ export function extractZip(
             });
 
             if (zipfile.entryCount > MAX_ZIP_ENTRIES) {
-                return fail(
-                    new ExtractionLimitError(`ZIP has more than ${MAX_ZIP_ENTRIES} entries`)
-                );
+                return fail(new InvalidZipError(`ZIP has more than ${MAX_ZIP_ENTRIES} entries`));
             }
             zipfile.readEntry();
         });
@@ -92,18 +87,9 @@ export function extractZip(
 /** The limits of extractZip, as a log says them. */
 export const EXTRACTION_LIMITS = `${MAX_ZIP_UNCOMPRESSED_BYTES / 1024 ** 3} GiB uncompressed, ${MAX_ZIP_ENTRIES} files`;
 
-/**
- * Whether extractZip would take the zip `zipPath`: within its limits, which a restore or an import
- * applies to a backup of the list too. Extracts nothing.
- */
-export async function withinExtractionLimits(zipPath: string): Promise<boolean> {
-    try {
-        await extractZip(zipPath, path.dirname(zipPath), () => false);
-        return true;
-    } catch (error) {
-        if (error instanceof ExtractionLimitError) return false;
-        throw error;
-    }
+/** Whether an archive with these entry and byte totals fits within extractZip's limits. */
+export function fitsExtractionLimits(entries: number, uncompressedBytes: number): boolean {
+    return entries <= MAX_ZIP_ENTRIES && uncompressedBytes <= MAX_ZIP_UNCOMPRESSED_BYTES;
 }
 
 function openReadStream(zipfile: ZipFile, entry: Entry): Promise<Readable> {

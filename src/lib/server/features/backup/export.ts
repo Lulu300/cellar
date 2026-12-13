@@ -62,7 +62,7 @@ export async function createExportZip(zipPath: string, backupType: string) {
     const json = { exportedAt: new Date().toISOString(), version: '1.0', backupType, data };
 
     const restorable = await writeZipWithImages(zipPath, (archive) => {
-        archive.append(JSON.stringify(json, null, 2), { name: 'cellar-export.json' });
+        archive.append(JSON.stringify(json), { name: 'cellar-export.json' });
     });
     return {
         recordCount: Object.values(data).reduce((sum, rows) => sum + rows.length, 0),

@@ -4,14 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { db } from '#lib/server/db/index.js';
 import { countries } from '#lib/server/db/schema.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
-import { extractZip, withinExtractionLimits } from '#lib/server/zip.js';
+import { extractZip, fitsExtractionLimits } from '#lib/server/zip.js';
 import { fakeEvent } from '../../../../test/event';
 import { countryNamesInDbFile } from '../../../../test/database';
 import { POST } from './+server';
 
 vi.mock('#lib/server/zip.js', async (importOriginal) => {
     const module = await importOriginal<typeof import('#lib/server/zip.js')>();
-    return { ...module, withinExtractionLimits: vi.fn(module.withinExtractionLimits) };
+    return { ...module, fitsExtractionLimits: vi.fn(module.fitsExtractionLimits) };
 });
 
 const createBackup = (body: unknown) =>
@@ -80,7 +80,7 @@ describe('POST /api/admin/create-backup', () => {
 
     // It holds the data, and can be restored by hand.
     it('writes a backup that a restore would refuse as too large, and says so', async () => {
-        vi.mocked(withinExtractionLimits).mockResolvedValueOnce(false);
+        vi.mocked(fitsExtractionLimits).mockReturnValueOnce(false);
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         const response = await createBackup({});

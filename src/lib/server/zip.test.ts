@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildZip, type ZipEntry } from '../../test/zip';
-import { extractZip, InvalidZipError, withinExtractionLimits } from './zip';
+import { extractZip, fitsExtractionLimits, InvalidZipError } from './zip';
 
 // Lower the uncompressed ceiling in this suite so zip-bomb tests exercise the exact same guard in
 // milliseconds with a few KiB instead of deflating 2 GiB of zeros.
@@ -177,22 +177,10 @@ describe('extractZip', () => {
     });
 });
 
-describe('withinExtractionLimits', () => {
-    const entries = (count: number) =>
-        Array.from({ length: count }, (_, i): ZipEntry => ({
-            name: `images/${i}.jpg`,
-            stored: true
-        }));
-
-    it('tells whether extractZip would take the zip, without extracting anything', async () => {
-        await expect(withinExtractionLimits(writeZip(entries(10_000)))).resolves.toBe(true);
-        await expect(withinExtractionLimits(writeZip(entries(10_001)))).resolves.toBe(false);
-        const declared = Math.floor(LIMIT * 0.6);
-        const tooLarge = writeZip([
-            { name: 'cellar.db', data: Buffer.from('x'), uncompressedSize: declared },
-            { name: 'images/a.jpg', data: Buffer.from('x'), uncompressedSize: declared }
-        ]);
-        await expect(withinExtractionLimits(tooLarge)).resolves.toBe(false);
-        expect(existsSync(destDir)).toBe(false);
+describe('fitsExtractionLimits', () => {
+    it('matches extractZip entry count and uncompressed byte limits', () => {
+        expect(fitsExtractionLimits(10_000, LIMIT)).toBe(true);
+        expect(fitsExtractionLimits(10_001, 0)).toBe(false);
+        expect(fitsExtractionLimits(2, LIMIT + 1)).toBe(false);
     });
 });

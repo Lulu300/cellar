@@ -33,7 +33,9 @@ const valid = {
 
 describe('/api/admin/backup-settings', () => {
     it('saves the cron mode and plans the backups again at once', async () => {
-        const response = await save(valid);
+        expect((await settings()).autoExportIncludeImages).toBe(false);
+
+        const response = await save({ ...valid, autoExportIncludeImages: true });
 
         expect(response.status).toBe(200);
         // The settings as saved, as GET gives them.
@@ -43,15 +45,22 @@ describe('/api/admin/backup-settings', () => {
             autoBackupEnabled: true,
             autoBackupInterval: 12,
             autoBackupKeepCount: 5,
-            autoBackupMode: 'cron'
+            autoBackupMode: 'cron',
+            autoExportIncludeImages: true
         });
+
+        // Omitting autoExportIncludeImages preserves the stored value for existing scripts.
+        const omitted = await save(valid);
+        expect(omitted.status).toBe(200);
+        expect((await omitted.json()).autoExportIncludeImages).toBe(true);
     });
 
     it.each([
         ['an interval out of range', { autoBackupInterval: 169 }],
         ['a count out of range', { autoBackupKeepCount: 0 }],
         ['an unknown mode', { autoBackupMode: 'hourly' }],
-        ['a state that is not a boolean', { autoBackupEnabled: 'yes' }]
+        ['a state that is not a boolean', { autoBackupEnabled: 'yes' }],
+        ['an image flag that is not a boolean', { autoExportIncludeImages: 'yes' }]
     ])('refuses %s, and changes nothing', async (_, change) => {
         const before = await settings();
 

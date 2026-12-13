@@ -955,6 +955,8 @@
   "admin.backup_settings_description": "Automatic backups protect your data at regular intervals. Manual backups are kept apart from them.",
   "admin.backup_interval_help": "How often an automatic backup is made (1 to 168 hours).",
   "admin.keep_backup_count_help": "The oldest automatic backups are deleted beyond this number (1 to 50).",
+  "admin.auto_export_include_images": "Include images in automatic JSON exports",
+  "admin.auto_export_include_images_help": "The database backup already includes images. Check this to copy them into the automatic JSON export too.",
   "admin.select_tables_first": "Select at least one table to export.",
   "admin.download_backup": "Download {kind, select, export {export} other {backup}}",
   "admin.delete_backup": "Delete {kind, select, export {export} other {backup}}",

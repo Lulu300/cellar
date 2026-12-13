@@ -54,14 +54,15 @@ export async function createBackupZip(zipPath: string): Promise<boolean> {
 }
 
 /**
- * Writes the zip `zipPath` with the entries that `addEntries` adds, then the images in images/.
- * Rejects, removing the temporary file, when the zip cannot be written. Returns whether a restore
- * or an import from the admin page would take it: a zip past their limits is kept, as it holds
- * the data and can be restored by hand, and the log says so.
+ * Writes the zip `zipPath` with the entries that `addEntries` adds, plus the images in images/
+ * unless `includeImages` is false. Rejects, removing the temporary file, when the zip cannot be
+ * written. Returns whether a restore or an import from the admin page would take it: a zip past
+ * their limits is kept, as it holds the data and can be restored by hand, and the log says so.
  */
 export async function writeZipWithImages(
     zipPath: string,
-    addEntries: (archive: Archiver) => void
+    addEntries: (archive: Archiver) => void,
+    { includeImages = true }: { includeImages?: boolean } = {}
 ): Promise<boolean> {
     if (existsSync(zipPath)) throw new Error('This archive already exists');
     const partialPath = zipPath + PARTIAL_SUFFIX;
@@ -69,7 +70,7 @@ export async function writeZipWithImages(
     const reservation = openSync(partialPath, 'wx');
     try {
         closeSync(reservation);
-        const images = imageFilesInFolder();
+        const images = includeImages ? imageFilesInFolder() : [];
         const stats = await writeZip(partialPath, (archive) => {
             addEntries(archive);
             for (const name of images) {

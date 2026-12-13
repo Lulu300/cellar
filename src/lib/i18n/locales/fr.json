@@ -955,6 +955,8 @@
   "admin.backup_settings_description": "Les sauvegardes automatiques protègent vos données à intervalles réguliers. Les sauvegardes manuelles sont gardées à part.",
   "admin.backup_interval_help": "Fréquence des sauvegardes automatiques (de 1 à 168 heures).",
   "admin.keep_backup_count_help": "Les sauvegardes automatiques les plus anciennes sont supprimées au-delà de ce nombre (de 1 à 50).",
+  "admin.auto_export_include_images": "Inclure les images dans les exports JSON automatiques",
+  "admin.auto_export_include_images_help": "La sauvegarde de la base de données contient déjà les images. Cochez cette option pour les copier aussi dans l’export JSON automatique.",
   "admin.select_tables_first": "Sélectionnez au moins une table à exporter.",
   "admin.download_backup": "Télécharger {kind, select, export {l’export} other {la sauvegarde}}",
   "admin.delete_backup": "Supprimer {kind, select, export {l’export} other {la sauvegarde}}",

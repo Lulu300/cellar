@@ -48,11 +48,15 @@ export type ExportTableName = keyof typeof EXPORT_TABLES;
 export const EXPORT_TABLE_NAMES = Object.keys(EXPORT_TABLES) as ExportTableName[];
 
 /**
- * Writes an export to `zipPath`: the rows of every exported table in cellar-export.json, and the
- * images in images/. Returns the number of rows, and whether an import from the admin page would
- * take it.
+ * Writes an export to `zipPath`: the rows of every exported table in cellar-export.json, and
+ * optionally the images in images/ (included by default). Returns the number of rows, and whether
+ * an import from the admin page would take it.
  */
-export async function createExportZip(zipPath: string, backupType: string) {
+export async function createExportZip(
+    zipPath: string,
+    backupType: string,
+    { includeImages = true }: { includeImages?: boolean } = {}
+) {
     // In one read transaction, so that the tables agree with each other.
     const data = db.transaction((tx) =>
         Object.fromEntries(
@@ -61,9 +65,13 @@ export async function createExportZip(zipPath: string, backupType: string) {
     );
     const json = { exportedAt: new Date().toISOString(), version: '1.0', backupType, data };
 
-    const restorable = await writeZipWithImages(zipPath, (archive) => {
-        archive.append(JSON.stringify(json), { name: 'cellar-export.json' });
-    });
+    const restorable = await writeZipWithImages(
+        zipPath,
+        (archive) => {
+            archive.append(JSON.stringify(json), { name: 'cellar-export.json' });
+        },
+        { includeImages }
+    );
     return {
         recordCount: Object.values(data).reduce((sum, rows) => sum + rows.length, 0),
         restorable

@@ -19,7 +19,8 @@ export const BACKUP_SETTING_KEYS = {
     intervalHours: 'auto_backup_interval',
     keepCount: 'auto_backup_keep_count',
     mode: 'auto_backup_mode',
-    lastBackup: 'last_auto_backup'
+    lastBackup: 'last_auto_backup',
+    exportIncludeImages: 'auto_export_include_images'
 };
 
 export const BACKUP_MODES = ['internal', 'cron'] as const;
@@ -41,6 +42,8 @@ export interface BackupSettings {
     mode: BackupMode;
     /** ISO date of the last automatic backup, or '' before the first one. */
     lastBackup: string;
+    /** Whether automatic JSON exports also copy images (the DB backup always includes them). */
+    exportIncludeImages: boolean;
 }
 
 /** The stored settings, with the default of any value missing or invalid. */
@@ -56,7 +59,8 @@ export function getBackupSettings(): BackupSettings {
         intervalHours: number(BACKUP_SETTING_KEYS.intervalHours, INTERVAL_HOURS),
         keepCount: number(BACKUP_SETTING_KEYS.keepCount, KEEP_COUNT),
         mode: mode === 'cron' ? 'cron' : 'internal',
-        lastBackup: read(BACKUP_SETTING_KEYS.lastBackup) ?? ''
+        lastBackup: read(BACKUP_SETTING_KEYS.lastBackup) ?? '',
+        exportIncludeImages: read(BACKUP_SETTING_KEYS.exportIncludeImages) === 'true'
     };
 }
 
@@ -91,10 +95,13 @@ export async function runAutomaticBackup(source: AutomaticSource) {
     }
     // A repeatedly failing export must not fill the disk with unpaired backups. Leave the
     // last good pair untouched until both archives have been written.
+    const { exportIncludeImages } = getBackupSettings();
     await createBackupZip(pending);
     let exportCreated = false;
     try {
-        await createExportZip(exportPath, 'automatic-export');
+        await createExportZip(exportPath, 'automatic-export', {
+            includeImages: exportIncludeImages
+        });
         exportCreated = true;
         renameSync(pending, backupPath);
     } catch (error) {

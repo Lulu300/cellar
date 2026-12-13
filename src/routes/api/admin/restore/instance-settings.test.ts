@@ -41,6 +41,7 @@ function fillBackup(backup: Db): void {
         [BACKUP_SETTING_KEYS.intervalHours]: '6',
         [BACKUP_SETTING_KEYS.keepCount]: '3',
         [BACKUP_SETTING_KEYS.lastBackup]: '2020-01-01T00:00:00.000Z',
+        [BACKUP_SETTING_KEYS.exportIncludeImages]: 'true',
         auto_backup_token_hash: 'hash of an older cron token',
         mcp_token_hash: 'hash of an older MCP token',
         mcp_write_allowed: 'true',
@@ -65,7 +66,8 @@ describe('POST /api/admin/restore and the settings of the instance', () => {
         [BACKUP_SETTING_KEYS.mode]: 'internal',
         [BACKUP_SETTING_KEYS.intervalHours]: '24',
         [BACKUP_SETTING_KEYS.keepCount]: '7',
-        [BACKUP_SETTING_KEYS.lastBackup]: '2026-10-01T00:00:00.000Z'
+        [BACKUP_SETTING_KEYS.lastBackup]: '2026-10-01T00:00:00.000Z',
+        [BACKUP_SETTING_KEYS.exportIncludeImages]: 'false'
     };
     // The sessions of the database keepOnlySession works on, and of the live one, at that moment.
     let sessionsSeen: { worked: string[]; live: string[] } | undefined;
@@ -129,7 +131,8 @@ describe('POST /api/admin/restore and the settings of the instance', () => {
             mode: 'internal',
             intervalHours: 24,
             keepCount: 7,
-            lastBackup: '2026-10-01T00:00:00.000Z'
+            lastBackup: '2026-10-01T00:00:00.000Z',
+            exportIncludeImages: false
         });
     });
 
@@ -164,7 +167,8 @@ describe('POST /api/admin/restore on an instance that never saved its backup set
             mode: 'internal',
             intervalHours: 24,
             keepCount: 7,
-            lastBackup: ''
+            lastBackup: '',
+            exportIncludeImages: false
         });
     });
 });

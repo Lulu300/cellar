@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAppSetting } from '#lib/server/features/settings/repository.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
 import { holdWrites } from '#lib/server/write-gate.js';
+import { extractZip } from '#lib/server/zip.js';
 import { fakeEvent } from '../../../../test/event';
 import { PUT } from '../../../../routes/api/admin/backup-settings/+server';
 import { createExportZip } from './export';
@@ -203,5 +204,56 @@ describe('the automatic backup scheduler', () => {
         }
         await runDueBackup(HOUR / 2);
         expect(automaticFiles()).toHaveLength(2);
+    });
+
+    it('omits images from automatic exports by default while keeping them in database backups', async () => {
+        const photo = path.join(IMAGES_DIR, 'auto-default.jpg');
+        writeFileSync(photo, 'jpeg bytes');
+        try {
+            setAppSetting('auto_export_include_images', 'false');
+            const { backup, export: exportFile } = await runAutomaticBackup('internal');
+
+            const backupEntries = await extractZip(
+                path.join(DATA_DIR, backup),
+                path.join(DATA_DIR, 'auto-default-backup'),
+                () => true
+            );
+            const exportEntries = await extractZip(
+                path.join(DATA_DIR, exportFile),
+                path.join(DATA_DIR, 'auto-default-export'),
+                () => true
+            );
+
+            expect(backupEntries.sort()).toEqual(['cellar.db', 'images/auto-default.jpg']);
+            expect(exportEntries).toEqual(['cellar-export.json']);
+        } finally {
+            rmSync(photo, { force: true });
+        }
+    });
+
+    it('includes images in automatic exports when auto_export_include_images is enabled', async () => {
+        const photo = path.join(IMAGES_DIR, 'auto-opt-in.jpg');
+        writeFileSync(photo, 'jpeg bytes');
+        try {
+            setAppSetting('auto_export_include_images', 'true');
+            const { backup, export: exportFile } = await runAutomaticBackup('internal');
+
+            const backupEntries = await extractZip(
+                path.join(DATA_DIR, backup),
+                path.join(DATA_DIR, 'auto-opt-in-backup'),
+                () => true
+            );
+            const exportEntries = await extractZip(
+                path.join(DATA_DIR, exportFile),
+                path.join(DATA_DIR, 'auto-opt-in-export'),
+                () => true
+            );
+
+            expect(backupEntries.sort()).toEqual(['cellar.db', 'images/auto-opt-in.jpg']);
+            expect(exportEntries.sort()).toEqual(['cellar-export.json', 'images/auto-opt-in.jpg']);
+        } finally {
+            setAppSetting('auto_export_include_images', 'false');
+            rmSync(photo, { force: true });
+        }
     });
 });

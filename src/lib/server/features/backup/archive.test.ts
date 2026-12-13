@@ -220,13 +220,21 @@ describe('writeZipWithImages', () => {
         }
     });
 
-    it('writes compact JSON in exports', async () => {
-        const { file } = await createManualExport('compact');
-        const dir = path.join(DATA_DIR, 'compact-export');
-        await extractZip(path.join(DATA_DIR, file.filename), dir, (name) => name.endsWith('.json'));
-        const raw = fs.readFileSync(path.join(dir, 'cellar-export.json'), 'utf8');
-        expect(raw).not.toContain('\n  ');
-        expect(JSON.parse(raw)).toMatchObject({ version: '1.0', backupType: 'manual-export' });
+    it('writes compact JSON in exports and still includes images in manual exports', async () => {
+        setAppSetting('auto_export_include_images', 'false');
+        const photo = path.join(IMAGES_DIR, 'manual-export.jpg');
+        writeFileSync(photo, jpegBytes('manual'));
+        try {
+            const { file } = await createManualExport('compact');
+            const dir = path.join(DATA_DIR, 'compact-export');
+            const entries = await extractZip(path.join(DATA_DIR, file.filename), dir, () => true);
+            expect(entries).toContain('images/manual-export.jpg');
+            const raw = fs.readFileSync(path.join(dir, 'cellar-export.json'), 'utf8');
+            expect(raw).not.toContain('\n  ');
+            expect(JSON.parse(raw)).toMatchObject({ version: '1.0', backupType: 'manual-export' });
+        } finally {
+            rmSync(photo, { force: true });
+        }
     });
 });
 

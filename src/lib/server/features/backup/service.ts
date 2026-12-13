@@ -59,13 +59,15 @@ import { getBackupTokenHash, putBackBackupToken } from './token';
 
 /** The settings of automatic backups, as the admin page reads them. */
 export function getBackupSettingsView() {
-    const { enabled, intervalHours, keepCount, lastBackup, mode } = getBackupSettings();
+    const { enabled, intervalHours, keepCount, lastBackup, mode, exportIncludeImages } =
+        getBackupSettings();
     return {
         autoBackupEnabled: enabled,
         autoBackupInterval: intervalHours,
         autoBackupKeepCount: keepCount,
         lastAutoBackup: lastBackup,
         autoBackupMode: mode,
+        autoExportIncludeImages: exportIncludeImages,
         // Only whether there is one: the token itself is shown once, when it is created.
         hasBackupToken: getBackupTokenHash() !== undefined
     };
@@ -77,6 +79,8 @@ export interface BackupSettingsInput {
     autoBackupKeepCount: number;
     /** Left out, the stored mode stays. */
     autoBackupMode?: BackupMode;
+    /** Left out, the stored choice stays. */
+    autoExportIncludeImages?: boolean;
 }
 
 /** Saves the settings, all or none, and plans the next backup with them at once. */
@@ -85,7 +89,10 @@ export function saveBackupSettings(input: BackupSettingsInput): void {
         [BACKUP_SETTING_KEYS.enabled]: String(input.autoBackupEnabled),
         [BACKUP_SETTING_KEYS.intervalHours]: String(input.autoBackupInterval),
         [BACKUP_SETTING_KEYS.keepCount]: String(input.autoBackupKeepCount),
-        ...(input.autoBackupMode && { [BACKUP_SETTING_KEYS.mode]: input.autoBackupMode })
+        ...(input.autoBackupMode && { [BACKUP_SETTING_KEYS.mode]: input.autoBackupMode }),
+        ...(input.autoExportIncludeImages !== undefined && {
+            [BACKUP_SETTING_KEYS.exportIncludeImages]: String(input.autoExportIncludeImages)
+        })
     });
     // No restart needed for a new interval, mode or state to apply.
     reschedule();

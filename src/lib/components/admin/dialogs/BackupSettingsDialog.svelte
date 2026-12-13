@@ -26,7 +26,8 @@
         autoBackupEnabled: false,
         autoBackupInterval: 24,
         autoBackupKeepCount: 7,
-        autoBackupMode: 'internal'
+        autoBackupMode: 'internal',
+        autoExportIncludeImages: false
     });
     let error = $state('');
     let saving = $state(false);
@@ -43,9 +44,20 @@
 
     $effect(() => {
         if (!open) return;
-        const { autoBackupEnabled, autoBackupInterval, autoBackupKeepCount, autoBackupMode } =
-            settings;
-        form = { autoBackupEnabled, autoBackupInterval, autoBackupKeepCount, autoBackupMode };
+        const {
+            autoBackupEnabled,
+            autoBackupInterval,
+            autoBackupKeepCount,
+            autoBackupMode,
+            autoExportIncludeImages
+        } = settings;
+        form = {
+            autoBackupEnabled,
+            autoBackupInterval,
+            autoBackupKeepCount,
+            autoBackupMode,
+            autoExportIncludeImages
+        };
         error = '';
         cronToken = '';
     });
@@ -138,6 +150,24 @@
                             />
                             <p class="text-xs text-muted-foreground">
                                 {m['admin.keep_backup_count_help']()}
+                            </p>
+                        </div>
+
+                        <div class="space-y-2">
+                            <div class="flex items-center space-x-2">
+                                <input
+                                    id="auto-export-include-images"
+                                    type="checkbox"
+                                    bind:checked={form.autoExportIncludeImages}
+                                    disabled={!form.autoBackupEnabled}
+                                    class="rounded border-input"
+                                />
+                                <Label for="auto-export-include-images"
+                                    >{m['admin.auto_export_include_images']()}</Label
+                                >
+                            </div>
+                            <p class="text-xs text-muted-foreground">
+                                {m['admin.auto_export_include_images_help']()}
                             </p>
                         </div>
 

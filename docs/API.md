@@ -2569,6 +2569,8 @@ Reads the settings of the automatic backups.
     50, default 7).
   - `autoBackupMode`: `internal` (the server plans the backups) or `cron` (an external cron job
     calls [`POST /api/admin/auto-backup`](#post-apiadminauto-backup)).
+  - `autoExportIncludeImages`: whether automatic JSON exports also copy images (boolean, default
+    `false`; the automatic database backup always includes them).
   - `lastAutoBackup`: the date of the last automatic backup, or `""` before the first.
   - `hasBackupToken`: whether a backup token exists. The token itself is never shown again.
 - **Errors:** none besides the common ones.
@@ -2580,6 +2582,7 @@ Reads the settings of the automatic backups.
   "autoBackupKeepCount": 7,
   "lastAutoBackup": "2026-10-17T03:00:00.412Z",
   "autoBackupMode": "cron",
+  "autoExportIncludeImages": false,
   "hasBackupToken": true
 }
 ```
@@ -2594,6 +2597,7 @@ Saves the settings of the automatic backups. The next backup is planned with the
   - `autoBackupInterval`: integer 1-168, required.
   - `autoBackupKeepCount`: integer 1-50, required.
   - `autoBackupMode`: `internal` or `cron`, optional: left out, the stored mode stays.
+  - `autoExportIncludeImages`: boolean, optional: left out, the stored choice stays.
 - **Response:** `200` with the settings as saved, as
   [`GET /api/admin/backup-settings`](#get-apiadminbackup-settings) gives them.
 - **Errors:** none besides the common ones.
@@ -2603,7 +2607,8 @@ Saves the settings of the automatic backups. The next backup is planned with the
   "autoBackupEnabled": true,
   "autoBackupInterval": 24,
   "autoBackupKeepCount": 7,
-  "autoBackupMode": "cron"
+  "autoBackupMode": "cron",
+  "autoExportIncludeImages": false
 }
 ```
 

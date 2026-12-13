@@ -43,7 +43,9 @@ export const backupSettingsRequest = z.object({
     autoBackupInterval: range(INTERVAL_HOURS),
     autoBackupKeepCount: range(KEEP_COUNT),
     // Optional: a request without it keeps the stored mode.
-    autoBackupMode: z.enum(BACKUP_MODES).optional()
+    autoBackupMode: z.enum(BACKUP_MODES).optional(),
+    // Optional: a request without it keeps the stored choice.
+    autoExportIncludeImages: z.boolean().optional()
 });
 
 export const barcodeSettingsRequest = z.object({

@@ -5419,6 +5419,9 @@
                       "internal",
                       "cron"
                     ]
+                  },
+                  "autoExportIncludeImages": {
+                    "type": "boolean"
                   }
                 },
                 "required": [

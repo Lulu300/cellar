@@ -3,13 +3,18 @@ import * as fs from 'node:fs';
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
+import yauzl from 'yauzl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase } from '#lib/server/db/connection.js';
 import { db } from '#lib/server/db/index.js';
 import { countries } from '#lib/server/db/schema.js';
+import { setAppSetting } from '#lib/server/features/settings/repository.js';
 import { DATA_DIR, DATABASE_PATH, IMAGES_DIR } from '#lib/server/paths.js';
-import { extractZip } from '#lib/server/zip.js';
+import { extractZip, InvalidZipError } from '#lib/server/zip.js';
+import { jpegBytes } from '../../../../test/image';
 import { createBackupZip, writeZipWithImages } from './archive';
+import { createManualExport } from './service';
+import { getBackupSettings, runAutomaticBackup } from './scheduler';
 
 // Wrapped so that a test can slow down the opening of the zip file.
 vi.mock('node:fs', async (importOriginal) => {
@@ -30,6 +35,34 @@ function lockedImage(): () => void {
 describe('createBackupZip', () => {
     let unlock = () => {};
     afterEach(() => unlock());
+
+    it('rejects a missing image after inventory without publishing or rotating anything', async () => {
+        const image = path.join(IMAGES_DIR, 'removed.jpg');
+        writeFileSync(image, jpegBytes('removed'));
+        // Opening the output comes after the inventory but before Archiver stats the image.
+        vi.mocked(fs.createWriteStream).mockImplementationOnce((file, options) => {
+            rmSync(image);
+            return vi.mocked(fs.createWriteStream).getMockImplementation()!(file, options);
+        });
+        const last = '2026-10-12T12:00:00.000Z';
+        setAppSetting('last_auto_backup', last);
+        setAppSetting('auto_backup_keep_count', '1');
+        const previous = [
+            'cellar-backup-auto-internal-old.zip',
+            'cellar-export-auto-internal-old.zip'
+        ];
+        for (const name of previous) writeFileSync(path.join(DATA_DIR, name), 'previous');
+
+        await expect(runAutomaticBackup('internal')).rejects.toThrow(/ENOENT/);
+
+        expect(getBackupSettings().lastBackup).toBe(last);
+        expect(
+            readdirSync(DATA_DIR)
+                .filter((name) => name.includes('-auto-'))
+                .sort()
+        ).toEqual(previous);
+        expect(partialFiles()).toEqual([]);
+    });
 
     it('removes its partial zip when the archive fails after the file was created', async () => {
         unlock = lockedImage();
@@ -73,6 +106,48 @@ describe('createBackupZip', () => {
 });
 
 describe('writeZipWithImages', () => {
+    it('keeps the first manual export when two requests name the same output', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            const [first, second] = await Promise.allSettled([
+                createManualExport('same'),
+                createManualExport('same')
+            ]);
+            expect(first.status).toBe('fulfilled');
+            expect(second).toMatchObject({ status: 'rejected', reason: { code: 'EEXIST' } });
+            expect(partialFiles()).toEqual([]);
+            if (first.status === 'fulfilled') {
+                const file = path.join(DATA_DIR, first.value.file.filename);
+                const entries = await extractZip(file, path.join(DATA_DIR, 'same'), () => true);
+                expect(entries.some((name) => name.endsWith('.json'))).toBe(true);
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('never overwrites an existing archive', async () => {
+        const zipPath = path.join(DATA_DIR, 'cellar-backup-existing.zip');
+        writeFileSync(zipPath, 'previous backup');
+
+        await expect(createBackupZip(zipPath)).rejects.toThrow();
+        expect(fs.readFileSync(zipPath, 'utf8')).toBe('previous backup');
+        expect(partialFiles()).toEqual([]);
+    });
+
+    it('rejects a truncated zip instead of publishing it as too large to restore', async () => {
+        const zipPath = path.join(DATA_DIR, 'cellar-backup-truncated.zip');
+        vi.mocked(fs.createWriteStream).mockImplementationOnce((file, options) => {
+            const output = vi.mocked(fs.createWriteStream).getMockImplementation()!(file, options);
+            output.once('close', () => fs.truncateSync(file));
+            return output;
+        });
+
+        await expect(createBackupZip(zipPath)).rejects.toBeInstanceOf(InvalidZipError);
+        expect(existsSync(zipPath)).toBe(false);
+        expect(partialFiles()).toEqual([]);
+    });
+
     it('writes under a temporary name, and gives the backup its name once complete', async () => {
         const zipPath = path.join(DATA_DIR, 'cellar-backup-slow.zip');
         const content = new PassThrough();
@@ -91,6 +166,27 @@ describe('writeZipWithImages', () => {
         await writing;
         expect(existsSync(zipPath)).toBe(true);
         expect(partialFiles()).toEqual([]);
+    });
+
+    it('stores compressed image formats unchanged and deflates the other entries', async () => {
+        const zipPath = path.join(DATA_DIR, 'cellar-export-compression.zip');
+        const photo = jpegBytes('label'.repeat(100));
+        writeFileSync(path.join(IMAGES_DIR, 'label.JPEG'), photo);
+        writeFileSync(path.join(IMAGES_DIR, 'notes.txt'), 'notes'.repeat(100));
+        await writeZipWithImages(zipPath, (archive) => {
+            archive.append('{}'.repeat(100), { name: 'cellar-export.json' });
+        });
+
+        const zip = await yauzl.openPromise(zipPath);
+        const methods = new Map<string, number>();
+        for await (const entry of zip.eachEntry())
+            methods.set(entry.fileName, entry.compressionMethod);
+        expect(methods.get('images/label.JPEG')).toBe(0);
+        expect(methods.get('images/notes.txt')).toBe(8);
+        expect(methods.get('cellar-export.json')).toBe(8);
+        const dir = path.join(DATA_DIR, 'compression');
+        await extractZip(zipPath, dir, () => true);
+        expect(fs.readFileSync(path.join(dir, 'images/label.JPEG'))).toEqual(photo);
     });
 
     it('archives only the regular, visible files of the images folder', async () => {

@@ -624,7 +624,7 @@ const operations: Record<string, Operation> = {
     'POST /api/admin/import-images-zip': {
         tag: 'adminImages',
         summary: 'Saves the images of a zip',
-        body: form({ zipFile: z.file() }),
+        body: { 'application/zip': z.file(), ...form({ zipFile: z.file() }) },
         answers: created
     },
 

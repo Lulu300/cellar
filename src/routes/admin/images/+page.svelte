@@ -28,7 +28,8 @@
     import { downloadBlob, errorMessage, request } from '#lib/api/client.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { formatDateTime, formatFileSize, today } from '#lib/utils/format.js';
-    import type { AdminImageDTO, UploadedImagesDTO, ZipImportDTO } from '#lib/shared/dto.js';
+    import type { AdminImageDTO, ZipImportDTO } from '#lib/shared/dto.js';
+    import { uploadImageBatches } from './upload';
     import type { PageProps } from './$types';
 
     let { data }: PageProps = $props();
@@ -36,6 +37,7 @@
     const selection = new ImageSelection(() => data.images);
     const jobs = new Jobs<'upload' | 'export-selected' | 'export' | 'zip' | 'refresh'>();
 
+    let uploadProgress = $state({ saved: 0, failed: 0, total: 0 });
     let uploadInput = $state<HTMLInputElement>();
     let zipInput = $state<HTMLInputElement>();
     let showZipInfo = $state(false);
@@ -90,29 +92,37 @@
         if (images.length === 0) return;
 
         return jobs.run('upload', async () => {
-            const form = new FormData();
-            for (const image of images) form.append('images', image);
             try {
-                const result = await request<UploadedImagesDTO>('/api/admin/upload-image', {
-                    method: 'POST',
-                    body: form
+                await uploadImageBatches(images, (counts) => {
+                    uploadProgress = { ...counts, total: images.length };
                 });
-                if (result.successful.length > 0) {
+                if (uploadProgress.saved > 0) {
                     toasts.add(
-                        m['toast.uploaded_images_success']({ count: result.successful.length }),
+                        m['toast.uploaded_images_success']({ count: uploadProgress.saved }),
                         'success'
                     );
                 }
-                if (result.failed.length > 0) {
-                    toasts.add(
-                        m['toast.failed_to_upload_images']({ count: result.failed.length }),
-                        'warning'
-                    );
-                }
-                await invalidateAll();
             } catch (error) {
-                toasts.add(m['toast.upload_failed']({ error: errorMessage(error) }));
+                toasts.add(
+                    m['toast.upload_failed']({
+                        error: errorMessage(error),
+                        saved: uploadProgress.saved,
+                        total: images.length
+                    }),
+                    'warning',
+                    0
+                );
             }
+            if (uploadProgress.failed > 0) {
+                toasts.add(
+                    m['toast.failed_to_upload_images']({ count: uploadProgress.failed }),
+                    'warning'
+                );
+            }
+            // Even a lost response may have saved images.
+            await invalidateAll().catch(() =>
+                toasts.add(m['toast.failed_to_load_existing_images']())
+            );
         });
     }
 
@@ -126,12 +136,10 @@
         }
 
         return jobs.run('zip', async () => {
-            const form = new FormData();
-            form.append('zipFile', file);
             try {
                 zipResults = await request<ZipImportDTO>('/api/admin/import-images-zip', {
                     method: 'POST',
-                    body: form
+                    body: file.slice(0, file.size, 'application/zip')
                 });
                 showZipResults = true;
                 await invalidateAll();
@@ -267,6 +275,15 @@
             </Button>
         </div>
     </div>
+
+    {#if jobs.running === 'upload'}
+        <p role="status" class="text-sm text-muted-foreground">
+            {m['admin.image_upload_progress']({
+                processed: uploadProgress.saved + uploadProgress.failed,
+                total: uploadProgress.total
+            })}
+        </p>
+    {/if}
 
     {#if selection.visible.length === 0}
         <div class="py-8 text-center">

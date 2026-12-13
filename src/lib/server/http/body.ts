@@ -122,6 +122,30 @@ export async function parseImageForm(request: Request): Promise<File> {
     return image;
 }
 
+function mediaType(request: Request) {
+    return request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+}
+
+/** The admin page streams the zip. Older scripts still send a buffered multipart form. */
+export async function parseImageZipRequest(request: Request, maxBytes: number) {
+    const type = mediaType(request);
+    if (type === 'application/zip') return limitedBody(request, maxBytes);
+    if (type !== 'multipart/form-data') {
+        throw new ApiError(
+            400,
+            'malformed_body',
+            'Send the zip as application/zip or a multipart form with a zipFile field'
+        );
+    }
+    const file = (await parseFormData(request, maxBytes)).get('zipFile');
+    if (!(file instanceof File)) throw invalidField('zipFile', 'No ZIP file provided');
+    if (!file.name.toLowerCase().endsWith('.zip')) {
+        throw invalidField('zipFile', 'File must be a ZIP archive');
+    }
+    if (file.size > maxBytes) throw tooLargeError();
+    return file.stream();
+}
+
 /** Where a restore or an import reads its zip: a backup that the server has, or an upload. */
 export type ZipSource = { filename: string } | { upload: ReadableStream<Uint8Array> };
 
@@ -132,7 +156,7 @@ export type ZipSource = { filename: string } | { upload: ReadableStream<Uint8Arr
  * with a 413 past `maxBytes`. Throws a 400 for any other content type.
  */
 export async function parseZipRequest(request: Request, maxBytes: number): Promise<ZipSource> {
-    const type = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+    const type = mediaType(request);
     if (type === 'application/json') return parseBody(request, backupFileRequest);
     if (type === 'application/zip') return { upload: limitedBody(request, maxBytes) };
     throw new ApiError(

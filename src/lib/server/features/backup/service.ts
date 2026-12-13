@@ -1,9 +1,7 @@
-import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { mkdir, rm, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { db, replaceDatabaseFile } from '#lib/server/db/index.js';
 import { SeedingError } from '#lib/server/db/seed.js';
 import type { Session } from '#lib/server/db/schema.js';
@@ -30,7 +28,7 @@ import {
     UpgradeRefusal
 } from '#lib/server/upgrade.js';
 import { holdWrites } from '#lib/server/write-gate.js';
-import { extractZip, InvalidZipError } from '#lib/server/zip.js';
+import { extractZip, InvalidZipError, writeZipUpload } from '#lib/server/zip.js';
 import { backupTimestamp, createBackupZip } from './archive';
 import { createExportZip, type ExportTableName } from './export';
 import {
@@ -153,10 +151,7 @@ export async function deleteBackup(filename: string): Promise<void> {
 export async function zipPathOf(source: ZipSource, tempFile: string): Promise<string> {
     if ('filename' in source)
         return existingBackupFile(source.filename, 'Invalid backup file name');
-    await pipeline(
-        Readable.fromWeb(source.upload as NodeReadableStream<Uint8Array>),
-        createWriteStream(tempFile)
-    );
+    await writeZipUpload(source.upload, tempFile);
     return tempFile;
 }
 
@@ -368,11 +363,12 @@ export async function restoreBackup(source: ZipSource, session: Session) {
  */
 export async function copyImages(extractDir: string, entries: string[], source: string) {
     try {
-        return { restored: (await copyBackupImages(extractDir, entries)) > 0, copyFailed: false };
+        const copied = await copyBackupImages(extractDir, entries);
+        return { restored: copied > 0, copyFailed: false, copied };
     } catch (error) {
         // The details, with server paths, stay in the log.
         console.error(`Copying the images of the ${source} failed:`, error);
-        return { restored: false, copyFailed: true };
+        return { restored: false, copyFailed: true, copied: 0 };
     }
 }
 

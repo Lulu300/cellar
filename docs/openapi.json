@@ -6031,6 +6031,13 @@
         "requestBody": {
           "required": true,
           "content": {
+            "application/zip": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "contentEncoding": "binary"
+              }
+            },
             "multipart/form-data": {
               "schema": {
                 "type": "object",

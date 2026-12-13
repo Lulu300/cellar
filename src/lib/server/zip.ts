@@ -1,7 +1,9 @@
 import { createWriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
 
 /**
@@ -9,6 +11,14 @@ import yauzl, { type Entry, type ZipFile } from 'yauzl';
  * has is restored or imported by its name, without this limit but within those of the extraction.
  */
 export const MAX_ZIP_UPLOAD_BYTES = 500 * 1024 * 1024;
+
+/** Writes a zip as it arrives. The caller removes the temporary file, even on failure. */
+export async function writeZipUpload(upload: ReadableStream<Uint8Array>, tempFile: string) {
+    await pipeline(
+        Readable.fromWeb(upload as NodeReadableStream<Uint8Array>),
+        createWriteStream(tempFile)
+    );
+}
 
 // A backup holds one database and one file per wine image: a few thousand entries for a large cellar.
 const MAX_ZIP_ENTRIES = 10_000;
@@ -20,9 +30,13 @@ const MAX_ZIP_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024;
 /** The archive cannot be used: corrupt, unsafe entry name, or over a limit. Routes answer 400. */
 export class InvalidZipError extends Error {}
 
+// Only a limit refusal permits publishing a new backup for manual restoration.
+class ExtractionLimitError extends InvalidZipError {}
+
 /**
  * Extracts the entries accepted by `shouldExtract` into `destDir`, keeping their relative paths,
- * and returns their names. Directory entries are skipped.
+ * and returns their names. Directory entries are skipped. The numbered layout names each extracted
+ * file after its index in the result, so even identical paths have separate files.
  *
  * yauzl rejects absolute paths and `..` segments in entry names, so joining them to `destDir` is
  * safe. Limits use the sizes declared in the central directory: yauzl checks that each entry
@@ -31,7 +45,8 @@ export class InvalidZipError extends Error {}
 export function extractZip(
     zipPath: string,
     destDir: string,
-    shouldExtract: (entryName: string) => boolean
+    shouldExtract: (entryName: string) => boolean,
+    layout: 'paths' | 'numbered' = 'paths'
 ): Promise<string[]> {
     return new Promise((resolve, reject) => {
         yauzl.open(zipPath, { lazyEntries: true }, (openError, zipfile) => {
@@ -48,11 +63,14 @@ export function extractZip(
             const extractEntry = async (entry: Entry) => {
                 uncompressedBytes += entry.uncompressedSize;
                 if (uncompressedBytes > MAX_ZIP_UNCOMPRESSED_BYTES) {
-                    throw new InvalidZipError('ZIP content is too large once uncompressed');
+                    throw new ExtractionLimitError('ZIP content is too large once uncompressed');
                 }
                 if (entry.fileName.endsWith('/') || !shouldExtract(entry.fileName)) return;
 
-                const target = path.join(destDir, entry.fileName);
+                const target = path.join(
+                    destDir,
+                    layout === 'numbered' ? String(extracted.length) : entry.fileName
+                );
                 await mkdir(path.dirname(target), { recursive: true });
                 await writeEntry(await openReadStream(zipfile, entry), target);
                 extracted.push(entry.fileName);
@@ -65,7 +83,9 @@ export function extractZip(
             });
 
             if (zipfile.entryCount > MAX_ZIP_ENTRIES) {
-                return fail(new InvalidZipError(`ZIP has more than ${MAX_ZIP_ENTRIES} entries`));
+                return fail(
+                    new ExtractionLimitError(`ZIP has more than ${MAX_ZIP_ENTRIES} entries`)
+                );
             }
             zipfile.readEntry();
         });
@@ -84,7 +104,7 @@ export async function withinExtractionLimits(zipPath: string): Promise<boolean> 
         await extractZip(zipPath, path.dirname(zipPath), () => false);
         return true;
     } catch (error) {
-        if (error instanceof InvalidZipError) return false;
+        if (error instanceof ExtractionLimitError) return false;
         throw error;
     }
 }

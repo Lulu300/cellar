@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { text } from 'node:stream/consumers';
-import { MAX_JSON_BYTES, parseBody, parseFormData, parseZipRequest } from './body';
+import {
+    MAX_JSON_BYTES,
+    parseBody,
+    parseFormData,
+    parseImageZipRequest,
+    parseZipRequest
+} from './body';
 import { ApiError } from './errors';
 import { encodedForm } from '../../../test/event';
 
@@ -179,6 +185,28 @@ describe('parseFormData', () => {
         );
 
         expect(error).toMatchObject({ status: 413, code: 'body_too_large' });
+    });
+});
+
+describe('parseImageZipRequest', () => {
+    it('checks the multipart file itself when there is no Content-Length', async () => {
+        const form = new FormData();
+        form.set('zipFile', new File(['12345'], 'Images.ZIP'));
+
+        expect(await text(await parseImageZipRequest(request(form), 5))).toBe('12345');
+        expect(await rejection(parseImageZipRequest(request(form), 4))).toMatchObject({
+            status: 413,
+            code: 'body_too_large'
+        });
+    });
+
+    it('refuses other media types before buffering the body', async () => {
+        const body = request(new URLSearchParams({ zipFile: 'test.zip' }));
+        expect(await rejection(parseImageZipRequest(body, 1000))).toMatchObject({
+            status: 400,
+            code: 'malformed_body'
+        });
+        expect(body.bodyUsed).toBe(false);
     });
 });
 

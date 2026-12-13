@@ -456,10 +456,15 @@ sudo chown -R 1000:1000 docker-data/uploads
 
 Cellar only shows the files whose name matches an imported wine image.
 
-**Import images from ZIP** in the **Images** tab reads the whole ZIP into memory, and can take up
-to 5 times its size: over 2 GB for a ZIP of 450 MB. **Upload images** does the same with the images
-sent at once. On a NAS with little memory, import the images in several smaller ZIPs, or upload
-fewer at once: a container that runs out of memory restarts, and nothing is imported.
+**Import images from ZIP** in the **Images** tab streams the ZIP to disk. Leave room in the data
+folder for both the ZIP (up to 500 MiB) and its extracted files (up to 2 GiB), plus room in the
+uploads folder for the saved images. Scripts should send the ZIP as
+[`application/zip`](docs/API.md#post-apiadminimport-images-zip). The older multipart form still
+works, but Cellar buffers it in memory.
+
+**Upload images** sends up to 20 files and 20 MiB per batch, one batch at a time. If an upload
+stops, the page shows how many images the server confirmed saving. Check the list before trying
+again, as uploading the same file twice creates two images.
 
 ## Docker commands
 

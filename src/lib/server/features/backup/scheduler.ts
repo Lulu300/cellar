@@ -1,3 +1,6 @@
+import { existsSync, renameSync, rmSync } from 'node:fs';
+import { ApiError } from '#lib/server/http/errors.js';
+import { runAsWrite } from '#lib/server/write-gate.js';
 import type { Tx } from '#lib/server/db/connection.js';
 import {
     getAppSetting,
@@ -80,8 +83,25 @@ export async function runAutomaticBackup(source: AutomaticSource) {
     const backup = automaticFileName('backup', source, timestamp);
     const exportFile = automaticFileName('export', source, timestamp);
 
-    await createBackupZip(`${DATA_DIR}/${backup}`);
-    await createExportZip(`${DATA_DIR}/${exportFile}`, 'automatic-export');
+    const backupPath = `${DATA_DIR}/${backup}`;
+    const exportPath = `${DATA_DIR}/${exportFile}`;
+    const pending = `${backupPath}.partial`;
+    if (existsSync(backupPath) || existsSync(exportPath) || existsSync(pending)) {
+        throw new Error(`An automatic backup already exists for ${timestamp}`);
+    }
+    // A repeatedly failing export must not fill the disk with unpaired backups. Leave the
+    // last good pair untouched until both archives have been written.
+    await createBackupZip(pending);
+    let exportCreated = false;
+    try {
+        await createExportZip(exportPath, 'automatic-export');
+        exportCreated = true;
+        renameSync(pending, backupPath);
+    } catch (error) {
+        if (exportCreated) rmSync(exportPath, { force: true });
+        rmSync(pending, { force: true });
+        throw error;
+    }
     setAppSetting(BACKUP_SETTING_KEYS.lastBackup, startedAt.toISOString());
 
     const { keepCount } = getBackupSettings();
@@ -120,22 +140,32 @@ export function reschedule(): void {
     const now = Date.now();
     // Never further than one interval away, should the last backup bear a date in the future.
     const delay = last ? Math.min(Math.max(last + interval - now, 0), interval) : interval;
+    planBackup(delay);
+}
+
+function planBackup(delay: number): void {
     timer = setTimeout(runScheduledBackup, delay);
     // A pending timer keeps Node alive after adapter-node closes the server on SIGTERM, so without
     // unref() `docker stop` would end with SIGKILL.
     timer.unref();
-    console.log(`📅 Next automatic backup: ${new Date(now + delay).toLocaleString()}`);
+    console.log(`📅 Next automatic backup: ${new Date(Date.now() + delay).toLocaleString()}`);
 }
 
 async function runScheduledBackup(): Promise<void> {
     running = true;
     try {
-        await runAutomaticBackup('internal');
+        await runAsWrite(() => runAutomaticBackup('internal'));
     } catch (error) {
+        if (error instanceof ApiError && error.code === 'writes_held') {
+            // The first backup has no lastBackup yet. Recomputing its due time would postpone
+            // it a whole interval; an overdue backup would spin. Retry like an HTTP writer.
+            planBackup(10_000);
+            return;
+        }
         lastFailure = Date.now();
         console.error('❌ The automatic backup failed:', error);
     } finally {
         running = false;
-        reschedule();
     }
+    reschedule();
 }

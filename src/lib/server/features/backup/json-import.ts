@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm, readFile } from 'node:fs/promises';
+import { lstat, mkdir, rm, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { ZipSource } from '#lib/server/http/body.js';
 import { extractZip, InvalidZipError } from '#lib/server/zip.js';
@@ -11,9 +11,11 @@ import {
     withNamesCut,
     type ImportedRow
 } from '#lib/server/features/shared/imported-rows.js';
-import { DATA_DIR } from '#lib/server/paths.js';
+import { imageFilenames } from '#lib/server/features/images/repository.js';
+import { detectImageFileType } from '#lib/server/upload.js';
+import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
 import { producerKey, tidyName } from '#lib/shared/names.js';
-import { backupTimestamp } from './archive';
+import { backupTimestamp, imageFilesInFolder } from './archive';
 import { createExportZip, EXPORT_TABLE_NAMES, EXPORT_TABLES, type ExportTableName } from './export';
 import { safetyFileName } from './files';
 import { replaceCellar, type TableRows } from './repository';
@@ -242,6 +244,43 @@ async function backUpThenReplace(tables: TableRows[]) {
     }
 }
 
+// A case or Unicode spelling change may address the same file on a NAS or a Mac.
+const imageKey = (name: string) => name.normalize().toUpperCase();
+
+/** Only files already catalogued and present before the safety export can be removed. */
+async function oldPhotos(incoming: string[]) {
+    const previous = imageFilenames();
+    const keep = new Set(incoming.map(imageKey));
+    // Duplicate paths can overwrite each other during extraction, even if each copy succeeds.
+    if (keep.size !== incoming.length) return [];
+    const photos = [];
+    for (const name of imageFilesInFolder()) {
+        if (!previous.has(name) || keep.has(imageKey(name))) continue;
+        const file = path.join(IMAGES_DIR, name);
+        const stats = await lstat(file);
+        if (stats.isFile() && (await detectImageFileType(file))) photos.push({ file, stats });
+    }
+    return photos;
+}
+
+async function removeOldPhotos(photos: Awaited<ReturnType<typeof oldPhotos>>, incoming: string[]) {
+    const imported = imageFilenames();
+    // An incomplete export can still be imported. Leave all recoverable files alone then.
+    const copied = new Set(incoming);
+    if ([...imported].some((name) => !copied.has(name))) return;
+    let count = 0;
+    let bytes = 0;
+    for (const { file, stats } of photos) {
+        const current = await lstat(file);
+        // Keep a file replaced or modified outside Cellar since the safety export.
+        if (current.ino !== stats.ino || current.ctimeMs !== stats.ctimeMs) continue;
+        await unlink(file);
+        count++;
+        bytes += stats.size;
+    }
+    if (count) console.log(`Removed ${count} old photos (${bytes} bytes) after JSON import`);
+}
+
 /**
  * Replaces the cellar with the data of the export zip `source`, after a pre-import
  * export of the current data. Writes are held from that export to the end of the import, as a
@@ -256,8 +295,21 @@ export async function importJson(source: ZipSource) {
         const { json, extracted } = await readExport(zipPath, extractDir);
         const tables = exportTables(json.data);
         const { outcome, images } = await holdWrites(async () => {
+            const incoming = extracted
+                .filter(isBackupImageEntry)
+                .map((entry) => path.basename(entry));
+            const photos = await oldPhotos(incoming).catch((error) => {
+                console.warn('Skipping photo cleanup: could not check old files', error);
+                return [];
+            });
             const outcome = await backUpThenReplace(tables);
-            return { outcome, images: await copyImages(extractDir, extracted, 'import') };
+            const images = await copyImages(extractDir, extracted, 'import');
+            if (photos.length && !images.copyFailed && images.copied === incoming.length) {
+                await removeOldPhotos(photos, incoming).catch((error) => {
+                    console.warn('Could not remove old photos after JSON import', error);
+                });
+            }
+            return { outcome, images };
         });
         return {
             success: true,

@@ -3,9 +3,22 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAppSetting } from '#lib/server/features/settings/repository.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
+import { holdWrites } from '#lib/server/write-gate.js';
 import { fakeEvent } from '../../../../test/event';
 import { PUT } from '../../../../routes/api/admin/backup-settings/+server';
-import { getBackupSettings, reschedule } from './scheduler';
+import { createExportZip } from './export';
+import { createBackupZip } from './archive';
+import { getBackupSettings, reschedule, runAutomaticBackup } from './scheduler';
+
+vi.mock('./export', async (importOriginal) => {
+    const module = await importOriginal<typeof import('./export')>();
+    return { ...module, createExportZip: vi.fn(module.createExportZip) };
+});
+
+vi.mock('./archive', async (importOriginal) => {
+    const module = await importOriginal<typeof import('./archive')>();
+    return { ...module, createBackupZip: vi.fn(module.createBackupZip) };
+});
 
 const HOUR = 60 * 60 * 1000;
 
@@ -43,6 +56,7 @@ async function runDueBackup(ms = 0) {
 }
 
 beforeEach(async () => {
+    vi.clearAllMocks();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     vi.setSystemTime(new Date('2026-10-12T12:00:00.000Z'));
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -89,6 +103,86 @@ describe('the automatic backup scheduler', () => {
         await vi.advanceTimersByTimeAsync(3 * HOUR);
 
         expect(automaticFiles()).toEqual([]);
+    });
+
+    it('holds off replacement until the automatic export has finished', async () => {
+        const finish = Promise.withResolvers<void>();
+        const { createExportZip: actual } =
+            await vi.importActual<typeof import('./export')>('./export');
+        vi.mocked(createExportZip).mockImplementationOnce(async (...args) => {
+            await finish.promise;
+            return actual(...args);
+        });
+        setAppSetting('last_auto_backup', '');
+        await saveSettings({ enabled: true, intervalHours: 1 });
+        await vi.advanceTimersByTimeAsync(HOUR);
+        await vi.waitFor(() => expect(createExportZip).toHaveBeenCalled());
+        const replacement = vi.fn(async () =>
+            automaticFiles().filter((name) => name.endsWith('.zip'))
+        );
+        const replacing = holdWrites(replacement);
+        const startedEarly = replacement.mock.calls.length;
+        finish.resolve();
+        const files = await replacing;
+        await vi.waitFor(() => expect(plannedBackups()).toBe(2));
+        expect(startedEarly).toBe(0);
+        expect(files).toHaveLength(2);
+    });
+
+    it('retries a first backup due during replacement without spinning or waiting a full interval', async () => {
+        setAppSetting('last_auto_backup', '');
+        await saveSettings({ enabled: true, intervalHours: 1 });
+        await holdWrites(async () => {
+            await vi.advanceTimersByTimeAsync(HOUR + 9_999);
+            expect(plannedBackups()).toBe(2);
+            expect(createBackupZip).not.toHaveBeenCalled();
+            expect(getBackupSettings().lastBackup).toBe('');
+        });
+        await runDueBackup(1);
+        expect(automaticFiles()).toHaveLength(2);
+    });
+
+    it('does not disturb a backup already running for the same timestamp', async () => {
+        const results = await Promise.allSettled([
+            runAutomaticBackup('cron'),
+            runAutomaticBackup('cron')
+        ]);
+        expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+    });
+
+    it('keeps the previous pair and timestamp without accumulating single backups on repeated export failures', async () => {
+        setAppSetting('auto_backup_keep_count', '1');
+        await runAutomaticBackup('internal');
+        const previous = automaticFiles();
+        const last = getBackupSettings().lastBackup;
+        // A second trigger in the same millisecond must not replace the good pair.
+        await expect(runAutomaticBackup('internal')).rejects.toThrow('already exists');
+        for (let attempt = 0; attempt < 2; attempt++) {
+            await vi.advanceTimersByTimeAsync(HOUR);
+            vi.mocked(createExportZip).mockRejectedValueOnce(new Error('disk full'));
+            await expect(runAutomaticBackup('internal')).rejects.toThrow('disk full');
+        }
+        expect(automaticFiles()).toEqual(previous);
+        expect(getBackupSettings().lastBackup).toBe(last);
+    });
+
+    it('removes only the new export if the final backup rename fails', async () => {
+        await runAutomaticBackup('internal');
+        const previous = automaticFiles();
+        const last = getBackupSettings().lastBackup;
+        await vi.advanceTimersByTimeAsync(HOUR);
+        const { createBackupZip: actual } =
+            await vi.importActual<typeof import('./archive')>('./archive');
+        vi.mocked(createBackupZip).mockImplementationOnce(async (pending) => {
+            const restorable = await actual(pending);
+            // The final rename will fail because the staged file has disappeared.
+            rmSync(pending);
+            return restorable;
+        });
+
+        await expect(runAutomaticBackup('internal')).rejects.toThrow(/ENOENT/);
+        expect(automaticFiles()).toEqual(previous);
+        expect(getBackupSettings().lastBackup).toBe(last);
     });
 
     it('waits one interval after a failed backup instead of trying again at once', async () => {

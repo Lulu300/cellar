@@ -1,8 +1,17 @@
-import { createWriteStream, readdirSync, renameSync, rmSync } from 'node:fs';
+import {
+    closeSync,
+    existsSync,
+    openSync,
+    readdirSync,
+    renameSync,
+    rmSync,
+    statSync
+} from 'node:fs';
 import path from 'node:path';
-import { ZipArchive, type Archiver } from 'archiver';
+import type { Archiver } from 'archiver';
 import { db } from '#lib/server/db/index.js';
 import { IMAGES_DIR, isImageFileName } from '#lib/server/paths.js';
+import { storeImage, writeZip } from '#lib/server/write-zip.js';
 import { EXTRACTION_LIMITS, withinExtractionLimits } from '#lib/server/zip.js';
 
 /** A file still being written: it never looks like a finished backup, and the next start removes it. */
@@ -32,6 +41,8 @@ function snapshotDb(target: string): void {
  */
 export async function createBackupZip(zipPath: string): Promise<boolean> {
     const snapshot = `${zipPath}.db${PARTIAL_SUFFIX}`;
+    // A simultaneous trigger with the same timestamp must not remove the first snapshot.
+    if (existsSync(snapshot)) throw new Error('This backup is already in progress');
     try {
         snapshotDb(snapshot);
         return await writeZipWithImages(zipPath, (archive) => {
@@ -52,64 +63,34 @@ export async function writeZipWithImages(
     zipPath: string,
     addEntries: (archive: Archiver) => void
 ): Promise<boolean> {
-    await writeZip(zipPath, addEntries);
-    const restorable = await withinExtractionLimits(zipPath);
-    if (!restorable) {
-        console.warn(
-            `⚠️ ${path.basename(zipPath)} is larger than a restore or an import from the admin page accepts (${EXTRACTION_LIMITS}): it can only be restored by hand, as README-Docker.md describes.`
-        );
-    }
-    return restorable;
-}
-
-/**
- * The zip is written under a temporary name and renamed once complete, so that an interrupted
- * backup (a full disk, `docker stop`) never leaves a truncated zip under a backup's name.
- */
-function writeZip(zipPath: string, addEntries: (archive: Archiver) => void): Promise<void> {
+    if (existsSync(zipPath)) throw new Error('This archive already exists');
     const partialPath = zipPath + PARTIAL_SUFFIX;
-    // Listed before the file is created, so that a failure here leaves nothing behind.
-    const images = imageFilesInFolder();
-    return new Promise((resolve, reject) => {
-        const output = createWriteStream(partialPath);
-        const archive = new ZipArchive({ zlib: { level: 9 } });
-        let failure: Error | undefined;
-
-        // Decided on 'close', which also follows a failure: a file whose opening was still pending
-        // when the archive failed is created anyway, then closed.
-        output.on('close', () => {
-            try {
-                if (failure) throw failure;
-                renameSync(partialPath, zipPath);
-                console.log(`Archive created: ${zipPath}, ${archive.pointer()} bytes`);
-                resolve();
-            } catch (error) {
-                rmSync(partialPath, { force: true });
-                reject(error);
+    // Reserve the name before entering cleanup: a competing request must never remove our file.
+    const reservation = openSync(partialPath, 'wx');
+    try {
+        closeSync(reservation);
+        const images = imageFilesInFolder();
+        await writeZip(partialPath, (archive) => {
+            addEntries(archive);
+            for (const name of images) {
+                const entry = { name: `images/${name}`, store: storeImage(name) };
+                archive.file(path.join(IMAGES_DIR, name), entry);
             }
         });
-
-        // From the archive (an unreadable image) or from the file (a full disk, a missing folder):
-        // without a listener, a stream error would crash the process.
-        function fail(error: Error) {
-            if (failure) return;
-            failure = error;
-            archive.abort();
-            output.destroy();
+        const { size } = statSync(partialPath);
+        const restorable = await withinExtractionLimits(partialPath);
+        renameSync(partialPath, zipPath);
+        console.log(`Archive created: ${zipPath}, ${size} bytes`);
+        if (!restorable) {
+            console.warn(
+                `⚠️ ${path.basename(zipPath)} is larger than a restore or an import from the admin page accepts (${EXTRACTION_LIMITS}): it can only be restored by hand, as README-Docker.md describes.`
+            );
         }
-        archive.on('error', fail);
-        output.on('error', fail);
-
-        archive.pipe(output);
-
-        addEntries(archive);
-        for (const name of images) {
-            archive.file(path.join(IMAGES_DIR, name), { name: `images/${name}` });
-        }
-
-        // The 'error' listener above handles the failure; an unhandled rejection would stop the process.
-        archive.finalize().catch(fail);
-    });
+        return restorable;
+    } catch (error) {
+        rmSync(partialPath, { force: true });
+        throw error;
+    }
 }
 
 /**

@@ -4,8 +4,7 @@ import { parseFormData } from '#lib/server/http/body.js';
 import { apiHandler } from '#lib/server/http/handler.js';
 import { MAX_ZIP_UPLOAD_BYTES } from '#lib/server/zip.js';
 
-// The admin page sends a whole selection of images in one request, so it gets the same memory
-// budget as a zip upload.
+// Keep accepting larger batches from scripts. The admin page sends smaller ones.
 export const POST: RequestHandler = apiHandler(async ({ request }) => {
     const form = await parseFormData(request, MAX_ZIP_UPLOAD_BYTES);
     // One image in `image`, or several in `images`

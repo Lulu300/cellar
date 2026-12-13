@@ -5,6 +5,7 @@ import { countries } from '#lib/server/db/schema.js';
 import { DATA_DIR } from '#lib/server/paths.js';
 import { createSession } from '#lib/server/session.js';
 import { fakeCookies, fakeEvent } from '../../../../test/event';
+import { POST as importImages } from '../import-images-zip/+server';
 import { POST as importJson } from '../import-json/+server';
 import { POST as restore } from './+server';
 
@@ -34,12 +35,14 @@ function upload(chunks: number) {
     return { body, sent };
 }
 
-// The event of either route, which the two handlers both take.
-type Event = Parameters<typeof restore>[0] & Parameters<typeof importJson>[0];
+type Event = Parameters<typeof restore>[0] &
+    Parameters<typeof importJson>[0] &
+    Parameters<typeof importImages>[0];
 
 const routes = [
     ['/api/admin/restore', restore],
-    ['/api/admin/import-json', importJson]
+    ['/api/admin/import-json', importJson],
+    ['/api/admin/import-images-zip', importImages]
 ] as const;
 
 const countryNames = async () => (await db.select().from(countries)).map(({ name }) => name);

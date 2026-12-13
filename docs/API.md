@@ -2446,7 +2446,10 @@ included, is first saved in a pre-restore backup.
 ### `POST /api/admin/import-json`
 
 Replaces every row of the cellar with those of an export zip, after saving the current data in a
-pre-import export.
+pre-import export. After a successful import and complete image copy, Cellar removes obsolete
+photos that the old image catalogue listed. It leaves unrelated files alone and skips cleanup
+if photos are missing from the export, have ambiguous names or could not be copied.
+The pre-import export retains the old photos.
 
 - **Session:** required.
 - **Body:** the export zip, as [`POST /api/admin/create-export`](#post-apiadmincreate-export) writes
@@ -3441,7 +3444,9 @@ PNG, WebP or GIF), whatever the file name or type says.
 - **Session:** required.
 - **Body:** multipart form with one file in field `image`, or several in field `images` (`image`
   wins when both are sent). At most 500 MB for the request, and 20 MB per image, as for
-  [`POST /api/upload/image`](#post-apiuploadimage).
+  [`POST /api/upload/image`](#post-apiuploadimage). The server buffers the form in memory. For large
+  selections, send one small batch at a time, as the admin page does (up to 20 files and 20 MiB of
+  images per batch). Each batch saves its own images, even if a later request fails.
 - **Response:** `201` with `success: true`, an English `message`, and the result of each file:
   - `successful`: `{ "originalFilename", "filename", "imageId" }` for each image saved, named
     `wine-<uuid>.<extension>`.
@@ -3497,21 +3502,34 @@ Copies the image files of a zip into the image folder, for the images whose row 
 rows of a CSV import, without their files). A file of the same name in the image folder is replaced.
 
 - **Session:** required.
-- **Body:** multipart form with field `zipFile`: a zip whose name ends with `.zip` (any case), at
-  most 500 MB. Each file it holds is read by its name without folders, and recognised by its content:
-  only JPEG, PNG, WebP and GIF images are copied, whatever their extension. Hidden files (`.DS_Store`)
-  and the `__MACOSX/` folder that macOS adds are left out.
+- **Body:** a zip of up to 500 MiB. Send it in either format below.
+  - `application/zip` (recommended) sends the raw zip bytes. Cellar streams them to a temporary file
+    and removes it even when the transfer fails. No file name is required.
+  - `multipart/form-data` still accepts the file in field `zipFile` with a name ending in `.zip` (any
+    case). This buffers the whole form in memory. Send an `Origin` header for this format.
+- **Contents:** up to 10,000 entries and 2 GiB uncompressed. Cellar matches each file by name
+  without folders. It copies only JPEG, PNG, WebP and GIF images, recognised by content whatever
+  their extension. Hidden files (`.DS_Store`) and the `__MACOSX/` folder that macOS adds are left out.
 - **Response:** `201` with:
   - `success: true` and an English `message`.
   - `successful`, `skipped`, `errors`: counts.
   - `summary`: one `{ "filename", "status", "reason" }` per file of the zip, where `status` is
     `success` (`reason`: `image_imported_successfully`), `skipped` (`filename_not_found_in_database`:
     no image row has that name) or `error`: `invalid_filename`, `not_an_image` (not a JPEG, PNG,
-    WebP or GIF image, such as a BMP), `duplicate_filename` (a file of the same name, in another
-    folder of the zip, was already copied: it is not replaced), or an English text.
+    WebP or GIF image, such as a BMP), `duplicate_filename` (a file of the same name was already
+    copied and is kept), or an English text.
   - `totalProcessed`: the number of files in the zip.
-- **Errors:** `422 invalid_body` when there is no `zipFile`, its name does not
-  end with `.zip`, it holds no file, or it is not a readable zip.
+- **Errors:**
+  - `400 malformed_body` for another content type, a malformed form or an interrupted upload.
+  - `413 body_too_large` for a zip over 500 MiB. A raw upload stops as soon as the server sees the
+    size in `Content-Length` or reads past the limit.
+  - `422 invalid_body` for an unreadable or empty zip, one exceeding the extraction limits, or a
+    multipart form missing a `zipFile` named with the `.zip` extension.
+
+```bash
+curl -fsS -b cookies.txt -H 'Content-Type: application/zip' \
+  --data-binary @images.zip "$CELLAR/api/admin/import-images-zip"
+```
 
 ```json
 {

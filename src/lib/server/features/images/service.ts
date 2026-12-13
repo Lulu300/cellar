@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, renameSync, type Stats } from 'node:fs';
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createReadStream, existsSync, renameSync, type Stats } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { ZipArchive } from 'archiver';
 import type { Tx } from '#lib/server/db/connection.js';
 import { db } from '#lib/server/db/index.js';
 import type { WineImage } from '#lib/server/db/schema.js';
@@ -12,7 +11,6 @@ import {
     invalidField,
     NotFoundError,
     OperationFailedError,
-    tooLargeError,
     ValidationError
 } from '#lib/server/http/errors.js';
 import { DATA_DIR, IMAGES_DIR, imageUrl, resolveInDir } from '#lib/server/paths.js';
@@ -22,7 +20,8 @@ import {
     imageContentType,
     newImageFileName
 } from '#lib/server/upload.js';
-import { extractZip, InvalidZipError, MAX_ZIP_UPLOAD_BYTES } from '#lib/server/zip.js';
+import { storeImage, writeZip } from '#lib/server/write-zip.js';
+import { extractZip, InvalidZipError, writeZipUpload } from '#lib/server/zip.js';
 import { MAX_WINE_IMAGE_BYTES } from '#lib/shared/images.js';
 import {
     addOtherPhoto,
@@ -388,16 +387,12 @@ interface ZipImportDetail {
  * (an export's rows without their files). Every file of the zip is reported: like an upload, an
  * image is recognised by its content, and a second file of the same name never replaces the first.
  */
-export async function importImagesZip(zipFile: File) {
-    if (!zipFile.name.toLowerCase().endsWith('.zip')) {
-        throw invalidField('zipFile', 'File must be a ZIP archive');
-    }
-    if (zipFile.size > MAX_ZIP_UPLOAD_BYTES) throw tooLargeError();
-    const timestamp = Date.now();
-    const tempZipPath = `${DATA_DIR}/temp-zip-import-${timestamp}.zip`;
-    const tempExtractDir = `${DATA_DIR}/temp-zip-import-${timestamp}`;
+export async function importImagesZip(upload: ReadableStream<Uint8Array>) {
+    const tempDir = await mkdtemp(path.join(DATA_DIR, 'temp-zip-import-'));
+    const tempZipPath = path.join(tempDir, 'upload.zip');
+    const tempExtractDir = path.join(tempDir, 'images');
     try {
-        await writeFile(tempZipPath, Buffer.from(await zipFile.arrayBuffer()));
+        await writeZipUpload(upload, tempZipPath);
 
         // Extract every file first, so that a corrupt archive fails before any file is replaced.
         // Hidden files (.DS_Store) and the resource forks of a zip made on a Mac (__MACOSX/) are
@@ -409,7 +404,8 @@ export async function importImagesZip(zipFile: File) {
                 !name
                     .split('/')
                     // `./`, which some tar tools put before each name, is not hidden
-                    .some((part) => (part.startsWith('.') && part !== '.') || part === '__MACOSX')
+                    .some((part) => (part.startsWith('.') && part !== '.') || part === '__MACOSX'),
+            'numbered'
         );
         if (entries.length === 0) {
             throw invalidField('zipFile', 'No files found in ZIP archive');
@@ -420,7 +416,8 @@ export async function importImagesZip(zipFile: File) {
         const details: ZipImportDetail[] = [];
         await mkdir(IMAGES_DIR, { recursive: true });
 
-        for (const entryName of entries) {
+        for (const [index, entryName] of entries.entries()) {
+            const sourcePath = path.join(tempExtractDir, String(index));
             const filename = path.basename(entryName);
             const report = (status: ZipImportDetail['status'], reason: string) =>
                 details.push({ filename, status, reason });
@@ -428,15 +425,14 @@ export async function importImagesZip(zipFile: File) {
                 const targetPath = resolveInDir(IMAGES_DIR, filename);
                 if (!targetPath) {
                     report('error', 'invalid_filename');
-                } else if (!(await detectImageFileType(path.join(tempExtractDir, entryName)))) {
+                } else if (!(await detectImageFileType(sourcePath))) {
                     report('error', 'not_an_image');
                 } else if (!existingFilenames.has(filename)) {
                     report('skipped', 'filename_not_found_in_database');
                 } else if (copied.has(filename)) {
-                    // The same name in another folder of the zip
                     report('error', 'duplicate_filename');
                 } else {
-                    await copyFile(path.join(tempExtractDir, entryName), targetPath);
+                    await copyFile(sourcePath, targetPath);
                     copied.add(filename);
                     report('success', 'image_imported_successfully');
                 }
@@ -464,8 +460,7 @@ export async function importImagesZip(zipFile: File) {
         }
         throw error;
     } finally {
-        await rm(tempZipPath, { force: true });
-        await rm(tempExtractDir, { recursive: true, force: true });
+        await rm(tempDir, { recursive: true, force: true });
     }
 }
 
@@ -473,35 +468,6 @@ interface ZipFile {
     path: string;
     name: string;
     stats: Stats;
-}
-
-/**
- * Writes the zip of `files` to `zipPath`, in their order. Rejects, once the file is closed, when a
- * file cannot be read or the zip cannot be written.
- */
-function writeZip(zipPath: string, files: ZipFile[]): Promise<void> {
-    return new Promise((resolve, reject) => {
-        const output = createWriteStream(zipPath);
-        const archive = new ZipArchive({ zlib: { level: 9 } });
-        let failure: Error | undefined;
-        // Decided on 'close', which also follows a failure.
-        output.on('close', () => (failure ? reject(failure) : resolve()));
-
-        // Without a listener, an image that cannot be read would stop the server.
-        function fail(error: Error) {
-            if (failure) return;
-            failure = error;
-            archive.abort();
-            output.destroy();
-        }
-        archive.on('error', fail);
-        output.on('error', fail);
-
-        archive.pipe(output);
-        // Given their stats, archiver adds the files in this order, instead of as their stats come.
-        for (const file of files) archive.file(file.path, { name: file.name, stats: file.stats });
-        archive.finalize().catch(fail);
-    });
 }
 
 /**
@@ -536,7 +502,13 @@ export async function zipImages(imageIds: string[]) {
     const zipPath = path.join(DATA_DIR, `temp-images-${randomUUID()}.zip`);
     let size: number;
     try {
-        await writeZip(zipPath, files);
+        await writeZip(zipPath, (archive) => {
+            // Giving archiver the stats keeps the order of the requested images.
+            for (const { path, name, stats } of files) {
+                const options = { name, stats, store: storeImage(name) };
+                archive.file(path, options);
+            }
+        });
         ({ size } = await stat(zipPath));
     } catch (error) {
         console.error('Could not write the zip of images:', error);

@@ -39,6 +39,8 @@ describe('POST /api/admin/download-images', () => {
         const zipPath = path.join(DATA_DIR, 'images.zip');
         const zip = Buffer.from(await response.arrayBuffer());
         expect(response.headers.get('Content-Length')).toBe(String(zip.length));
+        // The first local header records method 0 (store) for the JPEG.
+        expect(zip.readUInt16LE(8)).toBe(0);
         writeFileSync(zipPath, zip);
         const extractDir = path.join(DATA_DIR, 'extracted');
         expect(await extractZip(zipPath, extractDir, () => true)).toEqual([

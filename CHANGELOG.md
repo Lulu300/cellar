@@ -4,7 +4,7 @@
 
 Upgrade actions are also collected in [UPGRADING.md](UPGRADING.md).
 
-## 1.12.0-rc.1
+## 1.12.0
 
 Cellar 1.12.0 cuts bandwidth, memory and CPU use across the app, the Docker image and automatic backups.
 

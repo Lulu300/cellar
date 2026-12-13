@@ -313,7 +313,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
             })
         )
     );
-    for (const response of seeded) expect(response).toBeOK();
+    for (const response of seeded) await expect(response).toBeOK();
     await page.goto('/wines?search=Journey&sort=name&dir=desc&view=cards&perPage=25', {
         waitUntil: 'networkidle'
     });

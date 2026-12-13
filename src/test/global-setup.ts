@@ -11,16 +11,21 @@ let templateDir: string | undefined;
  */
 export function setup(): void {
     templateDir = mkdtempSync(path.join(realpathSync(tmpdir()), 'cellar-test-template-'));
-    const templatePath = path.join(templateDir, 'cellar.db');
-    const database = openDatabase(templatePath);
     try {
-        migrateSchema(database);
-        // Checkpoint and switch out of WAL so copying the single .db file is self-contained.
-        database.$client.pragma('journal_mode = DELETE');
-    } finally {
-        database.$client.close();
+        const templatePath = path.join(templateDir, 'cellar.db');
+        const database = openDatabase(templatePath);
+        try {
+            migrateSchema(database);
+            // Checkpoint and switch out of WAL so copying the single .db file is self-contained.
+            database.$client.pragma('journal_mode = DELETE');
+        } finally {
+            database.$client.close();
+        }
+        process.env.CELLAR_TEST_TEMPLATE_DB = templatePath;
+    } catch (error) {
+        teardown();
+        throw error;
     }
-    process.env.CELLAR_TEST_TEMPLATE_DB = templatePath;
 }
 
 export function teardown(): void {

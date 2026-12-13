@@ -93,11 +93,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    rmSync(repo, { recursive: true, force: true });
+    if (repo) rmSync(repo, { recursive: true, force: true });
 });
 
 afterAll(() => {
-    rmSync(templateRepo, { recursive: true, force: true });
+    if (templateRepo) rmSync(templateRepo, { recursive: true, force: true });
 });
 
 // Each test runs node, git and git-cliff a dozen times.

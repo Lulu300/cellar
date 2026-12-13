@@ -93,10 +93,13 @@ describe('extractZip', () => {
         expect(MAX_ZIP_UNCOMPRESSED_BYTES).toBe(2 * 1024 * 1024 * 1024);
     });
 
-    it('refuses a zip bomb before inflating it', async () => {
-        const zipPath = writeZip([{ name: 'cellar.db', data: Buffer.alloc(LIMIT + 1) }]);
+    it('accepts an archive up to the uncompressed limit and refuses a zip bomb over it before inflating', async () => {
+        const atLimit = writeZip([{ name: 'cellar.db', data: Buffer.alloc(LIMIT) }]);
+        await expect(extractZip(atLimit, destDir, () => false)).resolves.toEqual([]);
+        expect(existsSync(destDir)).toBe(false);
 
-        await expect(extractZip(zipPath, destDir, acceptAll)).rejects.toThrow(
+        const overLimit = writeZip([{ name: 'cellar.db', data: Buffer.alloc(LIMIT + 1) }]);
+        await expect(extractZip(overLimit, destDir, acceptAll)).rejects.toThrow(
             /too large once uncompressed/
         );
         expect(existsSync(destDir)).toBe(false);

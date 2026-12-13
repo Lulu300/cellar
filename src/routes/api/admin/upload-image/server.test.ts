@@ -11,7 +11,10 @@ import { POST } from './+server';
 
 const { LIMIT } = vi.hoisted(() => ({ LIMIT: 64 * 1024 }));
 
-vi.mock('#lib/shared/images.js', () => ({ MAX_WINE_IMAGE_BYTES: LIMIT }));
+vi.mock('#lib/shared/images.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#lib/shared/images.js')>()),
+    MAX_WINE_IMAGE_BYTES: LIMIT
+}));
 
 function upload(fields: [string, Blob][]) {
     const body = new FormData();

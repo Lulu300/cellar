@@ -78,6 +78,9 @@ const unitTests = [
     'server.test.ts'
 ];
 
+// Pure tests that mutate process.env.TZ, which Node only applies in forked processes.
+const forkedUnitTests = ['src/lib/utils/format.test.ts'];
+
 export default defineConfig({
     plugins: [
         // No test imports CSS through Vite; the CSS tests read src/app.css directly.
@@ -118,7 +121,16 @@ export default defineConfig({
                 test: {
                     name: 'unit',
                     include: unitTests,
+                    exclude: [...configDefaults.exclude, ...forkedUnitTests],
                     pool: 'threads'
+                }
+            },
+            {
+                extends: true,
+                test: {
+                    name: 'unit-forks',
+                    include: forkedUnitTests,
+                    pool: 'forks'
                 }
             },
             {

@@ -1,18 +1,63 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeEvent } from '../../../test/event';
-import { GET } from './+server';
 
 describe('GET /api/openapi.json', () => {
-    it('serves the description of docs/openapi.json', async () => {
-        const response = await GET(
+    it('builds the document lazily once, caches it with an ETag, and answers 304 on If-None-Match', async () => {
+        vi.resetModules();
+        const openapi = await import('#lib/server/openapi.js');
+        const spy = vi.spyOn(openapi, 'openApiDocument');
+        const { GET } = await import('./+server');
+
+        // Importing the route must not build the OpenAPI document eagerly.
+        expect(spy).not.toHaveBeenCalled();
+
+        const first = await GET(
             fakeEvent<Parameters<typeof GET>[0]>({ path: '/api/openapi.json' })
         );
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(first.status).toBe(200);
+        expect(first.headers.get('content-type')).toBe('application/json');
+        expect(first.headers.get('cache-control')).toBe('public, no-cache');
+        const etag = first.headers.get('etag');
+        expect(etag).toMatch(/^"[A-Za-z0-9_-]+"$/);
+        const expected = JSON.parse(readFileSync('docs/openapi.json', 'utf8'));
+        expect(await first.json()).toEqual(expected);
 
-        expect(response.status).toBe(200);
-        expect(response.headers.get('content-type')).toBe('application/json');
-        expect(await response.json()).toEqual(
-            JSON.parse(readFileSync('docs/openapi.json', 'utf8'))
+        // A second request reuses the cached JSON without rebuilding the document.
+        const second = await GET(
+            fakeEvent<Parameters<typeof GET>[0]>({ path: '/api/openapi.json' })
         );
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(second.status).toBe(200);
+        expect(second.headers.get('etag')).toBe(etag);
+        expect(await second.json()).toEqual(expected);
+
+        // Matching strong or weak If-None-Match returns 304 with no body.
+        for (const tag of [etag!, `W/${etag!}`]) {
+            const notModified = await GET(
+                fakeEvent<Parameters<typeof GET>[0]>({
+                    path: '/api/openapi.json',
+                    headers: { 'if-none-match': tag }
+                })
+            );
+            expect(notModified.status, tag).toBe(304);
+            expect(notModified.headers.get('etag'), tag).toBe(etag);
+            expect(notModified.headers.get('cache-control'), tag).toBe('public, no-cache');
+            expect(await notModified.text(), tag).toBe('');
+        }
+
+        // A stale ETag returns the full 200 JSON again.
+        const stale = await GET(
+            fakeEvent<Parameters<typeof GET>[0]>({
+                path: '/api/openapi.json',
+                headers: { 'if-none-match': '"stale"' }
+            })
+        );
+        expect(stale.status).toBe(200);
+        expect(await stale.json()).toEqual(expected);
+        expect(spy).toHaveBeenCalledTimes(1);
+
+        spy.mockRestore();
     });
 });

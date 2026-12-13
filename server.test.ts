@@ -32,8 +32,8 @@ const smallJson = ${JSON.stringify(smallJsonPayload)};
 const precompressedJs = zlib.gzipSync(Buffer.from('console.log("cellar");'.repeat(150)));
 const fakePdf = Buffer.from('%PDF-1.3\\n' + 'x'.repeat(2048));
 const fakeWasm = Buffer.from('\\0asm' + 'y'.repeat(2048));
-// Node's default of 5 minutes for a request to arrive, made 1 second, checked every 100 ms.
-const options = { requestTimeout: 1000, connectionsCheckingInterval: 100 };
+// Node's default of 5 minutes for a request to arrive, made 250 ms, checked every 50 ms.
+const options = { requestTimeout: 250, connectionsCheckingInterval: 50 };
 export const server = http.createServer(options, (req, res) => {
     seenRequests.push(\`\${req.method} \${req.url}\`);
     if (req.url === '/api/admin/restore') {
@@ -240,14 +240,14 @@ describe('server.js', () => {
     it("gives an upload longer than Node's default to arrive", async () => {
         const { port } = new URL(base);
         const body = 'slow!';
-        // Sends one byte every 500 ms: the body takes 2.5 s, past the stub's 1 s.
+        // Sends one byte every 100 ms: the body takes 500 ms, past the stub's 250 ms.
         const statusLine = await new Promise<string>((resolve, reject) => {
             const socket = connect(Number(port), '127.0.0.1');
             let sent = 0;
             const timer = setInterval(() => {
                 socket.write(body[sent++]);
                 if (sent === body.length) clearInterval(timer);
-            }, 500);
+            }, 100);
             let answer = '';
             socket.on('data', (chunk) => (answer += chunk));
             socket.on('close', () => {

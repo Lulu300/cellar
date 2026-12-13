@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { db } from '#lib/server/db/index.js';
 import { wineImages } from '#lib/server/db/schema.js';
 import { IMAGES_DIR } from '#lib/server/paths.js';
@@ -8,6 +8,10 @@ import { MAX_WINE_IMAGE_BYTES } from '#lib/shared/images.js';
 import { fakeEvent } from '../../../../test/event';
 import { fileOf, jpegBytes } from '../../../../test/image';
 import { POST } from './+server';
+
+const { LIMIT } = vi.hoisted(() => ({ LIMIT: 64 * 1024 }));
+
+vi.mock('#lib/shared/images.js', () => ({ MAX_WINE_IMAGE_BYTES: LIMIT }));
 
 function upload(fields: [string, Blob][]) {
     const body = new FormData();
@@ -80,8 +84,14 @@ describe('POST /api/admin/upload-image', () => {
             expect.objectContaining({ originalFilename: 'limit.jpg' })
         ]);
         expect(answer.failed).toEqual([
-            { filename: 'over.jpg', error: 'Image file too large (max 20 MB)' }
+            {
+                filename: 'over.jpg',
+                error: `Image file too large (max ${MAX_WINE_IMAGE_BYTES / 1024 / 1024} MB)`
+            }
         ]);
+        const { MAX_WINE_IMAGE_BYTES: actual } =
+            await vi.importActual<typeof import('#lib/shared/images.js')>('#lib/shared/images.js');
+        expect(actual).toBe(20 * 1024 * 1024);
     });
 
     it('answers 422 to a form without an image file', async () => {

@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 // `release.mjs check` runs in a new git repository that holds the release scripts and a
 // releases.json of its own: v0.1.0 is tagged, and 0.2.0 is on its way.
@@ -22,6 +22,7 @@ const env = {
     GIT_COMMITTER_EMAIL: 'test@example.com'
 };
 
+let templateRepo: string;
 let repo: string;
 
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, env, stdio: 'pipe' });
@@ -61,8 +62,9 @@ function prepareOn(version: string, branch: 'develop' | 'main') {
     git('update-ref', `refs/remotes/origin/${branch}`, 'HEAD');
 }
 
-beforeEach(() => {
-    repo = mkdtempSync(path.join(tmpdir(), 'cellar-release-'));
+beforeAll(() => {
+    templateRepo = mkdtempSync(path.join(tmpdir(), 'cellar-release-template-'));
+    repo = templateRepo;
     for (const file of [...FILES, 'cliff.toml']) {
         mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
         cpSync(path.join(ROOT, file), path.join(repo, file));
@@ -85,8 +87,17 @@ beforeEach(() => {
     commit('feat: a feature of 0.2.0');
 });
 
+beforeEach(() => {
+    repo = mkdtempSync(path.join(tmpdir(), 'cellar-release-'));
+    cpSync(templateRepo, repo, { recursive: true, verbatimSymlinks: true });
+});
+
 afterEach(() => {
     rmSync(repo, { recursive: true, force: true });
+});
+
+afterAll(() => {
+    rmSync(templateRepo, { recursive: true, force: true });
 });
 
 // Each test runs node, git and git-cliff a dozen times.

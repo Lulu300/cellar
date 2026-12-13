@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { db } from '#lib/server/db/index.js';
 import { wineImages } from '#lib/server/db/schema.js';
 import { IMAGES_DIR } from '#lib/server/paths.js';
@@ -8,6 +8,10 @@ import { MAX_WINE_IMAGE_BYTES } from '#lib/shared/images.js';
 import { encodedForm, fakeEvent } from '../../../../test/event';
 import { fileOf, jpegBytes } from '../../../../test/image';
 import { POST } from './+server';
+
+const { LIMIT } = vi.hoisted(() => ({ LIMIT: 64 * 1024 }));
+
+vi.mock('#lib/shared/images.js', () => ({ MAX_WINE_IMAGE_BYTES: LIMIT }));
 
 async function upload(fields: Record<string, Blob>) {
     const form = new FormData();
@@ -60,8 +64,14 @@ describe('POST /api/upload/image', () => {
         });
     });
 
-    // 20,970,603 bytes: the image of the audit
-    it.each([20_970_603, MAX_WINE_IMAGE_BYTES])(
+    it('keeps the production image size limit at 20 MB', async () => {
+        const { MAX_WINE_IMAGE_BYTES: actual } =
+            await vi.importActual<typeof import('#lib/shared/images.js')>('#lib/shared/images.js');
+        expect(actual).toBe(20 * 1024 * 1024);
+    });
+
+    // Just below the limit (so multipart framing pushes the body over it) and at the exact limit.
+    it.each([LIMIT - 100, MAX_WINE_IMAGE_BYTES])(
         'takes an image of %i bytes, which the form around it may push over the limit',
         async (size) => {
             const bytes = Buffer.alloc(size);

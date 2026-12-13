@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
+import { MAX_ZIP_UNCOMPRESSED_BYTES } from '#lib/server/zip-limits.js';
 
 /**
  * Largest zip upload accepted by the restore and import routes. A backup that the server already
@@ -22,10 +23,6 @@ export async function writeZipUpload(upload: ReadableStream<Uint8Array>, tempFil
 
 // A backup holds one database and one file per wine image: a few thousand entries for a large cellar.
 const MAX_ZIP_ENTRIES = 10_000;
-// A backup is mostly images, which are already compressed, plus a database of a few MB, so it
-// inflates to little more than its own size: this lets backups of up to about 2 GB through, and
-// stops a zip bomb before it fills the disk.
-const MAX_ZIP_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024;
 
 /** The archive cannot be used: corrupt, unsafe entry name, or over a limit. Routes answer 400. */
 export class InvalidZipError extends Error {}

@@ -1,10 +1,18 @@
 import fs, { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createDeflateRaw } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildZip, type ZipEntry } from '../../test/zip';
 import { extractZip, InvalidZipError, withinExtractionLimits } from './zip';
+
+// Lower the uncompressed ceiling in this suite so zip-bomb tests exercise the exact same guard in
+// milliseconds with a few KiB instead of deflating 2 GiB of zeros.
+const { LIMIT } = vi.hoisted(() => ({ LIMIT: 64 * 1024 }));
+
+vi.mock('#lib/server/zip-limits.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#lib/server/zip-limits.js')>()),
+    MAX_ZIP_UNCOMPRESSED_BYTES: LIMIT
+}));
 
 let tempDir: string;
 let destDir: string;
@@ -48,29 +56,6 @@ function watchDescriptors(file: string): () => boolean {
         opened.every((fd) => close.mock.calls.some(([closed]) => closed === fd));
 }
 
-/** Real deflate data for `size` zeros, built in chunks so that the zeros never sit in memory. */
-function deflateZeros(size: number): Promise<Buffer> {
-    return new Promise((resolve, reject) => {
-        const chunks: Buffer[] = [];
-        const deflate = createDeflateRaw({ level: 1 });
-        deflate.on('data', (chunk: Buffer) => chunks.push(chunk));
-        deflate.on('end', () => resolve(Buffer.concat(chunks)));
-        deflate.on('error', reject);
-
-        const block = Buffer.alloc(64 * 1024 * 1024);
-        let remaining = size;
-        const writeMore = () => {
-            while (remaining > 0) {
-                const chunk = block.subarray(0, Math.min(block.length, remaining));
-                remaining -= chunk.length;
-                if (!deflate.write(chunk)) return deflate.once('drain', writeMore);
-            }
-            deflate.end();
-        };
-        writeMore();
-    });
-}
-
 describe('extractZip', () => {
     it('extracts the accepted files, keeping their folders, and skips the rest', async () => {
         const zipPath = writeZip([
@@ -101,12 +86,15 @@ describe('extractZip', () => {
         }
     );
 
-    // Deflating 2 GiB takes about a second here; the margin is for slow CI runners.
-    it('refuses a zip bomb before inflating it', { timeout: 60_000 }, async () => {
-        const size = 2 * 1024 * 1024 * 1024 + 1;
-        const zipPath = writeZip([
-            { name: 'cellar.db', compressed: await deflateZeros(size), uncompressedSize: size }
-        ]);
+    it('keeps the production uncompressed limit at 2 GiB', async () => {
+        const { MAX_ZIP_UNCOMPRESSED_BYTES } = await vi.importActual<
+            typeof import('#lib/server/zip-limits.js')
+        >('#lib/server/zip-limits.js');
+        expect(MAX_ZIP_UNCOMPRESSED_BYTES).toBe(2 * 1024 * 1024 * 1024);
+    });
+
+    it('refuses a zip bomb before inflating it', async () => {
+        const zipPath = writeZip([{ name: 'cellar.db', data: Buffer.alloc(LIMIT + 1) }]);
 
         await expect(extractZip(zipPath, destDir, acceptAll)).rejects.toThrow(
             /too large once uncompressed/
@@ -116,8 +104,8 @@ describe('extractZip', () => {
 
     // The sizes are only announced: the limit refuses the archive before reading any entry.
     it('adds up the sizes of all entries, extracted or not, against the limit', async () => {
-        // Each under the 2 GiB limit, together over it.
-        const declared = 1_200_000_000;
+        // Each under the limit, together over it.
+        const declared = Math.floor(LIMIT * 0.6);
         const zipPath = writeZip([
             { name: 'one.bin', data: Buffer.from('x'), uncompressedSize: declared },
             { name: 'two.bin', data: Buffer.from('x'), uncompressedSize: declared }
@@ -196,7 +184,7 @@ describe('withinExtractionLimits', () => {
     it('tells whether extractZip would take the zip, without extracting anything', async () => {
         await expect(withinExtractionLimits(writeZip(entries(10_000)))).resolves.toBe(true);
         await expect(withinExtractionLimits(writeZip(entries(10_001)))).resolves.toBe(false);
-        const declared = 1_200_000_000;
+        const declared = Math.floor(LIMIT * 0.6);
         const tooLarge = writeZip([
             { name: 'cellar.db', data: Buffer.from('x'), uncompressedSize: declared },
             { name: 'images/a.jpg', data: Buffer.from('x'), uncompressedSize: declared }

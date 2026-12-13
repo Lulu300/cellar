@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { migrateSchema, openDatabase } from '#lib/server/db/connection.js';
 import { scratchFolder } from './scratch.js';
@@ -28,9 +28,14 @@ type JournalEntry = { idx: number; version: string; when: number; tag: string; b
 /** A copy of the migrations, whose journal `edit` changes. */
 function copyMigrations(edit: (entries: JournalEntry[], folder: string) => JournalEntry[]): string {
     const folder = scratchFolder('migrations-');
-    cpSync('drizzle', folder, { recursive: true });
-    const journalPath = path.join(folder, 'meta', '_journal.json');
-    const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
+    for (const file of readdirSync('drizzle')) {
+        if (file.endsWith('.sql'))
+            copyFileSync(path.join('drizzle', file), path.join(folder, file));
+    }
+    const metaDir = path.join(folder, 'meta');
+    mkdirSync(metaDir);
+    const journalPath = path.join(metaDir, '_journal.json');
+    const journal = JSON.parse(readFileSync(path.join('drizzle', 'meta', '_journal.json'), 'utf8'));
     journal.entries = edit(journal.entries, folder);
     writeFileSync(journalPath, JSON.stringify(journal));
     return folder;

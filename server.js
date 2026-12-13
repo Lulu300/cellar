@@ -180,9 +180,9 @@ async function serveUploadedImage(req, res, pathname) {
 
         // Stream directly to Node's ServerResponse via pipeline so large images are never buffered
         // in RAM and a dropped client connection closes the file cleanly without an uncaught error.
+        res.writeHead(200, headers);
         const stream = handle.createReadStream();
         handedToStream = true;
-        res.writeHead(200, headers);
         pipeline(stream, res, () => {});
     } finally {
         if (!handedToStream) {
@@ -258,8 +258,16 @@ function appendVary(res, token) {
 function applyHeaders(res, headers) {
     if (!headers) return;
     if (Array.isArray(headers)) {
+        const seen = new Set();
         for (let i = 0; i + 1 < headers.length; i += 2) {
-            res.setHeader(headers[i], headers[i + 1]);
+            const name = String(headers[i]);
+            const key = name.toLowerCase();
+            if (seen.has(key)) {
+                res.appendHeader(name, headers[i + 1]);
+            } else {
+                seen.add(key);
+                res.setHeader(name, headers[i + 1]);
+            }
         }
         return;
     }
@@ -283,8 +291,8 @@ function chunkByteLength(chunk, encoding) {
 
 function shouldCompressResponse(res, knownLength) {
     const status = res.statusCode;
-    if (status < 200 || status === 204 || status === 304) return false;
-    if (res.getHeader('content-encoding')) return false;
+    if (status < 200 || status === 204 || status === 206 || status === 304) return false;
+    if (res.getHeader('content-encoding') || res.getHeader('content-range')) return false;
     const cacheControl = res.getHeader('cache-control');
     if (cacheControl && /(?:^|,)\s*no-transform\b/i.test(String(cacheControl))) return false;
     if (!isCompressibleContentType(res.getHeader('content-type'))) return false;
@@ -325,8 +333,9 @@ function attachCompression(req, res, pathname) {
     let pendingStatus = 200;
     let pendingMessage;
     let decided = false;
+    let ended = false;
+    let forwardingDrain = false;
     let compressor = null;
-    let endCallback;
 
     function flushPendingHead() {
         if (!writeHeadCalled) return;
@@ -360,21 +369,36 @@ function attachCompression(req, res, pathname) {
         compressor = stream;
 
         stream.on('data', (chunk) => {
+            if (res.destroyed) {
+                stream.destroy();
+                return;
+            }
             if (!origWrite(chunk)) stream.pause();
         });
-        res.on('drain', () => stream.resume());
-        stream.on('drain', () => res.emit('drain'));
-        stream.on('end', () => {
-            if (endCallback) origEnd(endCallback);
-            else origEnd();
+        res.on('drain', () => {
+            if (!forwardingDrain && !res.writableNeedDrain) stream.resume();
         });
-        stream.on('error', (error) => res.destroy(error));
+        stream.on('drain', () => {
+            forwardingDrain = true;
+            try {
+                res.emit('drain');
+            } finally {
+                forwardingDrain = false;
+            }
+        });
+        stream.on('end', () => {
+            if (!res.destroyed && !res.writableEnded) origEnd();
+        });
+        stream.on('error', () => res.destroy());
         res.once('close', () => {
             if (!res.writableEnded) stream.destroy();
         });
     }
 
     res.writeHead = function writeHead(statusCode, statusMessage, headers) {
+        if (statusCode < 200) {
+            return origWriteHead(statusCode, statusMessage, headers);
+        }
         if (decided) {
             return origWriteHead(statusCode, statusMessage, headers);
         }
@@ -388,6 +412,9 @@ function attachCompression(req, res, pathname) {
             applyHeaders(res, statusMessage);
         }
         writeHeadCalled = true;
+        if (!shouldCompressResponse(res, null)) {
+            decide(null);
+        }
         return res;
     };
 
@@ -406,22 +433,33 @@ function attachCompression(req, res, pathname) {
             if (chunkEncoding !== undefined) return origWrite(chunk, chunkEncoding, cb);
             return origWrite(chunk, cb);
         }
+        if (compressor.destroyed || res.destroyed || ended) return false;
         if (chunkEncoding !== undefined) return compressor.write(chunk, chunkEncoding, cb);
         return compressor.write(chunk, cb);
     };
 
     res.end = function end(rawChunk, rawEncoding, rawCb) {
         const { chunk, encoding: chunkEncoding, cb } = parseWriteArgs(rawChunk, rawEncoding, rawCb);
+        const hasChunk = chunk !== undefined && chunk !== null;
         if (!decided) {
-            decide(chunkByteLength(chunk, chunkEncoding));
+            decide(hasChunk ? chunkByteLength(chunk, chunkEncoding) : 0);
         }
         if (!compressor) {
-            if (chunk === undefined) return origEnd(cb);
+            if (!hasChunk) return origEnd(cb);
             if (chunkEncoding !== undefined) return origEnd(chunk, chunkEncoding, cb);
             return origEnd(chunk, cb);
         }
-        endCallback = cb;
-        if (chunk === undefined) compressor.end();
+        if (compressor.destroyed || res.destroyed) return res;
+        if (ended) {
+            if (cb) {
+                if (res.writableFinished) queueMicrotask(cb);
+                else res.once('finish', cb);
+            }
+            return res;
+        }
+        ended = true;
+        if (cb) res.once('finish', cb);
+        if (!hasChunk) compressor.end();
         else if (chunkEncoding !== undefined) compressor.end(chunk, chunkEncoding);
         else compressor.end(chunk);
         return res;
@@ -468,7 +506,7 @@ server.on('request', (req, res) => {
     if (isSafeRead && pathname.startsWith(IMAGES_URL_PATH)) {
         serveUploadedImage(req, res, pathname).catch(() => {
             if (!res.headersSent && !res.destroyed && !res.writableEnded) {
-                res.writeHead(500).end('Internal Server Error');
+                res.writeHead(500).end(req.method === 'HEAD' ? undefined : 'Internal Server Error');
             } else {
                 res.destroy();
             }

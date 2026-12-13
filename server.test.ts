@@ -23,6 +23,7 @@ const stubBuild = `
 import http from 'node:http';
 import zlib from 'node:zlib';
 export const seenRequests = [];
+export const endCallbacks = [];
 const largeJson = ${JSON.stringify(largeJsonPayload)};
 const largeHtml = ${JSON.stringify(largeHtmlPayload)};
 const largeSvg = ${JSON.stringify(largeSvgPayload)};
@@ -92,6 +93,47 @@ export const server = http.createServer(options, (req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(largeJson);
     } else if (req.url === '/empty-204') {
         res.writeHead(204, { 'Content-Type': 'application/json' }).end();
+    } else if (req.url === '/partial-206') {
+        res.writeHead(206, {
+            'Content-Type': 'text/plain',
+            'Content-Range': 'bytes 0-1535/4096'
+        });
+        res.end('p'.repeat(1536));
+    } else if (req.url === '/array-headers') {
+        res.writeHead(200, [
+            'Content-Type',
+            'application/json',
+            'Set-Cookie',
+            'a=1',
+            'set-cookie',
+            'b=2'
+        ]);
+        res.end(largeJson);
+    } else if (req.url === '/events-delayed') {
+        // Non-compressible writeHead must forward to Node right away (headersSent === true).
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
+        if (!res.headersSent) throw new Error('Expected SSE headers to be sent immediately');
+        res.flushHeaders();
+        setTimeout(() => {
+            if (!res.destroyed) res.end('data: delayed\\n\\n');
+        }, 500);
+    } else if (req.url === '/stream-disconnect') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        let count = 0;
+        const timer = setInterval(() => {
+            count++;
+            res.write('chunk-'.repeat(400) + count + '\\n');
+            if (count >= 6) {
+                clearInterval(timer);
+                res.end();
+            }
+        }, 15);
+    } else if (req.url === '/repeated-end') {
+        endCallbacks.length = 0;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.write(largeJson);
+        res.end(null, () => endCallbacks.push('first'));
+        res.end(() => endCallbacks.push('second'));
     } else {
         // adapter-node's answer to a request it cannot read.
         res.statusCode = 400;
@@ -105,6 +147,7 @@ let folder: string;
 let base: string;
 let server: Server;
 let seenRequests: string[];
+let endCallbacks: string[];
 
 beforeAll(async () => {
     folder = mkdtempSync(path.join(tmpdir(), 'cellar-server-'));
@@ -112,7 +155,7 @@ beforeAll(async () => {
     writeFileSync(path.join(folder, 'build', 'index.js'), stubBuild);
     copyFileSync('server.js', path.join(folder, 'server.js'));
     await import(path.join(folder, 'server.js'));
-    ({ server, seenRequests } = await import(path.join(folder, 'build', 'index.js')));
+    ({ server, seenRequests, endCallbacks } = await import(path.join(folder, 'build', 'index.js')));
     if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
     const address = server.address();
     if (typeof address !== 'object' || address === null) throw new Error('Not listening');
@@ -463,6 +506,84 @@ describe('server.js', () => {
                 expect(res.status, route).toBe(200);
                 expect(res.headers['content-encoding'], route).toBeUndefined();
             }
+
+            const partial = await requestRaw('/partial-206', {
+                headers: { 'Accept-Encoding': 'br, gzip' }
+            });
+            expect(partial.status).toBe(206);
+            expect(partial.headers['content-encoding']).toBeUndefined();
+            expect(partial.body.byteLength).toBe(1536);
+        });
+
+        it('preserves duplicate array-form writeHead headers and flushes SSE headers immediately', async () => {
+            const arrayRes = await requestRaw('/array-headers', {
+                headers: { 'Accept-Encoding': 'gzip' }
+            });
+            expect(arrayRes.status).toBe(200);
+            expect(arrayRes.headers['content-encoding']).toBe('gzip');
+            expect(arrayRes.headers['set-cookie']).toEqual(['a=1', 'b=2']);
+            expect(zlib.gunzipSync(arrayRes.body).toString('utf8')).toBe(largeJsonPayload);
+
+            // SSE headers must arrive right away without waiting for the 500 ms body chunk.
+            const { port } = new URL(base);
+            const headersElapsedMs = await new Promise<number>((resolve, reject) => {
+                const started = Date.now();
+                const req = http.request(
+                    {
+                        host: '127.0.0.1',
+                        port: Number(port),
+                        path: '/events-delayed',
+                        headers: { 'Accept-Encoding': 'br, gzip' }
+                    },
+                    (res) => {
+                        const elapsed = Date.now() - started;
+                        expect(res.statusCode).toBe(200);
+                        expect(res.headers['content-encoding']).toBeUndefined();
+                        res.destroy();
+                        resolve(elapsed);
+                    }
+                );
+                req.on('error', reject);
+                req.end();
+            });
+            expect(headersElapsedMs).toBeLessThan(300);
+        });
+
+        it('handles abrupt client disconnects mid-stream and repeated res.end() calls safely', async () => {
+            const { port } = new URL(base);
+            await new Promise<void>((resolve, reject) => {
+                const req = http.request(
+                    {
+                        host: '127.0.0.1',
+                        port: Number(port),
+                        path: '/stream-disconnect',
+                        headers: { 'Accept-Encoding': 'gzip' }
+                    },
+                    (res) => {
+                        res.once('data', () => {
+                            req.destroy();
+                            resolve();
+                        });
+                    }
+                );
+                req.on('error', (err: NodeJS.ErrnoException) => {
+                    if (err.code === 'ECONNRESET') resolve();
+                    else reject(err);
+                });
+                req.end();
+            });
+
+            // Give the stub interval time to finish writing after the client disconnected.
+            await new Promise((resolve) => setTimeout(resolve, 150));
+
+            // Server stays alive and serves subsequent compressed requests cleanly.
+            const repeated = await requestRaw('/repeated-end', {
+                headers: { 'Accept-Encoding': 'gzip' }
+            });
+            expect(repeated.status).toBe(200);
+            expect(repeated.headers['content-encoding']).toBe('gzip');
+            expect(zlib.gunzipSync(repeated.body).toString('utf8')).toBe(largeJsonPayload);
+            expect(endCallbacks).toEqual(['first', 'second']);
         });
     });
 });

@@ -3541,7 +3541,7 @@
         "tags": [
           "Statistics and shortage"
         ],
-        "summary": "The statistics of the cellar",
+        "summary": "Cellar statistics including counts by valuation source and bottles without a price",
         "operationId": "getStatistics",
         "security": [],
         "responses": {

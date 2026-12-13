@@ -1299,7 +1299,9 @@ Gives the figures of the statistics page.
   - `valueStats`: `totalPurchaseValue` (sum of the purchase prices), `totalCurrentValue` (sum of the
     current values), `totalHybridValue` (sum of each bottle's current value, else its purchase
     price), `avgPurchasePrice` and `avgCurrentValue` (averages over the bottles that have one,
-    `null` when none does).
+    `null` when none does). Each available bottle contributes to exactly one count:
+    `currentValueCount` when its current value is known, `purchasePriceOnlyCount` when only its
+    purchase price is known, or `unpricedCount` when neither is known. Zero is a known value.
   - `bottlesByAvailability`: `[{ "availability", "count" }]`, over every bottle.
   - `winesByType` (`type`), `winesByColor` (`color`, and its colour value `hex`):
     `[{ <name>, "count" }]`; `winesByColor` by name, upper case before lower case.
@@ -1322,6 +1324,9 @@ Gives the figures of the statistics page.
     "totalPurchaseValue": 50,
     "totalCurrentValue": 50,
     "totalHybridValue": 70,
+    "currentValueCount": 1,
+    "purchasePriceOnlyCount": 1,
+    "unpricedCount": 0,
     "avgPurchasePrice": 25,
     "avgCurrentValue": 50
   },
@@ -2751,7 +2756,8 @@ The tools that read:
   - **Answer:** `{ "bottles" }`: bottles as in `get_wine`, each with its `wine` (`id`, `name`,
     `producer`, `color`, `type`): the code as given, then in other capitals, then the codes that
     end with it. `bottles` is empty when none has it.
-- `get_statistics`: no parameters; the answer of [`GET /api/statistics`](#get-apistatistics).
+- `get_statistics` takes no parameters and returns the answer of [`GET /api/statistics`](#get-apistatistics),
+  including how many bottles contribute to the cellar value and how many lack a price.
 - `list_bottles`: the bottles of the whole cellar, or of one case, by availability, by day and by
   optimum year: what is in case B2, what was drunk this month, what is out of the cellar, what was
   bought last year, what is at its best now.

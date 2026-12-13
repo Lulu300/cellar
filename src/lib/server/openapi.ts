@@ -295,7 +295,8 @@ const operations: Record<string, Operation> = {
 
     'GET /api/statistics': {
         tag: 'statistics',
-        summary: 'The statistics of the cellar',
+        summary:
+            'Cellar statistics including counts by valuation source and bottles without a price',
         answers: ok
     },
     'GET /api/wine-shortage': {

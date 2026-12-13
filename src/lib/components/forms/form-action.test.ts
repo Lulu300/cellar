@@ -19,7 +19,7 @@ type Callback = (opts: { result: unknown }) => Promise<void>;
 
 /** A field of the form that FormField marked in error. */
 function fieldInError() {
-    return { focus: vi.fn(), scrollIntoView: vi.fn() };
+    return { focus: vi.fn(), scrollIntoView: vi.fn(), closest: vi.fn() };
 }
 
 /**
@@ -235,6 +235,33 @@ describe('FormAction', () => {
         expect(formElement.querySelector).toHaveBeenCalledWith('[aria-invalid="true"]');
         expect(field.focus).toHaveBeenCalledWith({ preventScroll: true });
         expect(field.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+    });
+
+    it('opens the drinking window before focusing its year on a rejected range', async () => {
+        const { action } = bottleAction();
+        const field = fieldInError();
+        const section = { open: false };
+        field.closest.mockReturnValue(section);
+        field.focus.mockImplementation(() => expect(section.open).toBe(true));
+        const { callback } = await submit(
+            action,
+            {
+                ...bottle,
+                drinkFrom: '2031',
+                drinkBefore: '2029'
+            },
+            '',
+            field
+        );
+        await callback!({
+            result: {
+                type: 'failure',
+                status: 422,
+                data: { error: { code: 'window_ends_before_start', message: 'Reversed' } }
+            }
+        });
+        expect(action.errors.drinkFrom).toBe(m['errors.window_ends_before_start']());
+        expect(field.focus).toHaveBeenCalledOnce();
     });
 
     it('brings the first field in error into view after a refusal of the server', async () => {

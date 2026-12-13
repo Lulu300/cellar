@@ -1,3 +1,4 @@
+import { caseOptions } from './bottle-options.js';
 import { request } from '#lib/api/client.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { Jsonified, StorageCase, StorageContainer } from '#lib/shared/dto.js';
@@ -17,11 +18,14 @@ export class CaseLoads {
 
     async load() {
         try {
-            [this.cases, this.#containers, this.#occupancy] = await Promise.all([
+            const [cases, containers, occupancy] = await Promise.all([
                 request<Jsonified<StorageCase>[]>('/api/storage-cases'),
                 request<Jsonified<StorageContainer>[]>('/api/storage-containers'),
                 request<Record<string, number>>('/api/storage-occupancy')
             ]);
+            this.cases = caseOptions(cases, containers);
+            this.#containers = containers;
+            this.#occupancy = occupancy;
         } catch {
             toasts.add(m['bottles.cases_not_loaded'](), 'error', 5000);
         } finally {

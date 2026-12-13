@@ -5,6 +5,8 @@ import {
     filterToDrink,
     groupByWine,
     readToDrinkQuery,
+    selectionScope,
+    pickingOrder,
     shownFilters,
     toDrinkParams,
     type ToDrinkBottle
@@ -234,5 +236,31 @@ describe('groupByWine', () => {
             bottle('b', 'late', margaux)
         ]);
         expect(rows.map((row) => row.count)).toEqual([1, 1]);
+    });
+});
+
+describe('reviewing the selection', () => {
+    it('separates bottles excluded by filters from matching ones on other pages', () => {
+        const a = bottle('a', 'late', margaux);
+        const b = bottle('b', 'late', margaux);
+        const c = bottle('c', 'ready', margaux);
+        const d = bottle('d', 'ready', meursault);
+        const { hidden, otherPages } = selectionScope([a, b, c, d], [a, b, c], [a, b]);
+        expect([...hidden]).toEqual(['d']);
+        expect([...otherPages]).toEqual(['c']);
+    });
+
+    it('follows the storage map by container and case position, unplaced bottles last', () => {
+        const placed = (name: string, container: string, position: number) => ({
+            ...bottle(name, 'ready', margaux),
+            storageCase: { name, position, container: { name: container } }
+        });
+        const choices = [
+            { ...bottle('none', 'late', margaux), storageCase: null },
+            placed('B1', 'B', 0),
+            placed('A10', 'Column A', 9),
+            placed('A2', 'Column A', 1)
+        ];
+        expect(ids(choices.toSorted(pickingOrder))).toEqual(['A2', 'A10', 'B1', 'none']);
     });
 });

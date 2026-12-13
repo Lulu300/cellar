@@ -30,6 +30,7 @@
     let {
         wine,
         bottles,
+        matchCount,
         imageUrl,
         showImage,
         onEdit,
@@ -40,6 +41,7 @@
         wine: Wine;
         /** Its bottles still owned, the only ones that the list loads. */
         bottles: WineGroupDTO['bottles'];
+        matchCount: number | null;
         imageUrl: string | undefined;
         showImage: boolean;
         onEdit: (wine: Wine) => void;
@@ -154,7 +156,13 @@
         {wine.description || m['wines.no_description_available']()}
     </p>
 
-    <div class="mt-auto flex items-center gap-1 border-t pt-2">
+    {#if matchCount !== null}
+        <p class="text-sm font-medium text-primary-text">
+            {m['wines.matches']({ count: matchCount, total: summary.bottleCount })}
+        </p>
+    {/if}
+
+    <div class="mt-auto flex flex-wrap items-center gap-1 border-t pt-2">
         <Button
             variant="secondary"
             class="relative z-10"

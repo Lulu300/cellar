@@ -134,6 +134,9 @@ export const statistics = z.strictObject({
         totalPurchaseValue: z.number(),
         totalCurrentValue: z.number(),
         totalHybridValue: z.number(),
+        currentValueCount: count,
+        purchasePriceOnlyCount: count,
+        unpricedCount: count,
         avgPurchasePrice: amount,
         avgCurrentValue: amount
     }),

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import FormField from '#lib/components/forms/FormField.svelte';
     import OptionSelect from '#lib/components/forms/OptionSelect.svelte';
     import { Label } from '#lib/components/ui/label/index.js';
     import { m } from '#lib/paraglide/messages.js';
@@ -15,6 +16,8 @@
         value = $bindable(),
         legend,
         start = false,
+        error,
+        onChange,
         disabled = false
     }: {
         value: string;
@@ -22,6 +25,8 @@
         legend: string;
         /** The start of a window, whose year alone begins in January. */
         start?: boolean;
+        error?: string;
+        onChange?: () => void;
         disabled?: boolean;
     } = $props();
 
@@ -64,16 +69,22 @@
 <fieldset class="space-y-2">
     <legend class="mb-2 text-sm font-medium leading-none">{legend}</legend>
     <div class="grid grid-cols-2 gap-3">
-        <div class="space-y-2">
-            <Label for="{id}-year">{m['drinking.year']()}</Label>
-            <OptionSelect id="{id}-year" bind:value={year} options={years} {disabled} />
-        </div>
+        <FormField id="{id}-year" label={m['drinking.year']()} {error}>
+            <OptionSelect
+                id="{id}-year"
+                bind:value={year}
+                options={years}
+                {disabled}
+                onValueChange={onChange}
+            />
+        </FormField>
         <div class="space-y-2">
             <Label for="{id}-month">{m['drinking.month']()}</Label>
             <OptionSelect
                 id="{id}-month"
                 bind:value={month}
                 options={months}
+                onValueChange={onChange}
                 disabled={disabled || !year}
             />
         </div>

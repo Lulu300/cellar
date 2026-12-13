@@ -16,6 +16,7 @@
         editDefinition = null,
         draft,
         duplicateMode = false,
+        firstBottle = false,
         imageUrl,
         onSaved
     }: {
@@ -23,6 +24,7 @@
         editDefinition?: WineFormSource | null;
         draft?: WineDraft;
         duplicateMode?: boolean;
+        firstBottle?: boolean;
         /** The URL of the image of `editDefinition` or `draft`, for its preview. */
         imageUrl?: string;
         /** Called once the dialog has closed on the wine saved, with whether to add a bottle to it. */
@@ -53,6 +55,7 @@
             wine={editDefinition}
             {draft}
             duplicate={duplicateMode}
+            {firstBottle}
             {imageUrl}
             onSaved={saved}
             onCancel={() => (open = false)}

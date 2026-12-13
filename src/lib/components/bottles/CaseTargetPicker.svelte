@@ -99,7 +99,10 @@
         {/if}
         <div class="flex items-start gap-2">
             <Select.Root type="single" bind:value={caseId} disabled={disabled || loads.loading}>
-                <Select.Trigger id="{id}-case" class="flex-1 w-full">
+                <Select.Trigger
+                    id="{id}-case"
+                    class="flex-1 w-full min-w-0 data-[size=default]:h-auto min-h-9 whitespace-normal wrap-anywhere"
+                >
                     {#if target}
                         {target.name}
                     {:else}
@@ -126,7 +129,7 @@
                                     disabled={unavailable}
                                     aria-disabled={unavailable}
                                 >
-                                    <span class="flex-1">{storageCase.name}</span>
+                                    <span class="flex-1 wrap-anywhere">{storageCase.name}</span>
                                     <span class="text-xs text-muted-foreground">
                                         {#if storageCase.id === leaving?.caseId}
                                             {m['admin.current_storage_case']()}

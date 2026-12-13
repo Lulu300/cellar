@@ -5,12 +5,9 @@ import { useLocale } from '../../../test/locale';
 import WineListToolbar from './WineListToolbar.svelte';
 
 describe('WineListToolbar', () => {
-    it('names the number field of the bottle count filter after its mode', () => {
+    it('shows matching bottles as well as the total of the filtered wines', () => {
         useLocale('fr');
-        const query = readWineListQuery([
-            ['bottles', 'at_least'],
-            ['count', '3']
-        ]);
+        const query = readWineListQuery([['origin', 'fair']]);
 
         const { body } = render(WineListToolbar, {
             props: {
@@ -18,13 +15,14 @@ describe('WineListToolbar', () => {
                 onChange: () => {},
                 wineCount: 1,
                 bottleCount: 3,
+                matchCount: 1,
                 outOfCellarCount: 0,
                 view: 'cards',
                 showImages: false
             }
         });
 
-        const field = body.match(/<input[^>]*type="number"[^>]*>/)?.[0];
-        expect(field).toContain('aria-label="Au moins ce nombre de bouteilles"');
+        expect(body).toContain('1 vin (3 bouteilles au total)');
+        expect(body).toContain('1 correspondance sur 3');
     });
 });

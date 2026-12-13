@@ -9,11 +9,34 @@
     let {
         drinkFrom = $bindable(),
         drinkBefore = $bindable(),
-        disabled = false
-    }: { drinkFrom: string; drinkBefore: string; disabled?: boolean } = $props();
+        disabled = false,
+        fromError,
+        beforeError,
+        onChange
+    }: {
+        drinkFrom: string;
+        drinkBefore: string;
+        disabled?: boolean;
+        fromError?: string;
+        beforeError?: string;
+        onChange?: () => void;
+    } = $props();
 </script>
 
 <div class="space-y-3">
-    <YearMonthFields bind:value={drinkFrom} legend={m['drinking.from']()} start {disabled} />
-    <YearMonthFields bind:value={drinkBefore} legend={m['drinking.before_end']()} {disabled} />
+    <YearMonthFields
+        bind:value={drinkFrom}
+        error={fromError}
+        {onChange}
+        legend={m['drinking.from']()}
+        start
+        {disabled}
+    />
+    <YearMonthFields
+        bind:value={drinkBefore}
+        error={beforeError}
+        {onChange}
+        legend={m['drinking.before_end']()}
+        {disabled}
+    />
 </div>

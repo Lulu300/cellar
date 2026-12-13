@@ -67,6 +67,32 @@ describe('GET /api/statistics', () => {
         );
     });
 
+    it('assigns each bottle in the cellar to one valuation source, including gifts worth zero', async () => {
+        await insertBottles(definitionId, [
+            { currentValue: 0, purchasePrice: 45 },
+            { purchasePrice: 0 },
+            { purchasePrice: 25 },
+            {},
+            { availability: 'out_of_cellar', currentValue: 30 },
+            { availability: 'consumed' }
+        ]);
+        const response = await GET(
+            fakeEvent<Parameters<typeof GET>[0]>({ path: '/api/statistics' })
+        );
+        const { valueStats, totalStats } = await response.json();
+        expect(valueStats).toMatchObject({
+            totalHybridValue: 25,
+            currentValueCount: 1,
+            purchasePriceOnlyCount: 2,
+            unpricedCount: 1
+        });
+        expect(
+            valueStats.currentValueCount +
+                valueStats.purchasePriceOnlyCount +
+                valueStats.unpricedCount
+        ).toBe(totalStats.totalBottles);
+    });
+
     // The pie of the colours draws each in its colour value, in the order of their names.
     it('gives each colour its colour value, by name', async () => {
         // An id sorting first, so that an order by id would put White first.

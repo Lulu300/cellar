@@ -56,14 +56,17 @@
     let selectedBarcode = $state('');
 
     // Bottles section state
-    let showAvailableBottles = $state(true); // Default to shown
+    let showStock = $state(true); // Default to shown
     let showConsumedBottles = $state(false);
 
     // The bottle whose status changes, while its dialog is open
     let statusBottle = $state.raw<Bottle | null>(null);
 
     // Separate bottles by availability status
-    const availableBottles = $derived(ownedBottles(bottles));
+    const stock = $derived(ownedBottles(bottles));
+    const inCellar = $derived(
+        stock.filter((bottle) => bottle.availability === BottleAvailability.AVAILABLE).length
+    );
     const consumedBottles = $derived(
         sortBottles(
             bottles.filter((bottle) => bottle.availability === BottleAvailability.CONSUMED),
@@ -71,7 +74,7 @@
         )
     );
 
-    const vintages = $derived(vintageRange(availableBottles));
+    const vintages = $derived(vintageRange(stock));
 
     const locations = $derived(storageLocations(bottles));
 
@@ -340,7 +343,14 @@
     <Card>
         <CardHeader>
             <CardTitle class="flex flex-wrap items-center justify-between gap-2">
-                <span>{m['common.available_bottles']()} ({availableBottles.length})</span>
+                <div class="space-y-1">
+                    <span>{m['wine_details.in_stock']({ count: stock.length })}</span>
+                    <p class="text-sm font-normal text-muted-foreground">
+                        {m['common.n_in_cellar']({ count: inCellar })} · {m[
+                            'wines.out_of_cellar_link'
+                        ]({ count: stock.length - inCellar })}
+                    </p>
+                </div>
                 <div class="flex flex-wrap gap-2 ml-auto">
                     {#if auth.isAuthenticated}
                         <Button
@@ -351,31 +361,27 @@
                             {m['wine_details.add_bottle']()}
                         </Button>
                     {/if}
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        onclick={() => (showAvailableBottles = !showAvailableBottles)}
-                    >
-                        {showAvailableBottles
-                            ? m['wine_details.hide_available']()
-                            : m['wine_details.show_available']()}
+                    <Button size="sm" variant="outline" onclick={() => (showStock = !showStock)}>
+                        {showStock
+                            ? m['wine_details.hide_stock']()
+                            : m['wine_details.show_stock']()}
                     </Button>
                 </div>
             </CardTitle>
         </CardHeader>
-        {#if showAvailableBottles}
+        {#if showStock}
             <CardContent>
-                {#if availableBottles.length > 0}
+                {#if stock.length > 0}
                     <div
                         class="grid grid-cols-[repeat(auto-fill,minmax(min(14rem,100%),1fr))] gap-4"
                     >
-                        {#each availableBottles as bottle (bottle.id)}
+                        {#each stock as bottle (bottle.id)}
                             {@render card(bottle)}
                         {/each}
                     </div>
                 {:else}
                     <p class="text-muted-foreground text-center py-8">
-                        {m['wine_details.no_available_bottles']()}
+                        {m['wine_details.no_stock']()}
                     </p>
                 {/if}
             </CardContent>

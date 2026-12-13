@@ -43,9 +43,11 @@
     // dialogs already open: a list's dialog that asks for the code, or a 401 inside a dialog, finds
     // it above rather than hidden under them (same z-index, the later portal wins).
     let opened = $state(0);
+    let afterLogin: (() => void) | undefined;
 
     /** Opens the dialog, with a notice such as why the session ended. */
-    export function show(notice = '') {
+    export function show(notice = '', openEditor?: () => void) {
+        afterLogin = openEditor;
         loginCode = '';
         confirmCode = '';
         setupToken = '';
@@ -54,11 +56,14 @@
         open = true;
     }
 
-    onMount(() => registerLoginDialog(() => show()));
+    onMount(() => registerLoginDialog((openEditor) => show('', openEditor)));
 
     // Escape, the close button and Cancel all close the dialog through here, not a login.
     function handleOpenChange(isOpen: boolean) {
-        if (!isOpen && !auth.isAuthenticated) oncancel();
+        if (!isOpen && !auth.isAuthenticated) {
+            afterLogin = undefined;
+            oncancel();
+        }
     }
 
     async function handleLogin() {
@@ -133,7 +138,11 @@
         // /wines?login. The ?login that may have opened the dialog goes too.
         const url = new URL(page.url.href);
         url.searchParams.delete('login');
-        goto(url, { replace: true, reset: false, refreshAll: true });
+        const openEditor = afterLogin;
+        afterLogin = undefined;
+        goto(url, { replace: true, reset: false, refreshAll: true }).then(() => {
+            if (auth.isAuthenticated && page.url.pathname === url.pathname) openEditor?.();
+        });
     }
 
     function submit(event: SubmitEvent) {

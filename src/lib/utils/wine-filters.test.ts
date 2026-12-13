@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
     filterWines,
     matchesBottleCount,
-    matchesOrigin,
-    matchesVintage,
+    matchingBottles,
+    emptyWineFilters,
     readWineListQuery,
     wineListParams
 } from './wine-filters';
@@ -19,23 +19,27 @@ const consumed = (vintage: number | null, originId = 'cellar-shop') => ({
 });
 
 describe('the filters of the wine list', () => {
+    const matches = (bottles: ReturnType<typeof owned>[], query: string) =>
+        matchingBottles(bottles, readWineListQuery(new URLSearchParams(query)))?.length ?? null;
+
     it('match a vintage only on a bottle still owned', () => {
         const bottles = [owned(2015), consumed(2010)];
-        expect(matchesVintage(bottles, 'range', 2014, 2016)).toBe(true);
-        expect(matchesVintage(bottles, 'range', 2009, 2011)).toBe(false);
-        expect(matchesVintage([owned(2015), consumed(null)], 'no_vintage', null, null)).toBe(false);
+        expect(matches(bottles, 'vintage=range&from=2014&to=2016')).toBe(1);
+        expect(matches(bottles, 'vintage=range&from=2009&to=2011')).toBe(0);
+        expect(matches([owned(2015), consumed(null)], 'vintage=no_vintage')).toBe(0);
     });
 
     it('leave an open range bound open', () => {
-        expect(matchesVintage([owned(2015)], 'range', null, 2016)).toBe(true);
-        expect(matchesVintage([owned(2015)], 'range', 2016, null)).toBe(false);
-        expect(matchesVintage([owned(null)], 'range', null, null)).toBe(true);
+        expect(matches([owned(2015)], 'vintage=range&to=2016')).toBe(1);
+        expect(matches([owned(2015)], 'vintage=range&from=2016')).toBe(0);
+        expect(matches([owned(null)], 'vintage=range')).toBeNull();
+        expect(matches([], 'vintage=range')).toBeNull();
     });
 
     it('match an origin on any bottle still owned, not only the first one', () => {
         const bottles = [owned(2015, 'market'), owned(2016, 'auction'), consumed(2017, 'gift')];
-        expect(matchesOrigin(bottles, 'auction')).toBe(true);
-        expect(matchesOrigin(bottles, 'gift')).toBe(false);
+        expect(matches(bottles, 'origin=auction')).toBe(1);
+        expect(matches(bottles, 'origin=gift')).toBe(0);
     });
 
     it('count only the bottles still owned', () => {
@@ -69,6 +73,23 @@ describe('the URL of the wine list', () => {
         });
         expect(wineListParams({ view: 'list' })).toEqual({ view: 'list' });
         expect(wineListParams({ search: 'rouge' })).toEqual({ search: 'rouge', page: null });
+    });
+
+    it('clears every filter and returns to page one without changing the sort, view or page size', () => {
+        const params = wineListParams(emptyWineFilters);
+        expect(params).toMatchObject({
+            search: null,
+            origin: null,
+            vintage: null,
+            from: null,
+            to: null,
+            bottles: null,
+            count: null,
+            valuation: null,
+            page: null
+        });
+        for (const key of ['view', 'sort', 'dir', 'perPage'])
+            expect(params).not.toHaveProperty(key);
     });
 
     it('leaves out of the URL a value back to its default', () => {
@@ -126,6 +147,48 @@ describe('filterWines', () => {
         // UI-38
         expect(found('chateau')).toEqual(['d']);
         expect(found('cote-rotie')).toEqual(['e']);
+    });
+
+    it('requires the same owned bottle to match the origin and the vintage', () => {
+        const bottles = [owned(2018), owned(2022, 'fair'), consumed(2022)];
+        const find = (origin: string) =>
+            filterWines(
+                [{ ...wines[0], bottles }],
+                readWineListQuery(new URLSearchParams({ origin, vintage: 'range', from: '2022' }))
+            );
+
+        expect(find('cellar-shop')).toEqual([]);
+        expect(find('fair')).toMatchObject([{ matchCount: 1, bottles }]);
+    });
+
+    it('keeps the count filter on the whole wine when only one bottle matches', () => {
+        const bottles = [owned(null), owned(2022)];
+        const [result] = filterWines(
+            [{ ...wines[0], bottles }],
+            readWineListQuery(new URLSearchParams('vintage=no_vintage&bottles=exact&count=2'))
+        );
+        expect(result).toMatchObject({ matchCount: 1, bottles });
+    });
+
+    it('finds only bottles in the cellar with neither price, keeping zero as a price', () => {
+        const bottles = [
+            { ...owned(2018), purchasePrice: null, currentValue: null },
+            { ...owned(2022), purchasePrice: 0, currentValue: null },
+            { ...owned(2022), purchasePrice: null, currentValue: 0 },
+            {
+                ...owned(2022),
+                availability: 'out_of_cellar',
+                purchasePrice: null,
+                currentValue: null
+            }
+        ];
+        const find = (params: string) =>
+            filterWines(
+                [{ ...wines[0], bottles }],
+                readWineListQuery(new URLSearchParams('valuation=missing' + params))
+            );
+        expect(find('')).toMatchObject([{ matchCount: 1, bottles }]);
+        expect(find('&vintage=range&from=2022')).toEqual([]);
     });
 
     it('combines the filters', () => {

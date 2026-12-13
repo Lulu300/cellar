@@ -4,6 +4,7 @@
     import { Button } from '#lib/components/ui/button/index.js';
     import { m } from '#lib/paraglide/messages.js';
     import { folded, isSameName } from '#lib/shared/names.js';
+    import { dropdownPosition, typedChoice } from './search-options.js';
 
     type Option = { id: string; name: string };
     /** A line of the list: an option, or one of the actions around them. */
@@ -52,17 +53,19 @@
     const newItemMissing = $derived(!newItemName.trim() && !disabled);
     let isCreating = $state(false);
     let isOpen = $state(false);
+    let needsChoice = $state(false);
     /** The entry that the arrow keys moved to, which Enter chooses; -1 for none. */
     let activeIndex = $state(-1);
 
     let inputElement = $state<HTMLInputElement | null>(null);
-    let dropdownPosition = $state({ top: 0, left: 0, width: 200 });
+    let position = $state({ above: false, top: 0, left: 0, width: 200, maxHeight: 0 });
 
     const searchPlaceholder = $derived(placeholder ?? m['placeholders.search_or_select']());
 
     // Neither the case nor the accents count: « chateau » finds « Château ».
+    const query = $derived(folded(searchTerm.trim()));
     const filteredOptions = $derived(
-        options.filter((option) => option?.name && folded(option.name).includes(folded(searchTerm)))
+        options.filter((option) => option?.name && folded(option.name).includes(query))
     );
 
     const showDropdown = $derived(
@@ -86,7 +89,7 @@
             });
         }
         if (allowCreate && onCreate) {
-            if (filteredOptions.length === 0 && searchTerm.trim() && !findOption(searchTerm)) {
+            if (filteredOptions.length === 0 && searchTerm.trim()) {
                 list.push({
                     label: m['forms.add_search_as_new']({ name: searchTerm.trim() }),
                     choose: handleCreateFromSearch,
@@ -145,10 +148,7 @@
     function close() {
         isOpen = false;
         activeIndex = -1;
-    }
-
-    function findOption(name: string) {
-        return options.find((option) => option?.name && isSameName(option.name, name));
+        needsChoice = false;
     }
 
     function selectOption(option: Option) {
@@ -168,11 +168,18 @@
         entries[index]?.choose();
     }
 
-    /** Selects the option of that name (see findOption), or creates it. False if neither happened. */
+    /** A typed new item may already exist, even several times under the same name. */
     async function selectOrCreate(name: string): Promise<boolean> {
-        const existingOption = findOption(name);
-        if (existingOption) {
-            selectOption(existingOption);
+        const existing = options.filter((option) => isSameName(option.name, name));
+        if (existing.length > 1) {
+            await closeNewInput();
+            value = shownValue = '';
+            searchTerm = name;
+            isOpen = needsChoice = true;
+            return false;
+        }
+        if (existing.length === 1) {
+            selectOption(existing[0]);
             return true;
         }
         if (!onCreate) return false;
@@ -266,11 +273,11 @@
 
     /** Enter without an active entry: the exact name typed, the only match, or a new item. */
     function chooseTypedName() {
-        const exactMatch = findOption(searchTerm);
-        if (exactMatch) {
-            selectOption(exactMatch);
-        } else if (filteredOptions.length === 1) {
-            selectOption(filteredOptions[0]);
+        const match = typedChoice(filteredOptions, searchTerm);
+        if (match) {
+            selectOption(match);
+        } else if (filteredOptions.length > 1) {
+            isOpen = needsChoice = true;
         } else if (searchTerm.trim() && filteredOptions.length === 0 && allowCreate && onCreate) {
             handleCreateFromSearch();
         }
@@ -284,11 +291,12 @@
         searchTerm = displayValue;
     }
 
-    // The list is fixed under the input, so that a dialog or a scrolling parent does not clip it.
+    // Fixed to the input so that a dialog or a scrolling parent does not clip the list.
     function updateDropdownPosition() {
         if (!inputElement) return;
         const rect = inputElement.getBoundingClientRect();
-        dropdownPosition = { top: rect.bottom + 4, left: rect.left, width: rect.width };
+        const viewport = window.visualViewport ?? { offsetTop: 0, height: window.innerHeight };
+        position = { ...dropdownPosition(rect, viewport), left: rect.left, width: rect.width };
     }
 
     $effect(() => {
@@ -296,9 +304,13 @@
         updateDropdownPosition();
         document.addEventListener('scroll', updateDropdownPosition, true);
         window.addEventListener('resize', updateDropdownPosition);
+        window.visualViewport?.addEventListener('resize', updateDropdownPosition);
+        window.visualViewport?.addEventListener('scroll', updateDropdownPosition);
         return () => {
             document.removeEventListener('scroll', updateDropdownPosition, true);
             window.removeEventListener('resize', updateDropdownPosition);
+            window.visualViewport?.removeEventListener('resize', updateDropdownPosition);
+            window.visualViewport?.removeEventListener('scroll', updateDropdownPosition);
         };
     });
 
@@ -385,11 +397,11 @@
                     isOpen = true;
                 }
             }}
-            oninput={() => {
+            oninput={(event) => {
                 isOpen = true;
+                needsChoice = false;
                 activeIndex = -1;
-                // Clear value if searchTerm is modified and doesn't match the current selection
-                if (value && searchTerm !== displayValue) {
+                if (value && event.currentTarget.value !== displayValue) {
                     value = shownValue = '';
                 }
             }}
@@ -405,30 +417,38 @@
          the focus, or the input would blur and close the list before the click. -->
     <div
         use:portal
-        id={listId}
-        role="listbox"
-        tabindex="-1"
-        aria-label={searchPlaceholder}
-        class="bg-popover text-popover-foreground border rounded-md shadow-md max-h-60 overflow-y-auto pointer-events-auto"
-        style="position: fixed; top: {dropdownPosition.top}px; left: {dropdownPosition.left}px; width: {dropdownPosition.width}px; z-index: 9999;"
+        role="presentation"
+        class="fixed z-[9999] bg-popover text-popover-foreground border rounded-md shadow-md overflow-y-auto pointer-events-auto wrap-anywhere"
+        style:top="{position.top}px"
+        style:left="{position.left}px"
+        style:width="{position.width}px"
+        style:max-height="{position.maxHeight}px"
+        style:transform={position.above ? 'translateY(-100%)' : undefined}
         onmousedown={(e) => e.preventDefault()}
     >
-        {#each entries as entry, index (index)}
-            <!-- The input handles the keys and keeps the focus (aria-activedescendant). -->
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-            <div
-                id={optionId(index)}
-                role="option"
-                aria-selected={index === activeIndex}
-                class={[
-                    'w-full px-3 py-2 text-left text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground',
-                    entry.class,
-                    index === activeIndex && 'bg-accent text-accent-foreground'
-                ]}
-                onclick={() => chooseEntry(index)}
-            >
-                {entry.label}
-            </div>
-        {/each}
+        <div role="status">
+            {#if needsChoice}
+                <p class="px-3 py-2 text-sm font-medium border-b">{m['forms.choose_match']()}</p>
+            {/if}
+        </div>
+        <div id={listId} role="listbox" tabindex="-1" aria-label={searchPlaceholder}>
+            {#each entries as entry, index (index)}
+                <!-- The input handles the keys and keeps the focus (aria-activedescendant). -->
+                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+                <div
+                    id={optionId(index)}
+                    role="option"
+                    aria-selected={index === activeIndex}
+                    class={[
+                        'w-full px-3 py-2 text-left text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground',
+                        entry.class,
+                        index === activeIndex && 'bg-accent text-accent-foreground'
+                    ]}
+                    onclick={() => chooseEntry(index)}
+                >
+                    {entry.label}
+                </div>
+            {/each}
+        </div>
     </div>
 {/if}

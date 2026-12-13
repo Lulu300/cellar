@@ -169,7 +169,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await row.scrollIntoViewIfNeeded();
     const region = (await row.getByRole('cell').nth(1).boundingBox())!;
     await page.mouse.click(region.x + region.width / 2, region.y + region.height / 2);
-    await expect(page.getByText('Available bottles (2)')).toBeVisible();
+    await expect(page.getByText('2 bottles in stock')).toBeVisible();
 
     // A photo of the label as a phone writes it, through the preview that turns and crops it. It
     // is stored the right way up (portrait), shrunk, without its EXIF data and GPS position.
@@ -239,6 +239,31 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(wine).toBeInViewport();
     await expect(wine).toHaveAttribute('aria-invalid', 'true');
     await expect(wine).toHaveAccessibleDescription(/Required/);
+
+    // Even when closed after entry, the invalid section must reopen and announce the error.
+    await pick(wine, 'Château Cancelled');
+    await pick(bottleDialog.getByPlaceholder('Search wine formats'), '75 cl');
+    const windowSection = bottleDialog.locator('summary').filter({ hasText: 'Drinking window' });
+    await windowSection.click();
+    const year = (name: string) =>
+        bottleDialog.getByRole('group', { name }).getByRole('combobox', { name: 'Year' });
+    const currentYear = new Date().getFullYear();
+    for (const [name, value] of [
+        ['From', currentYear + 5],
+        ['Before the end of', currentYear + 3]
+    ] as const) {
+        await year(name).click();
+        await page.getByRole('option', { name: String(value), exact: true }).click();
+        await expect(page.getByRole('listbox')).toHaveCount(0);
+    }
+    await windowSection.click();
+    await bottleDialog.getByRole('button', { name: 'Save bottle' }).click();
+    await expect(year('From')).toBeFocused();
+    await expect(year('From')).toBeInViewport();
+    await expect(year('From')).toHaveAccessibleDescription(/ends before/);
+    await year('Before the end of').click();
+    await page.getByRole('option', { name: String(currentYear + 6), exact: true }).click();
+    await expect(year('From')).not.toHaveAttribute('aria-invalid', 'true');
 
     // A cold visit with photos hidden must not fetch the label, even before hydration.
     const requests: string[] = [];

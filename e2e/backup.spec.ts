@@ -142,7 +142,18 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
         exact: true
     });
     await cellar.click();
-    await expect(page.getByText('0 wines (0 bottles in all)')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your cellar is empty' })).toBeVisible();
+    // Dismiss the persistent backup warning, which covers the top-right button.
+    await page
+        .getByRole('alert')
+        .filter({ hasText: 'previous data' })
+        .getByRole('button', { name: 'Close notification' })
+        .click();
+    await page.getByRole('button', { name: 'Add bottle', exact: true }).click();
+    const firstWine = page.getByRole('dialog', { name: 'Add wine' });
+    await expect(firstWine.getByRole('button', { name: 'Save & add bottle' })).toBeVisible();
+    await firstWine.getByRole('button', { name: 'Cancel' }).click();
+    await expect(firstWine).toBeHidden();
 
     // Back rather than the menu, which the toasts of the wipe cover for a few seconds.
     await page.goBack();

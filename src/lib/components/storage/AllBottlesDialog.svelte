@@ -11,17 +11,21 @@
     import BottleTable from '#lib/components/bottles/BottleTable.svelte';
     import Pagination from '#lib/components/table/Pagination.svelte';
     import { clampPage } from '#lib/utils/pagination.js';
+    import { caseFilterAfterLoad, caseOptions } from '#lib/components/forms/bottle-options.js';
     import { compareText } from '#lib/utils/compare.js';
     import { sortBottles, type BottleSort } from '#lib/utils/bottle-sort.js';
     import { CELLAR } from '#lib/shared/dependencies.js';
     import { anyHolds } from '#lib/shared/names.js';
     import { m } from '#lib/paraglide/messages.js';
-    import type { Jsonified, OwnedBottleDTO } from '#lib/shared/dto.js';
+    import type { Jsonified, OwnedBottleDTO, StorageContainerDTO } from '#lib/shared/dto.js';
 
     type Bottle = Jsonified<OwnedBottleDTO>;
 
     /** The bottles still owned, to find and edit one. Loaded each time the dialog opens. */
-    let { open = $bindable(false) }: { open?: boolean } = $props();
+    let {
+        open = $bindable(false),
+        containers
+    }: { open?: boolean; containers: StorageContainerDTO[] } = $props();
 
     let bottles = $state<Bottle[]>([]);
     let loading = $state(true);
@@ -50,6 +54,11 @@
             const response = await fetch('/api/bottles/non-consumed');
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             bottles = await response.json();
+            const filter = caseFilterAfterLoad(storageCaseFilter, storageCases);
+            if (filter !== storageCaseFilter) {
+                storageCaseFilter = filter;
+                page = 1;
+            }
         } catch {
             failed = true;
             bottles = [];
@@ -57,6 +66,16 @@
             loading = false;
         }
     }
+
+    // A namesake in an empty case still matters: the picker offers both.
+    const caseNames = $derived(
+        new Map(
+            caseOptions(
+                containers.flatMap(({ cases }) => cases),
+                containers
+            ).map(({ id, name }) => [id, name])
+        )
+    );
 
     /** The cases that hold one of the bottles, for the case filter. */
     const storageCases = $derived(
@@ -67,7 +86,7 @@
                 )
             )
         ]
-            .map(([id, name]) => ({ id, name }))
+            .map(([id, name]) => ({ id, name: caseNames.get(id) ?? name }))
             .sort((a, b) => compareText(a.name, b.name))
     );
 
@@ -195,7 +214,10 @@
                         bind:value={storageCaseFilter}
                         onValueChange={() => (page = 1)}
                     >
-                        <Select.Trigger id="case-filter" class="w-[200px]">
+                        <Select.Trigger
+                            id="case-filter"
+                            class="w-[200px] whitespace-normal data-[size=default]:h-auto min-h-9 wrap-anywhere"
+                        >
                             {#if storageCaseFilter === 'all'}
                                 {m['storage.all_cases']()}
                             {:else if storageCaseFilter === 'none'}

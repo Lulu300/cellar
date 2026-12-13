@@ -94,7 +94,10 @@
 
 <!-- Not closed while a change is on its way: the guard against sending it twice goes with the dialog. -->
 <Dialog bind:open={() => true, (open) => !open && !changes.sending && onClose()}>
-    <DialogContent class="max-w-md" showCloseButton={!changes.sending}>
+    <DialogContent
+        class="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-md"
+        showCloseButton={!changes.sending}
+    >
         <DialogHeader>
             <DialogTitle>{m['drinking.window']()}</DialogTitle>
             <DialogDescription>
@@ -103,7 +106,7 @@
         </DialogHeader>
         <div class="space-y-4 py-2">
             {@render children?.()}
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid gap-2 min-[400px]:grid-cols-3">
                 {@render quick(m['drinking.this_month'](), thisMonth, CalendarDays)}
                 {@render quick(m['drinking.this_year'](), thisYear, CalendarRange)}
                 <Button

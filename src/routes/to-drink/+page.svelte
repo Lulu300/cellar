@@ -1,12 +1,12 @@
 <script lang="ts">
-    import type { ComponentProps } from 'svelte';
+    import { tick, type ComponentProps } from 'svelte';
     import { invalidate } from '$app/navigation';
     import { page } from '$app/state';
     import { SvelteSet } from 'svelte/reactivity';
     import { ArrowRightLeft, CalendarClock } from '@lucide/svelte';
-    import { bottleName } from '#lib/components/bottles/bottle-table.js';
     import { BottleDialogs } from '#lib/components/bottles/bottle-dialogs.svelte.js';
     import BottleChangeDialogs from '#lib/components/bottles/BottleChangeDialogs.svelte';
+    import BottlePickingList from '#lib/components/bottles/BottlePickingList.svelte';
     import BottleRowMenu from '#lib/components/bottles/BottleRowMenu.svelte';
     import BottleSelectionBar from '#lib/components/bottles/BottleSelectionBar.svelte';
     import BottleTable from '#lib/components/bottles/BottleTable.svelte';
@@ -17,6 +17,7 @@
         filterToDrink,
         groupByWine,
         readToDrinkQuery,
+        selectionScope,
         shownFilters,
         TO_DRINK_COLUMNS,
         toDrinkParams,
@@ -29,6 +30,7 @@
     import ChoiceButtons from '#lib/components/preferences/ChoiceButtons.svelte';
     import PageSizeSelect from '#lib/components/table/PageSizeSelect.svelte';
     import Pagination from '#lib/components/table/Pagination.svelte';
+    import { Button } from '#lib/components/ui/button/index.js';
     import { Card, CardContent } from '#lib/components/ui/card/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import DebouncedInput from '#lib/components/wines/DebouncedInput.svelte';
@@ -61,6 +63,7 @@
     const sort = $derived({ column: query.sort, direction: query.direction });
     const wineRows = $derived(sortBottles(groupByWine(shown), sort));
     const bottleRows = $derived(sortBottles(shown, sort));
+    const wineCount = $derived(new Set(shown.map(({ definition }) => definition.id)).size);
     const rowCount = $derived(query.view === 'wine' ? wineRows.length : bottleRows.length);
     const shownPage = $derived(clampPage(query.page, rowCount, query.perPage));
     const pageSlice = <T,>(rows: T[]) =>
@@ -74,7 +77,23 @@
     let editingBottle = $state<ComponentProps<typeof WineBottleDialog>['editBottle']>(null);
     let showEditDialog = $state(false);
 
-    const chosen = () => data.bottles.filter(({ id }) => selected.has(id));
+    const chosen = $derived(data.bottles.filter(({ id }) => selected.has(id)));
+    const visible = $derived(
+        query.view === 'wine'
+            ? pageSlice(wineRows).flatMap((row) => row.bottles)
+            : pageSlice(bottleRows)
+    );
+    const scope = $derived(selectionScope(chosen, shown, visible));
+
+    let reviewing = $state(false);
+    let summary = $state<HTMLElement>();
+
+    async function remove(ids: Iterable<string>, next?: HTMLElement | null) {
+        for (const id of ids) selected.delete(id);
+        await tick();
+        if (!selected.size) selectAllBox?.focus();
+        else (next ?? summary)?.focus();
+    }
 
     /** Ticks or unticks these bottles. */
     function select(bottles: Bottle[], on: boolean) {
@@ -87,12 +106,6 @@
     /** A row's checkbox: it ticks its bottles, or unticks them once all are ticked. */
     const toggle = (bottles: Bottle[]) =>
         select(bottles, !bottles.every(({ id }) => selected.has(id)));
-
-    // A row of the view by wine is ticked when all its bottles are.
-    const wineSelection = {
-        has: (id: string) =>
-            wineRows.find((row) => row.id === id)?.bottles.every((b) => selected.has(b.id)) ?? false
-    };
 
     const views = $derived([
         { value: 'bottle' as const, label: m['drinking.by_bottle']() },
@@ -142,8 +155,8 @@
                 </div>
                 <ChoiceButtons
                     aria-label={m['wines.view']()}
-                    class="p-0.5"
-                    buttonClass="h-7"
+                    class="max-w-full p-0.5"
+                    buttonClass="h-auto min-h-7 shrink whitespace-normal px-2"
                     options={views}
                     value={query.view}
                     onchange={(view) => change({ view })}
@@ -192,13 +205,12 @@
     </Card>
 
     <div class="flex flex-wrap items-center justify-between gap-2">
-        <!-- Named after the rows of the view: the wines, or the bottles -->
         <p class="text-sm text-muted-foreground">
             {query.view === 'wine'
-                ? m['wines.summary']({ wines: wineRows.length, bottles: shown.length })
+                ? m['wines.summary']({ wines: wineCount, bottles: shown.length })
                 : m['drinking.bottles_of_wines']({
                       bottles: shown.length,
-                      wines: wineRows.length
+                      wines: wineCount
                   })}
         </p>
         <PageSizeSelect perPage={query.perPage} />
@@ -211,20 +223,55 @@
             {
                 label: m['drinking.window'](),
                 icon: CalendarClock,
-                run: () => (dialogs.dating = chosen())
+                run: () => (dialogs.dating = chosen)
             },
             {
                 label: m['storage.move_to'](),
                 icon: ArrowRightLeft,
-                run: () => (dialogs.moving = chosen())
+                run: () => (dialogs.moving = chosen)
             },
             {
                 label: m['admin.change_bottle_availability'](),
                 primary: true,
-                run: () => (dialogs.status = chosen())
+                run: () => (dialogs.status = chosen)
             }
         ]}
-    />
+    >
+        {#snippet details()}
+            {#if scope.hidden.size}
+                · {m['drinking.hidden_count']({ count: scope.hidden.size })}
+            {/if}
+            {#if scope.otherPages.size}
+                · {m['drinking.other_pages_count']({ count: scope.otherPages.size })}
+            {/if}
+        {/snippet}
+    </BottleSelectionBar>
+
+    {#if chosen.length}
+        <details bind:open={reviewing} class="rounded-md border px-3 text-sm">
+            <summary bind:this={summary} class="cursor-pointer py-3 font-medium text-primary-text">
+                {m['drinking.review_selection']()}
+            </summary>
+            {#if reviewing}
+                <p class="mb-2 text-muted-foreground">{m['drinking.picking_hint']()}</p>
+                {#if scope.hidden.size}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="mb-2 h-auto whitespace-normal"
+                        onclick={() => remove(scope.hidden)}
+                    >
+                        {m['drinking.remove_hidden']()}
+                    </Button>
+                {/if}
+                <BottlePickingList
+                    bottles={chosen}
+                    {scope}
+                    onRemove={(id, next) => remove([id], next)}
+                />
+            {/if}
+        </details>
+    {/if}
 
     {#if query.view === 'wine'}
         <BottleTable
@@ -234,20 +281,17 @@
             onSort={({ column, direction }) =>
                 showTablePage({ sort: column, dir: direction, page: null })}
             emptyMessage={m['storage.no_bottles_found']()}
-            selection={wineSelection}
+            selection={selected}
+            rowBottles={(row) => row.bottles}
             selectLabel={(row) => m['drinking.select_bottles']({ count: row.count })}
             onToggle={(row) => toggle(row.bottles)}
-            onToggleAll={(on) =>
-                select(
-                    pageSlice(wineRows).flatMap((row) => row.bottles),
-                    on
-                )}
+            onToggleAll={(on) => select(visible, on)}
             bind:selectAllBox
             linkWine
         />
     {:else}
         <BottleTable
-            bottles={pageSlice(bottleRows)}
+            bottles={visible}
             columns={[...TO_DRINK_COLUMNS]}
             {sort}
             onSort={({ column, direction }) =>
@@ -255,7 +299,7 @@
             emptyMessage={m['storage.no_bottles_found']()}
             selection={selected}
             onToggle={(bottle) => toggle([bottle])}
-            onToggleAll={(on) => select(pageSlice(bottleRows), on)}
+            onToggleAll={(on) => select(visible, on)}
             bind:selectAllBox
             {actions}
             linkWine
@@ -271,10 +315,8 @@
 </div>
 
 <BottleChangeDialogs {dialogs}>
-    {#snippet children(chosen)}
-        {#if chosen.length === 1}
-            <p class="text-sm text-muted-foreground">{bottleName(chosen[0])}</p>
-        {/if}
+    {#snippet children(bottles)}
+        <BottlePickingList {bottles} {scope} />
     {/snippet}
 </BottleChangeDialogs>
 

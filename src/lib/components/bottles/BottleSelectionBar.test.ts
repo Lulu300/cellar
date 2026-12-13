@@ -20,7 +20,7 @@ const barOf = (size: number, list = actions) =>
 /** The count, read out by its role: its text, and whether it is only for a screen reader */
 const status = (body: string) => {
     const [, attributes, text] = body.match(/<span([^>]*role="status"[^>]*)>([\s\S]*?)<\/span>/)!;
-    return { text: text.trim(), unseen: /\bsr-only\b/.test(attributes) };
+    return { text: text.replace(/<!--.*?-->/g, '').trim(), unseen: /\bsr-only\b/.test(attributes) };
 };
 // The classes hold « > » (`[&>svg]`): an attribute is read whole.
 const buttons = (body: string) =>

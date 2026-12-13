@@ -3,22 +3,22 @@
     import { Button } from '#lib/components/ui/button/index.js';
     import * as Select from '#lib/components/ui/select/index.js';
     import ChoiceButtons from '#lib/components/preferences/ChoiceButtons.svelte';
-    import DebouncedInput from '#lib/components/wines/DebouncedInput.svelte';
     import { viewOptions } from '#lib/components/wines/wine-list.js';
     import { m } from '#lib/paraglide/messages.js';
-    import type { BottleCountMode, WineListQuery, WineListView } from '#lib/utils/wine-filters.js';
+    import type { WineListQuery, WineListView } from '#lib/utils/wine-filters.js';
     import type { WineGroupSortKey } from '#lib/utils/wine-group-sort.js';
     import { buttonStates } from '#lib/components/layout/button-states.js';
 
     /**
      * The count of what the list shows with a link to the bottles out of the cellar, its sort, the
-     * bottle-count filter, the images switch and the choice of cards or list.
+     * images switch and the choice of cards or list.
      */
     let {
         query,
         onChange,
         wineCount,
         bottleCount,
+        matchCount,
         outOfCellarCount,
         view,
         showImages = $bindable()
@@ -27,6 +27,7 @@
         onChange: (changes: Partial<WineListQuery>) => void;
         wineCount: number;
         bottleCount: number;
+        matchCount: number | null;
         /** All the bottles taken out of the cellar, whatever the filters, as the page it links to. */
         outOfCellarCount: number;
         /** The view shown, which a choice here puts in the URL. */
@@ -48,22 +49,16 @@
     const sortDirectionLabel = $derived(
         query.dir === 'asc' ? m['wines.sort_ascending']() : m['wines.sort_descending']()
     );
-
-    const countModes = $derived([
-        { value: '', label: m['common.all']() },
-        { value: 'none', label: m['wines.no_bottles']() },
-        { value: 'exact', label: m['wines.exact_count']() },
-        { value: 'at_least', label: m['wines.at_least']() },
-        { value: 'less_than', label: m['wines.less_than']() }
-    ] satisfies Array<{ value: BottleCountMode; label: string }>);
-    const countModeLabel = $derived(
-        countModes.find((mode) => mode.value === query.bottles)?.label ?? ''
-    );
 </script>
 
 <div class="mt-4 flex flex-wrap justify-between items-center gap-4">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
         <span>{m['wines.summary']({ wines: wineCount, bottles: bottleCount })}</span>
+        {#if matchCount !== null}
+            <span class="font-medium text-primary-text">
+                {m['wines.matches']({ count: matchCount, total: bottleCount })}
+            </span>
+        {/if}
         {#if outOfCellarCount > 0}
             <a
                 href="/out-of-cellar"
@@ -74,13 +69,13 @@
             </a>
         {/if}
     </div>
-    <div class="flex flex-wrap items-center gap-4">
+    <div class="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
         <!-- The label wraps above the select on narrow screens -->
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
             <span class="text-sm text-muted-foreground whitespace-nowrap">
                 {m['wines.sort_by']()}
             </span>
-            <div class="flex items-center gap-2">
+            <div class="flex min-w-0 items-center gap-2">
                 <Select.Root
                     type="single"
                     value={query.sort}
@@ -88,10 +83,10 @@
                 >
                     <!-- Its name repeats the label it shows, which speech input users say -->
                     <Select.Trigger
-                        class="min-w-[180px] h-8"
+                        class="min-w-0 w-45 sm:w-fit sm:min-w-45 h-8"
                         aria-label={m['wines.sort_by_value']({ value: sortLabel })}
                     >
-                        {sortLabel}
+                        <span class="truncate">{sortLabel}</span>
                     </Select.Trigger>
                     <Select.Content>
                         {#each sortOptions as option (option.value)}
@@ -116,42 +111,6 @@
                     {/if}
                 </Button>
             </div>
-        </div>
-        <!-- Bottle count filter -->
-        <div class="flex items-center gap-2">
-            <span class="text-sm text-muted-foreground whitespace-nowrap">
-                {m['wines.bottle_count']()}
-            </span>
-            <Select.Root
-                type="single"
-                value={query.bottles}
-                onValueChange={(bottles) => onChange({ bottles: bottles as BottleCountMode })}
-            >
-                <!-- A combobox takes no name from its text: like the sort, it says both -->
-                <Select.Trigger
-                    class="w-[140px] h-8"
-                    aria-label={m['wines.bottle_count_value']({ value: countModeLabel })}
-                >
-                    {countModeLabel}
-                </Select.Trigger>
-                <Select.Content>
-                    {#each countModes as mode (mode.value)}
-                        <Select.Item value={mode.value} label={mode.label}>{mode.label}</Select.Item
-                        >
-                    {/each}
-                </Select.Content>
-            </Select.Root>
-            {#if query.bottles && query.bottles !== 'none'}
-                <DebouncedInput
-                    type="number"
-                    value={query.count}
-                    onChange={(count) => onChange({ count })}
-                    min="0"
-                    max="999"
-                    aria-label={m['wines.bottle_count_number']({ mode: countModeLabel })}
-                    class="h-8 w-16"
-                />
-            {/if}
         </div>
         <!-- Show images toggle -->
         <div class="flex items-center space-x-2">

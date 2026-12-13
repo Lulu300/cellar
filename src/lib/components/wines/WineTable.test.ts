@@ -20,15 +20,15 @@ const wine = {
         rating: null,
         imageId: 'i1'
     },
-    bottles: []
+    bottles: [{ availability: 'available' }, { availability: 'available' }]
 } as unknown as WineGroupDTO;
 
-function renderTable(authenticated: boolean, showImages = true) {
+function renderTable(authenticated: boolean, showImages = true, matchCount: number | null = null) {
     pageData.authenticated = authenticated;
     const noop = () => {};
     return render(WineTable, {
         props: {
-            wines: [wine],
+            wines: [{ ...wine, matchCount }],
             imageUrl: () => '/uploads/wines/label.jpg',
             showImages,
             onEdit: noop,
@@ -61,6 +61,13 @@ describe('WineTable', () => {
         expect(
             renderTable(false).match(/<button [^\n]*?title="View this wine's bottles"/g)
         ).toHaveLength(2);
+    });
+
+    it('keeps the full count and calls out the matching bottles in both layouts', () => {
+        const body = renderTable(false, false, 1);
+        expect(body.match(/1 match out of 2/g)).toHaveLength(2);
+        expect(body.match(/2 bottles/g)).toHaveLength(2);
+        expect(renderTable(false)).not.toContain('match out of');
     });
 
     it('shows a dash for a wine without a rating, which a screen reader reads as text', () => {

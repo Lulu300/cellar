@@ -6,7 +6,8 @@
     import DrinkSoonBanner from '#lib/components/bottles/DrinkSoonBanner.svelte';
     import { Button } from '#lib/components/ui/button/index.js';
     import { auth } from '#lib/stores/auth.svelte.js';
-    import { requireLogin } from '#lib/components/layout/require-login.js';
+    import { askToLogIn } from '#lib/components/layout/login-prompt.js';
+    import { Grape, ArrowRight } from '@lucide/svelte';
     import { m } from '#lib/paraglide/messages.js';
     import type { SavedDefinitionDTO, WineGroupDTO } from '#lib/shared/dto.js';
     import { invalidate } from '$app/navigation';
@@ -23,12 +24,18 @@
         wine: null
     });
     let showWineDialog = $state(false);
+    let firstBottle = $state(false);
 
     // The wine that the bottle dialog adds bottles to; without one, the form asks for it.
     let bottleWineId = $state<string>();
     let showBottleDialog = $state(false);
 
-    function openWineDialog(mode: 'add' | 'edit' | 'duplicate', wine: Wine | null = null) {
+    function openWineDialog(
+        mode: 'add' | 'edit' | 'duplicate',
+        wine: Wine | null = null,
+        startWithBottle = false
+    ) {
+        firstBottle = startWithBottle;
         wineDialog = { mode, wine };
         showWineDialog = true;
     }
@@ -38,13 +45,14 @@
         showBottleDialog = true;
     }
 
-    // A visitor sees the buttons too: a click asks them to log in.
-    function newWine() {
-        if (requireLogin(m['auth.please_login_to_add_wines']())) openWineDialog('add');
-    }
-
-    function newBottle() {
-        if (requireLogin(m['auth.please_login_to_add_bottles']())) openBottleDialog();
+    function requestEditor(action: 'wine' | 'bottle') {
+        function start() {
+            if (action === 'wine') openWineDialog('add');
+            else if (data.wines.length === 0) openWineDialog('add', null, true);
+            else openBottleDialog();
+        }
+        if (auth.isAuthenticated) start();
+        else askToLogIn(start);
     }
 
     // Reloads the list, the image URLs for a new image, and the shortage count of the navigation.
@@ -66,10 +74,13 @@
     </div>
 
     <div class="flex flex-wrap gap-2">
-        <Button onclick={newWine} variant={auth.isAuthenticated ? 'default' : 'outline'}>
+        <Button
+            onclick={() => requestEditor('wine')}
+            variant={auth.isAuthenticated ? 'default' : 'outline'}
+        >
             {m['forms.add_wine']()}
         </Button>
-        <Button onclick={newBottle} variant="outline">
+        <Button onclick={() => requestEditor('bottle')} variant="outline">
             {m['common.add_bottle']()}
         </Button>
     </div>
@@ -77,15 +88,40 @@
 
 <DrinkSoonBanner summary={data.toDrink} />
 
-<WineListView
-    wineList={data.wines}
-    imageUrls={data.imageUrls}
-    onEditWine={(wine) => openWineDialog('edit', wine)}
-    onDuplicateWine={(wine) => openWineDialog('duplicate', wine)}
-    onAddBottle={(wine) => openBottleDialog(wine.id)}
-/>
+{#if data.wines.length === 0}
+    <section
+        class="mx-auto flex max-w-xl flex-col items-center gap-4 rounded-xl border bg-card px-5 py-10 text-center sm:py-14"
+        aria-labelledby="empty-cellar"
+    >
+        <div class="rounded-full bg-primary/10 p-4 text-primary-text">
+            <Grape class="size-8" aria-hidden="true" />
+        </div>
+        <div class="space-y-2">
+            <h2 id="empty-cellar" class="text-xl font-semibold">{m['wines.empty_cellar']()}</h2>
+            <p class="max-w-sm text-sm text-muted-foreground">{m['wines.first_steps']()}</p>
+        </div>
+        <Button class="h-auto max-w-full whitespace-normal" onclick={() => requestEditor('bottle')}>
+            {m['wines.start_cellar']()}
+            <ArrowRight class="size-4 shrink-0" aria-hidden="true" />
+        </Button>
+        {#if auth.isAuthenticated}
+            <a class="text-sm text-primary-text underline underline-offset-4" href="/admin/backups"
+                >{m['wines.import_existing']()}</a
+            >
+        {/if}
+    </section>
+{:else}
+    <WineListView
+        wineList={data.wines}
+        imageUrls={data.imageUrls}
+        onEditWine={(wine) => openWineDialog('edit', wine)}
+        onDuplicateWine={(wine) => openWineDialog('duplicate', wine)}
+        onAddBottle={(wine) => openBottleDialog(wine.id)}
+    />
+{/if}
 
 <WineDefinitionDialog
+    {firstBottle}
     bind:open={showWineDialog}
     editDefinition={wineDialog.wine}
     duplicateMode={wineDialog.mode === 'duplicate'}

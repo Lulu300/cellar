@@ -409,7 +409,7 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
         {
             title: 'Cellar statistics',
             description:
-                "The figures of the statistics page: bottles by availability; the value of the bottles in the cellar (valueStats: their purchase prices, their current values, and each one's current value or else its purchase price, in the cellar's currency); and their numbers by type, color, country, region (top 10), vintage, decade and producer (top 10).",
+                "The figures of the statistics page: bottles by availability; the value of the bottles in the cellar (valueStats: their purchase prices, their current values, and each one's current value or else its purchase price, in the cellar's currency, with counts by source including unpriced bottles); and their numbers by type, color, country, region (top 10), vintage, decade and producer (top 10).",
             outputSchema: output.statistics,
             annotations: READ_ONLY
         },

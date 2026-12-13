@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { tick } from 'svelte';
+    import { tick, type Snippet } from 'svelte';
     import type { CalendarClock } from '@lucide/svelte';
     import { Button } from '#lib/components/ui/button/index.js';
     import { m } from '#lib/paraglide/messages.js';
@@ -11,9 +11,11 @@
      */
     let {
         selection,
+        details,
         actions,
         focusAfterClear
     }: {
+        details?: Snippet;
         selection: { readonly size: number; clear(): void };
         /**
          * Where the keyboard focus goes once « Effacer la sélection » has cleared the selection and
@@ -47,6 +49,7 @@
         role="status"
     >
         {m['common.bottles_selected']({ count: selection.size })}
+        {@render details?.()}
     </span>
     {#if selection.size > 0}
         <Button variant="ghost" size="sm" onclick={clear}>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { Snippet } from 'svelte';
     import { m } from '#lib/paraglide/messages.js';
     import {
         Dialog,
@@ -20,8 +21,10 @@
         bottles,
         onClose,
         onSaved,
-        onMissing
+        onMissing,
+        children
     }: {
+        children?: Snippet;
         bottles: { id: string; availability: string; storageCase?: { id: string } | null }[];
         onClose: () => void;
         /** After the move, before the dialog closes: the screen reloads its bottles. */
@@ -60,7 +63,10 @@
 
 <!-- Not closed while a change is on its way: the guard against sending it twice goes with the dialog. -->
 <Dialog bind:open={() => true, (open) => !open && !changes.sending && onClose()}>
-    <DialogContent class="max-w-md" showCloseButton={!changes.sending}>
+    <DialogContent
+        class="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-md"
+        showCloseButton={!changes.sending}
+    >
         <DialogHeader>
             <DialogTitle>
                 {m['admin.change_storage_location']()}
@@ -72,6 +78,7 @@
             </DialogTitle>
         </DialogHeader>
         <div class="space-y-4 py-4">
+            {@render children?.()}
             <CaseTargetPicker
                 bind:caseId
                 bind:overfilled

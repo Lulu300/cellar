@@ -28,6 +28,7 @@
     } from '#lib/shared/schemas/bottle.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
+    import { wineOptions } from './bottle-options.js';
     import { FormAction } from './form-action.svelte.js';
     import FormField from './FormField.svelte';
     import LongTextarea from './LongTextarea.svelte';
@@ -56,6 +57,11 @@
     } = $props();
 
     const formId = $props.id();
+    // A reactive open attribute would undo the user's choice on the next field change.
+    const expandedInitially = untrack(() => !!bottle);
+    let pricesOpen = $state(expandedInitially);
+    let drinkingOpen = $state(expandedInitially);
+    let notesOpen = $state(expandedInitially);
     const editedId = untrack(() => (duplicate ? undefined : bottle?.id));
     const initial = untrack(() =>
         bottleFormValues(bottle, { copy: duplicate, definitionId: chosenDefinitionId })
@@ -75,7 +81,8 @@
     let drinkBefore = $state(initial.drinkBefore);
     const consumed = $derived(availability === BottleAvailability.CONSUMED);
 
-    let wines = $state<{ id: string; name: string }[]>([]);
+    let wines = $state.raw<ReturnType<typeof wineOptions>>([]);
+    const wine = $derived(wines.find(({ id }) => id === definitionId));
     let winesLoading = $state(true);
     // Loaded for a new bottle only, empty when there is none to take (barcodes not automatic, or
     // refused). As on the server, only an available bottle takes it: one created consumed or out
@@ -98,10 +105,7 @@
     async function loadWines() {
         try {
             const rows = await request<Jsonified<DefinitionDTO>[]>('/api/definitions');
-            wines = rows.map(({ id, name, producer }) => ({
-                id,
-                name: producer ? `${name} - ${producer}` : name
-            }));
+            wines = wineOptions(rows);
         } catch {
             toasts.add(m['toast.failed_to_load_wine_definitions'](), 'error', 5000);
         } finally {
@@ -136,6 +140,12 @@
     });
     const errors = $derived(save.errors);
 
+    // Either end can correct a reversed drinking window.
+    function clearWindowError() {
+        delete errors.drinkFrom;
+        delete errors.drinkBefore;
+    }
+
     const createOrigin = (name: string) => createReference('/api/origins', { name });
     const createFormat = (name: string) => createReference('/api/wine-formats', { name });
 
@@ -169,38 +179,20 @@
             valueField="id"
             autoFocus={false}
         />
+        {#if wine?.qualifier}
+            <p class="text-sm wrap-anywhere">
+                {wine.qualifier} ·
+                <a
+                    class="text-primary-text underline"
+                    href="/wines/{wine.id}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    {m['wine_details.view_wine_page']()}
+                </a>
+            </p>
+        {/if}
     </FormField>
-
-    {#if !editedId && definitionId}
-        <ExistingBottleLocations {definitionId} />
-    {/if}
-
-    <div class="grid gap-4 sm:grid-cols-2">
-        <FormField label={m['forms.origin']()} error={errors.originId}>
-            <SearchableSelect
-                name="originId"
-                bind:value={originId}
-                options={references.origins}
-                placeholder={m['forms.search_origins']()}
-                allowCreate
-                onCreate={createOrigin}
-                valueField="id"
-                autoFocus={false}
-            />
-        </FormField>
-        <FormField label="{m['common.format']()} *" error={errors.formatId}>
-            <SearchableSelect
-                name="formatId"
-                bind:value={formatId}
-                options={references.wineFormats}
-                placeholder={m['forms.search_formats']()}
-                allowCreate
-                onCreate={createFormat}
-                valueField="id"
-                autoFocus={false}
-            />
-        </FormField>
-    </div>
 
     {#snippet number(name: string, label: string, placeholder: string)}
         <FormField {label} id="{formId}-{name}" error={errors[name]}>
@@ -222,24 +214,20 @@
     {/snippet}
 
     <div class="grid gap-4 sm:grid-cols-2">
+        <FormField label="{m['common.format']()} *" error={errors.formatId}>
+            <SearchableSelect
+                name="formatId"
+                bind:value={formatId}
+                options={references.wineFormats}
+                placeholder={m['forms.search_formats']()}
+                allowCreate
+                onCreate={createFormat}
+                valueField="id"
+                autoFocus={false}
+            />
+        </FormField>
         {@render number('vintage', m['forms.vintage_year'](), m['placeholders.vintage_example']())}
-        {@render number(
-            'optimum',
-            m['forms.optimum_drinking_year'](),
-            m['placeholders.optimum_example']()
-        )}
     </div>
-
-    <fieldset class="space-y-3">
-        <legend class="mb-3 text-sm font-medium leading-none">{m['drinking.window']()}</legend>
-        <DrinkingWindowFields bind:drinkFrom bind:drinkBefore />
-        <input type="hidden" name="drinkFrom" value={drinkFrom} />
-        <input type="hidden" name="drinkBefore" value={drinkBefore} />
-        <p class="text-sm text-muted-foreground">{m['drinking.window_hint']()}</p>
-        {#if errors.drinkFrom || errors.drinkBefore}
-            <p class="text-sm text-destructive">{errors.drinkFrom ?? errors.drinkBefore}</p>
-        {/if}
-    </fieldset>
 
     {#if !editedId}
         <FormField
@@ -258,21 +246,6 @@
         </FormField>
     {/if}
 
-    <div class="grid gap-4 sm:grid-cols-2">
-        {@render number(
-            'purchasePrice',
-            m['forms.purchase_price'](),
-            m['placeholders.amount_example']()
-        )}
-        {@render date('purchaseDate', m['common.purchase_date']())}
-        {@render number(
-            'currentValue',
-            m['forms.current_value'](),
-            m['placeholders.amount_example']()
-        )}
-        {@render date('currentValueDate', m['forms.value_date']())}
-    </div>
-
     {#if consumed}
         <FormField label={m['forms.storage_case']()}>
             <p class="rounded-md border bg-muted/20 px-3 py-2 text-sm italic text-muted-foreground">
@@ -283,6 +256,10 @@
         </FormField>
     {:else}
         <StorageCasePicker bind:storageCaseId error={errors.storageCaseId} />
+    {/if}
+
+    {#if !editedId && definitionId}
+        <ExistingBottleLocations {definitionId} />
     {/if}
 
     <div class="grid gap-4 sm:grid-cols-2">
@@ -325,15 +302,74 @@
         />
     </FormField>
 
-    <FormField label={m['common.notes']()} id="{formId}-notes" error={errors.notes}>
-        <LongTextarea
-            id="{formId}-notes"
-            name="notes"
-            value={initial.notes}
-            placeholder={m['forms.tasting_notes_storage_conditions']()}
-            rows={3}
+    <details class="space-y-4 rounded-md border p-3" bind:open={pricesOpen}>
+        <summary class="cursor-pointer text-sm font-medium"
+            >{m['forms.purchase_and_value']()}</summary
+        >
+        <FormField label={m['forms.origin']()} error={errors.originId}>
+            <SearchableSelect
+                name="originId"
+                bind:value={originId}
+                options={references.origins}
+                placeholder={m['forms.search_origins']()}
+                allowCreate
+                onCreate={createOrigin}
+                valueField="id"
+                autoFocus={false}
+            />
+        </FormField>
+        <div class="grid gap-4 sm:grid-cols-2">
+            {@render number(
+                'purchasePrice',
+                m['forms.purchase_price'](),
+                m['placeholders.amount_example']()
+            )}
+            {@render date('purchaseDate', m['common.purchase_date']())}
+            {@render number(
+                'currentValue',
+                m['forms.current_value'](),
+                m['placeholders.amount_example']()
+            )}
+            {@render date('currentValueDate', m['forms.value_date']())}
+        </div>
+    </details>
+
+    <details class="space-y-4 rounded-md border p-3" bind:open={drinkingOpen}>
+        <summary class="cursor-pointer text-sm font-medium">{m['drinking.window']()}</summary>
+        {@render number(
+            'optimum',
+            m['forms.optimum_drinking_year'](),
+            m['placeholders.optimum_example']()
+        )}
+        <DrinkingWindowFields
+            bind:drinkFrom
+            bind:drinkBefore
+            fromError={errors.drinkFrom}
+            beforeError={errors.drinkBefore}
+            onChange={clearWindowError}
         />
-    </FormField>
+        <input type="hidden" name="drinkFrom" value={drinkFrom} />
+        <input type="hidden" name="drinkBefore" value={drinkBefore} />
+        <p class="text-sm text-muted-foreground">{m['drinking.window_hint']()}</p>
+    </details>
+
+    <details class="space-y-4 rounded-md border p-3" bind:open={notesOpen}>
+        <summary class="cursor-pointer text-sm font-medium">{m['common.notes']()}</summary>
+        <FormField
+            label={m['common.notes']()}
+            id="{formId}-notes"
+            labelClass="sr-only"
+            error={errors.notes}
+        >
+            <LongTextarea
+                id="{formId}-notes"
+                name="notes"
+                value={initial.notes}
+                placeholder={m['forms.tasting_notes_storage_conditions']()}
+                rows={3}
+            />
+        </FormField>
+    </details>
 </form>
 
 <DialogFooter class="gap-2">

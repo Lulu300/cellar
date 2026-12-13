@@ -81,3 +81,18 @@ describe('the drinking window in BottleTable', () => {
         expect(table([{ ...ready, rank: 'ready' }], ['urgency'])).toContain('Prête');
     });
 });
+
+it('announces a partially selected vintage and its select-all box as mixed', () => {
+    const { body } = render(BottleTable, {
+        props: {
+            bottles: [bottle('wine:2015', 'available')],
+            columns: ['vintage'],
+            sort: { column: 'vintage', direction: 'asc' },
+            onSort: () => {},
+            emptyMessage: '',
+            selection: new Set(['first']),
+            rowBottles: () => [{ id: 'first' }, { id: 'second' }]
+        }
+    });
+    expect(body.match(/aria-checked="mixed"/g)).toHaveLength(2);
+});

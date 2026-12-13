@@ -3,6 +3,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { TO_DRINK, type DrinkingRank } from '#lib/shared/drinking.js';
 import { anyHolds } from '#lib/shared/names.js';
 import { parsePageQuery, type QueryParams } from '#lib/shared/schemas/bottle-list.js';
+import { containerLabel } from '#lib/shared/storage.js';
 import { compareText } from '#lib/utils/compare.js';
 import { changedParams } from '#lib/utils/pagination.js';
 
@@ -167,4 +168,38 @@ export function groupByWine<B extends ToDrinkBottle>(bottles: B[]): WineRow<B>[]
             storageCase: cases.length > 0 ? { name: caseNames(cases.sort(compareText)) } : null
         };
     });
+}
+
+/** Removing filtered-out bottles must leave the ones on other pages selected. */
+export function selectionScope(
+    chosen: ToDrinkBottle[],
+    shown: ToDrinkBottle[],
+    visible: ToDrinkBottle[]
+) {
+    const matches = new Set(shown.map(({ id }) => id));
+    const onPage = new Set(visible.map(({ id }) => id));
+    const hidden = new Set<string>();
+    const otherPages = new Set<string>();
+    for (const { id } of chosen) {
+        if (!matches.has(id)) hidden.add(id);
+        else if (!onPage.has(id)) otherPages.add(id);
+    }
+    return { hidden, otherPages };
+}
+
+type LocatedBottle = {
+    storageCase: { name: string; position: number; container: { name: string } | null } | null;
+};
+
+/** Walk the cases in the order of the storage map, unplaced bottles last. */
+export function pickingOrder({ storageCase: a }: LocatedBottle, { storageCase: b }: LocatedBottle) {
+    if (!a || !b) return Number(!a) - Number(!b);
+    return (
+        compareText(
+            containerLabel(a.container?.name ?? ''),
+            containerLabel(b.container?.name ?? '')
+        ) ||
+        a.position - b.position ||
+        a.name.localeCompare(b.name, undefined, { numeric: true })
+    );
 }

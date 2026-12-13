@@ -24,7 +24,7 @@
         children
     }: {
         dialogs: BottleDialogs<B>;
-        /** What the status and drinking window dialogs show of their bottles above the choices. */
+        /** What each dialog shows of its bottles above the choices. */
         children?: Snippet<[B[]]>;
     } = $props();
 </script>
@@ -46,7 +46,9 @@
         onClose={() => (dialogs.moving = [])}
         onSaved={dialogs.saved}
         onMissing={dialogs.missing}
-    />
+    >
+        {@render children?.(dialogs.moving)}
+    </MoveBottlesDialog>
 {/if}
 
 {#if dialogs.dating.length > 0}

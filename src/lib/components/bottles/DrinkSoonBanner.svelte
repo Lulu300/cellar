@@ -21,10 +21,14 @@
     /**
      * The banner of the wine list: how many bottles to drink soon, by rank, which unfolds the most
      * urgent ones, each with its menu, and leads to the page of the bottles to drink, those ready
-     * included. Hidden when none is to drink soon.
+     * included. Only a link remains when all of them are ready.
      */
     let { summary }: { summary: DrinkSoonDTO } = $props();
 
+    const ready = $derived(
+        summary.total - summary.counts.reduce((sum, group) => sum + group.count, 0)
+    );
+    const total = $derived(m['drinking.see_all']({ count: summary.total }));
     let open = $state(false);
     const shown = $derived(Map.groupBy(summary.bottles, (bottle) => bottle.rank));
 
@@ -38,6 +42,16 @@
     const id = $props.id();
 </script>
 
+{#snippet link(label: string)}
+    <a
+        href="/to-drink"
+        class="inline-flex items-center text-sm font-medium text-primary-text underline decoration-primary/40 underline-offset-[3px] hover:decoration-primary"
+    >
+        {label}
+        <ChevronRight class="size-4 shrink-0" aria-hidden="true" />
+    </a>
+{/snippet}
+
 {#if summary.counts.length > 0}
     <Card class="mb-6 gap-0 py-4">
         <CardHeader class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4">
@@ -50,6 +64,7 @@
                     <li><DrinkingChip rank={group.rank} count={group.count} /></li>
                 {/each}
             </ul>
+            {@render link(ready ? m['drinking.including_ready']({ total, count: ready }) : total)}
             <Button
                 variant="outline"
                 size="sm"
@@ -122,16 +137,11 @@
                         </ul>
                     </section>
                 {/each}
-                <a
-                    href="/to-drink"
-                    class="inline-flex items-center text-sm font-medium text-primary-text underline decoration-primary/40 underline-offset-[3px] hover:decoration-primary"
-                >
-                    {m['drinking.see_all']({ count: summary.total })}
-                    <ChevronRight class="h-4 w-4" aria-hidden="true" />
-                </a>
             </CardContent>
         {/if}
     </Card>
+{:else if ready}
+    <div class="mb-4">{@render link(m['drinking.see_page']())}</div>
 {/if}
 
 <BottleChangeDialogs {dialogs}>

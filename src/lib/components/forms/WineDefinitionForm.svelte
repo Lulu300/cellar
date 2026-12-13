@@ -30,6 +30,7 @@
         wine,
         draft,
         duplicate,
+        firstBottle = false,
         imageUrl,
         onSaved,
         onCancel
@@ -38,6 +39,7 @@
         /** The name and the photo of a new wine. */
         draft?: WineDraft;
         duplicate: boolean;
+        firstBottle?: boolean;
         /** The URL of the image of `wine` or `draft`. */
         imageUrl?: string;
         /** The wine saved, and whether the user asked to add a bottle of it next. */
@@ -69,7 +71,10 @@
         beforeSend: uploadImage,
         onSaved: ({ definition }, submitter) => {
             uploads.saved(definition.imageId);
-            onSaved(definition, (submitter as HTMLButtonElement | null)?.value === 'addBottle');
+            onSaved(
+                definition,
+                firstBottle || (submitter as HTMLButtonElement | null)?.value === 'addBottle'
+            );
         },
         onSettled: () => uploads.endSave()
     });
@@ -238,21 +243,23 @@
             form={formId}
             name="next"
             value="addBottle"
-            variant="outline"
+            variant={firstBottle ? 'default' : 'outline'}
             disabled={save.pending !== null}
         >
             {save.pending === 'addBottle' ? m['forms.saving']() : m['forms.save_and_add_bottle']()}
         </Button>
     {/if}
-    <Button type="submit" form={formId} disabled={save.pending !== null}>
-        {#if save.pending === ''}
-            {m['forms.saving']()}
-        {:else if duplicate}
-            {m['forms.duplicate_wine']()}
-        {:else if editedId}
-            {m['forms.update_wine']()}
-        {:else}
-            {m['forms.save_wine']()}
-        {/if}
-    </Button>
+    {#if !firstBottle}
+        <Button type="submit" form={formId} disabled={save.pending !== null}>
+            {#if save.pending === ''}
+                {m['forms.saving']()}
+            {:else if duplicate}
+                {m['forms.duplicate_wine']()}
+            {:else if editedId}
+                {m['forms.update_wine']()}
+            {:else}
+                {m['forms.save_wine']()}
+            {/if}
+        </Button>
+    {/if}
 </DialogFooter>

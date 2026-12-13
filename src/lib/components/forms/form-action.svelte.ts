@@ -45,6 +45,8 @@ async function showFirstError(form: HTMLFormElement) {
     await tick();
     const field = form.querySelector<HTMLElement>('[aria-invalid="true"]');
     if (!field) return;
+    const section = field.closest('details');
+    if (section) section.open = true;
     field.focus({ preventScroll: true });
     field.scrollIntoView({ block: 'center' });
 }

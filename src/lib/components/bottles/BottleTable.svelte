@@ -36,6 +36,7 @@
         onSort,
         emptyMessage,
         selection,
+        rowBottles,
         onToggle,
         selectLabel,
         onToggleAll,
@@ -53,6 +54,8 @@
         emptyMessage: string;
         /** With a selection, each row gets a checkbox. */
         selection?: { has(id: string): boolean };
+        /** Grouped rows can be partially selected. Their selection still holds bottle ids. */
+        rowBottles?: (row: B) => { id: string }[];
         onToggle?: (bottle: B) => void;
         /** What a row's checkbox is called, when the row holds several bottles. */
         selectLabel?: (bottle: B) => string;
@@ -93,10 +96,11 @@
         count: m['common.bottles']()
     });
     const notAvailable = $derived(m['common.not_available']());
-    const allSelected = $derived(
-        bottles.length > 0 && bottles.every((bottle) => selection?.has(bottle.id))
-    );
-    const someSelected = $derived(bottles.some((bottle) => selection?.has(bottle.id)));
+    const isSelected = ({ id }: { id: string }) => selection?.has(id) ?? false;
+    const checked = (row: B) => (rowBottles ? rowBottles(row).every(isSelected) : isSelected(row));
+    const mixed = (row: B) => !!rowBottles && !checked(row) && rowBottles(row).some(isSelected);
+    const allSelected = $derived(bottles.length > 0 && bottles.every(checked));
+    const someSelected = $derived(bottles.some((row) => checked(row) || mixed(row)));
     const hasActions = $derived(!!onEdit || !!actions);
     const columnCount = $derived(columns.length + Number(!!selection) + Number(hasActions));
     // The wine cell shows the vintage and the colour when no column does.
@@ -152,13 +156,12 @@
         </TableHeader>
         <TableBody>
             {#each bottles as bottle (bottle.id)}
-                <TableRow class="hover:bg-muted/50 {selection?.has(bottle.id) ? 'bg-accent' : ''}">
+                <TableRow class="hover:bg-muted/50 {checked(bottle) ? 'bg-accent' : ''}">
                     {#if selection}
                         <TableCell>
                             <Checkbox
-                                bind:checked={
-                                    () => selection.has(bottle.id), () => onToggle?.(bottle)
-                                }
+                                bind:checked={() => checked(bottle), () => onToggle?.(bottle)}
+                                bind:indeterminate={() => mixed(bottle), () => {}}
                                 aria-label={selectLabel?.(bottle) ??
                                     m['bottle_table.select_bottle']()}
                             />

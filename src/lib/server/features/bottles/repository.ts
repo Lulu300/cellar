@@ -461,20 +461,21 @@ export function listBottlesForAdmin() {
 
 /** The figures of the statistics page, each over the available bottles unless it says otherwise. */
 export async function cellarStatistics() {
-    // Total cellar value (purchase price and current value)
+    // A zero price counts. Only a missing current value falls back to the purchase price.
+    const { currentValue, purchasePrice } = wineBottles;
     const valueStats = await db
         .select({
-            totalPurchaseValue: sql<number>`COALESCE(SUM(CASE WHEN ${wineBottles.availability} = 'available' AND ${wineBottles.purchasePrice} IS NOT NULL THEN ${wineBottles.purchasePrice} END), 0)`,
-            totalCurrentValue: sql<number>`COALESCE(SUM(CASE WHEN ${wineBottles.availability} = 'available' AND ${wineBottles.currentValue} IS NOT NULL THEN ${wineBottles.currentValue} END), 0)`,
-            totalHybridValue: sql<number>`COALESCE(SUM(CASE WHEN ${wineBottles.availability} = 'available' THEN COALESCE(${wineBottles.currentValue}, ${wineBottles.purchasePrice}, 0) END), 0)`,
-            avgPurchasePrice: sql<
-                number | null
-            >`AVG(CASE WHEN ${wineBottles.availability} = 'available' AND ${wineBottles.purchasePrice} IS NOT NULL THEN ${wineBottles.purchasePrice} END)`,
-            avgCurrentValue: sql<
-                number | null
-            >`AVG(CASE WHEN ${wineBottles.availability} = 'available' AND ${wineBottles.currentValue} IS NOT NULL THEN ${wineBottles.currentValue} END)`
+            totalPurchaseValue: sql<number>`COALESCE(SUM(${purchasePrice}), 0)`,
+            totalCurrentValue: sql<number>`COALESCE(SUM(${currentValue}), 0)`,
+            totalHybridValue: sql<number>`COALESCE(SUM(COALESCE(${currentValue}, ${purchasePrice})), 0)`,
+            currentValueCount: count(currentValue),
+            purchasePriceOnlyCount: sql<number>`COUNT(${purchasePrice}) FILTER (WHERE ${currentValue} IS NULL)`,
+            unpricedCount: sql<number>`COUNT(*) FILTER (WHERE ${currentValue} IS NULL AND ${purchasePrice} IS NULL)`,
+            avgPurchasePrice: sql<number | null>`AVG(${purchasePrice})`,
+            avgCurrentValue: sql<number | null>`AVG(${currentValue})`
         })
-        .from(wineBottles);
+        .from(wineBottles)
+        .where(eq(wineBottles.availability, BottleAvailability.AVAILABLE));
 
     // Total bottles by availability
     const bottlesByAvailability = await db

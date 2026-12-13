@@ -1,3 +1,4 @@
+import { containerLabel } from '#lib/shared/storage.js';
 import { defaultDirection } from '#lib/shared/schemas/bottle-list.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { BottleSort, SortColumn } from '#lib/utils/bottle-sort.js';
@@ -21,4 +22,12 @@ export function bottleName(bottle: {
 }): string {
     const name = bottle.definition?.name || m['common.not_available']();
     return [name, bottle.vintage].filter((part) => part !== null).join(' ');
+}
+
+/** Two cases may have the same name in different containers. */
+export function bottleLocation(place: { name: string; container: { name: string } | null } | null) {
+    if (!place) return m['bulk.no_location']();
+    return [place.container && containerLabel(place.container.name), place.name]
+        .filter(Boolean)
+        .join(' · ');
 }

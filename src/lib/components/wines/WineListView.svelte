@@ -20,6 +20,7 @@
     import { showTablePage } from '#lib/utils/table-navigation.js';
     import {
         filterWines,
+        matchingBottles,
         readWineListQuery,
         wineListParams,
         type WineListQuery,
@@ -68,6 +69,11 @@
         results.scrollIntoView({ block: 'start' });
     }
 
+    const matchCount = $derived(
+        shownWines.some((wine) => wine.matchCount !== null)
+            ? shownWines.reduce((total, wine) => total + (wine.matchCount ?? 0), 0)
+            : null
+    );
     const bottleCount = $derived(
         shownWines.reduce((total, wine) => total + wine.bottles.length, 0)
     );
@@ -96,15 +102,26 @@
     // The wine whose bottles the dialog shows, and the bottle to select in it
     let detailsWine = $state.raw<Pick<Wine, 'id' | 'name' | 'producer'> | null>(null);
     let detailsBottleId = $state('');
+    let partialBarcode = $state(false);
     let showBottleDetails = $state(false);
     // Read from the list, so that the dialog shows the bottles as reloaded after a change
-    const detailsBottles = $derived(
-        wineList.find((wine) => wine.definition.id === detailsWine?.id)?.bottles ?? []
-    );
+    const unpricedOnly = $derived(!detailsBottleId && query.valuation === 'missing');
+    const detailsBottles = $derived.by(() => {
+        const bottles =
+            wineList.find((wine) => wine.definition.id === detailsWine?.id)?.bottles ?? [];
+        // Scanning always opens the bottle found, whatever the current filters.
+        if (!unpricedOnly) return bottles;
+        return matchingBottles(bottles, query) ?? bottles;
+    });
 
-    function openBottleDetails(wine: Pick<Wine, 'id' | 'name' | 'producer'>, bottleId = '') {
+    function openBottleDetails(
+        wine: Pick<Wine, 'id' | 'name' | 'producer'>,
+        bottleId = '',
+        partial = false
+    ) {
         detailsWine = wine;
         detailsBottleId = bottleId;
+        partialBarcode = partial;
         showBottleDetails = true;
     }
 
@@ -112,16 +129,17 @@
 </script>
 
 <div class="space-y-6">
-    <Card>
-        <CardHeader>
+    <Card class="max-md:py-4">
+        <CardHeader class="hidden md:grid">
             <CardTitle>{m['common.filters']()}</CardTitle>
         </CardHeader>
-        <CardContent class="relative">
+        <CardContent class="relative px-3 sm:px-6">
             <WineFilters {query} onChange={changeQuery} />
             <BarcodeSearch
                 wines={wineList}
                 bind:code={barcode}
-                onFound={(bottle) => openBottleDetails(bottle.definition, bottle.id)}
+                onFound={(bottle, partial) =>
+                    openBottleDetails(bottle.definition, bottle.id, partial)}
                 onBottlesChanged={reload}
             />
             <WineListToolbar
@@ -129,6 +147,7 @@
                 onChange={changeQuery}
                 wineCount={shownWines.length}
                 {bottleCount}
+                {matchCount}
                 {outOfCellarCount}
                 {view}
                 bind:showImages
@@ -171,10 +190,11 @@
         {:else}
             <!-- As many cards of 340 px or more as fit: the grid drops a column rather than squeeze them -->
             <div class="grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-4">
-                {#each pageWines as { definition, bottles } (definition.id)}
+                {#each pageWines as { definition, bottles, matchCount } (definition.id)}
                     <WineCard
                         wine={definition}
                         {bottles}
+                        {matchCount}
                         imageUrl={imageUrl(definition)}
                         showImage={showImages}
                         onEdit={onEditWine}
@@ -199,6 +219,8 @@
     wineDefinition={detailsWine}
     bottles={detailsBottles}
     autoSelectBottleId={detailsBottleId}
+    {partialBarcode}
+    {unpricedOnly}
     onBottlesChanged={reload}
     onClose={() => (barcode = '')}
 />

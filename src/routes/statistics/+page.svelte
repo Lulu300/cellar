@@ -15,6 +15,7 @@
     let { data }: { data: PageData } = $props();
 
     const statsData = $derived(data.statsData);
+    const values = $derived(statsData.valueStats);
 
     // The vintages of the last ten years, at most ten of them
     const recentVintages = $derived.by(() => {
@@ -101,7 +102,7 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-sm font-medium text-muted-foreground">
-                        {m['common.available_bottles']()}
+                        {m['statistics.in_cellar']()}
                     </p>
                     <p class="text-2xl font-bold">
                         {statsData.totalStats?.totalBottles || 0}
@@ -156,6 +157,26 @@
                         >{formatCurrency(statsData.valueStats?.totalHybridValue || 0)}</span
                     >
                 </div>
+                <ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                    <li>{m['statistics.current_count']({ count: values.currentValueCount })}</li>
+                    <li>
+                        {m['statistics.purchase_only_count']({
+                            count: values.purchasePriceOnlyCount
+                        })}
+                    </li>
+                    <li>
+                        {#if values.unpricedCount}
+                            <a
+                                class="font-medium text-primary-text underline underline-offset-4"
+                                href="/wines?valuation=missing"
+                            >
+                                {m['statistics.unpriced_count']({ count: values.unpricedCount })}
+                            </a>
+                        {:else}
+                            {m['statistics.unpriced_count']({ count: 0 })}
+                        {/if}
+                    </li>
+                </ul>
                 <hr class="my-3" />
                 <div class="flex justify-between items-center">
                     <span class="text-sm font-medium">{m['statistics.avg_purchase_price']()}</span>

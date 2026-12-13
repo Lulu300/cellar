@@ -39,7 +39,7 @@
         onShowBottles
     }: {
         /** The wines with their bottles still owned, filtered and sorted. */
-        wines: WineGroupDTO[];
+        wines: (WineGroupDTO & { matchCount: number | null })[];
         imageUrl: (wine: Wine) => string | undefined;
         showImages: boolean;
         onEdit: (wine: Wine) => void;
@@ -49,7 +49,11 @@
     } = $props();
 
     const rows = $derived(
-        wines.map((group) => ({ wine: group.definition, facts: wineFacts(group) }))
+        wines.map((group) => ({
+            wine: group.definition,
+            facts: wineFacts(group),
+            matchCount: group.matchCount
+        }))
     );
     // Loaded by the root layout, and reloaded after each change
     const wishedWines: Record<string, string> = $derived(page.data.wishedWines ?? {});
@@ -96,7 +100,7 @@
 {/snippet}
 
 <!-- Opens the table of the wine's bottles; it sits above the link that covers the row -->
-{#snippet bottlesButton(wine: Wine, count: number, className = '')}
+{#snippet bottlesButton(wine: Wine, count: number, matchCount: number | null, className = '')}
     <Button
         variant="secondary"
         size="sm"
@@ -106,6 +110,11 @@
     >
         {m['common.n_bottles']({ count })}
     </Button>
+    {#if matchCount !== null}
+        <span class="block text-xs font-medium text-primary-text whitespace-normal">
+            {m['wines.matches']({ count: matchCount, total: count })}
+        </span>
+    {/if}
 {/snippet}
 
 <!-- The row shows its bottles. On a phone, the menu holds every other action of the row; on a
@@ -171,7 +180,7 @@
             </Table.Row>
         </Table.Header>
         <Table.Body>
-            {#each rows as { wine, facts } (wine.id)}
+            {#each rows as { wine, facts, matchCount } (wine.id)}
                 <Table.Row class="group/row relative">
                     <Table.Cell class="ps-4 py-2.5 {wrapping}">
                         <div class="flex items-center gap-3">
@@ -195,7 +204,9 @@
                     </Table.Cell>
                     <Table.Cell>{facts.vintage}</Table.Cell>
                     <Table.Cell class="whitespace-normal">{facts.price}</Table.Cell>
-                    <Table.Cell>{@render bottlesButton(wine, facts.bottleCount)}</Table.Cell>
+                    <Table.Cell
+                        >{@render bottlesButton(wine, facts.bottleCount, matchCount)}</Table.Cell
+                    >
                     {#if wine.rating}
                         <Table.Cell>{facts.rating}</Table.Cell>
                     {:else}
@@ -230,7 +241,7 @@
 
 <Card class="gap-0 py-0 lg:hidden">
     <ul class="divide-y">
-        {#each rows as { wine, facts } (wine.id)}
+        {#each rows as { wine, facts, matchCount } (wine.id)}
             <li
                 class="group/row relative flex items-start gap-3 p-3 transition-colors hover:bg-muted/50 {wrapping}"
             >
@@ -247,7 +258,7 @@
                         {@render colorBadge(wine, 'me-1 [overflow-wrap:anywhere]')}
                         {facts.vintage} · {facts.price}
                     </p>
-                    {@render bottlesButton(wine, facts.bottleCount, 'mt-1 self-start')}
+                    {@render bottlesButton(wine, facts.bottleCount, matchCount, 'mt-1 self-start')}
                 </div>
                 {#if auth.isAuthenticated}
                     {@render actions(wine, true)}

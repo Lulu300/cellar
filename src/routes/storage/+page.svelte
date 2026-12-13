@@ -245,7 +245,7 @@
     <ContainerDialog bind:open={showContainerDialog} {draft} />
 {/if}
 
-<AllBottlesDialog bind:open={showAllBottlesDialog} />
+<AllBottlesDialog bind:open={showAllBottlesDialog} {containers} />
 
 {#if openedCase}
     <CaseBottlesDialog

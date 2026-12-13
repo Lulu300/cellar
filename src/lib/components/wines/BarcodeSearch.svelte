@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onDestroy } from 'svelte';
+    import { bottleLocation } from '#lib/components/bottles/bottle-table.js';
     import { Camera, ListChecks } from '@lucide/svelte';
     import BulkBarcodeDialog from '#lib/components/barcode/BulkBarcodeDialog.svelte';
     import QrScannerDialog from '#lib/components/barcode/QrScannerDialog.svelte';
@@ -8,9 +8,8 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import { m } from '#lib/paraglide/messages.js';
-    import { searchBarcode } from '#lib/shared/barcode.js';
+    import { barcodeSearch } from './barcode-search.js';
     import type { WineGroupDTO } from '#lib/shared/dto.js';
-    import { toasts } from '#lib/stores/toast.svelte.js';
     import { quietButton } from '#lib/components/layout/button-states.js';
 
     /**
@@ -27,15 +26,15 @@
         /** The code in the field, which the parent clears when the dialog of a bottle closes. */
         code: string;
         /** Called with the one bottle that a search found, or the one chosen among several. */
-        onFound: (bottle: BarcodedBottle) => void;
+        onFound: (bottle: BarcodedBottle, partial: boolean) => void;
         /** Called after the bulk entry changed bottles, for the parent to reload them. */
         onBottlesChanged: () => Promise<void> | void;
     } = $props();
 
     let error = $state('');
-    let errorTimeout: ReturnType<typeof setTimeout> | undefined;
-    onDestroy(() => clearTimeout(errorTimeout));
     let results = $state.raw<BarcodedBottle[]>([]);
+    let partial = $state(false);
+    let source = $state<'camera' | 'keyboard'>('keyboard');
     let showScanner = $state(false);
     let showBulkDialog = $state(false);
 
@@ -44,7 +43,6 @@
     function clearResults() {
         error = '';
         results = [];
-        clearTimeout(errorTimeout);
     }
 
     function search() {
@@ -52,25 +50,25 @@
         const term = code.trim();
         if (!term) return;
 
-        const found = searchBarcode(bottles, term);
-        if (found.length === 1) {
-            onFound(found[0]);
-        } else if (found.length > 1) {
-            results = found;
+        const found = barcodeSearch(bottles, term, source);
+        partial = found.partial;
+        if (found.selected) {
+            onFound(found.selected, partial);
+        } else if (found.matches.length) {
+            results = found.matches;
         } else {
             error = m['wines.no_bottle_found']();
-            toasts.add(m['wines.no_bottle_found_with_barcode']({ barcode: term }), 'warning', 4000);
-            errorTimeout = setTimeout(() => (error = ''), 5000);
         }
     }
 
     function choose(bottle: BarcodedBottle) {
         code = bottle.barcode;
         results = [];
-        onFound(bottle);
+        onFound(bottle, partial);
     }
 
     function scanned(value: string) {
+        source = 'camera';
         code = value;
         search();
     }
@@ -84,14 +82,17 @@
                 e.preventDefault();
                 search();
             }}
-            class="flex gap-2 items-center"
+            class="flex flex-wrap gap-2 items-center"
         >
             <Input
                 id="barcode"
                 bind:value={code}
                 aria-describedby="barcode-hint"
-                class="flex-1 max-w-xs"
-                oninput={clearResults}
+                class="basis-full sm:flex-1 sm:max-w-xs"
+                oninput={() => {
+                    source = 'keyboard';
+                    clearResults();
+                }}
             />
             <Button type="submit" variant="outline" size="sm">
                 {m['wines.search']()}
@@ -102,9 +103,9 @@
                 size="sm"
                 onclick={() => (showScanner = true)}
                 title={m['scanner.title']()}
-                aria-label={m['scanner.title']()}
             >
                 <Camera class="h-4 w-4" aria-hidden="true" />
+                {m['wines.scan']()}
             </Button>
             <Button
                 type="button"
@@ -116,12 +117,10 @@
             >
                 <ListChecks class="h-4 w-4" aria-hidden="true" />
             </Button>
-            {#if error}
-                <span class="text-sm text-destructive font-medium ml-3">
-                    {error}
-                </span>
-            {/if}
         </form>
+        {#if error}
+            <p class="text-sm text-destructive font-medium" role="alert">{error}</p>
+        {/if}
         <!-- Under the field rather than inside it, where it did not fit on a phone -->
         <p id="barcode-hint" class="text-xs text-muted-foreground">
             {m['wines.barcode_search_hint']()}
@@ -129,21 +128,27 @@
 
         {#if results.length > 0}
             <div class="mt-2 p-3 bg-muted/50 rounded-lg border max-w-lg">
-                <p class="text-sm text-muted-foreground mb-2">
+                <p class="text-sm text-muted-foreground mb-2" role="status">
+                    {#if partial}
+                        <strong>{m['wines.partial_barcode']()}</strong> ·
+                    {/if}
                     {m['wines.multiple_results_found']({ count: results.length })}
                 </p>
                 <div class="space-y-1 max-h-48 overflow-y-auto">
                     {#each results as bottle (bottle.id)}
                         <button
                             type="button"
-                            class="w-full text-left px-3 py-2 rounded-md text-sm flex justify-between items-center gap-2 {quietButton}"
+                            class="w-full text-left px-3 py-2 rounded-md text-sm flex flex-wrap justify-between items-center gap-x-2 [overflow-wrap:anywhere] {quietButton}"
                             onclick={() => choose(bottle)}
                         >
                             <span class="font-mono text-primary-text">{bottle.barcode}</span>
-                            <span class="text-muted-foreground truncate">
+                            <span class="text-muted-foreground">
                                 {bottle.definition.name || m['common.not_available']()}
                                 {#if bottle.vintage}
                                     ({bottle.vintage})
+                                {/if}
+                                {#if bottle.storageCase}
+                                    · {bottleLocation(bottle.storageCase)}
                                 {/if}
                             </span>
                         </button>

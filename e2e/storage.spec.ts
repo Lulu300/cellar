@@ -181,6 +181,13 @@ test('add a container on the storage page, put bottles in its cases, move three 
     for (const name of ['Drinking window', 'Move to…', 'Change bottle availability']) {
         await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
     }
+    const review = page.getByText('Review selection and plan a meal');
+    await review.click();
+    const remove = page.getByRole('button', { name: /^Remove from selection/ });
+    await expect(remove).toHaveAccessibleName(/Cuvée Stored 2018.*Rack2/);
+    await remove.click();
+    await expect(review).toBeHidden();
+    await rows.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Clear selection' }).click();
     // The button leaves with the selection: the focus goes to the list, not the page (UI-38).
     await expect(page.getByRole('checkbox', { name: 'Select all' })).toBeFocused();
@@ -200,6 +207,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
             .getByRole('combobox', { name: 'Year' })
             .click();
         await page.getByRole('option', { name: String(chosen), exact: true }).click();
+        await expect(page.getByRole('listbox')).toHaveCount(0);
     }
     await dating.getByRole('button', { name: 'Confirm' }).click();
     await expect(dating).toBeHidden();

@@ -1,8 +1,7 @@
-import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { TO_DRINK, type DrinkingRank } from '#lib/shared/drinking.js';
 import { anyHolds } from '#lib/shared/names.js';
-import { parsePageQuery, type QueryParams } from '#lib/shared/schemas/bottle-list.js';
+import { parsePageQuery, pickEnum, type QueryParams } from '#lib/shared/schemas/bottle-list.js';
 import { containerLabel } from '#lib/shared/storage.js';
 import { compareText } from '#lib/utils/compare.js';
 import { changedParams } from '#lib/utils/pagination.js';
@@ -44,19 +43,23 @@ export const WINE_ROW_COLUMNS = [
 
 /** One row per bottle, or one per wine and vintage. */
 const TO_DRINK_VIEWS = ['bottle', 'wine'] as const;
+const TO_DRINK_RANKS: readonly ('' | DrinkingRank)[] = ['', ...TO_DRINK];
 
-const filtersSchema = z.object({
-    view: z.enum(TO_DRINK_VIEWS).catch('bottle'),
+type ToDrinkChoices = {
+    view: (typeof TO_DRINK_VIEWS)[number];
     // Empty for every rank or colour
-    rank: z.enum(['', ...TO_DRINK] as ['', ...DrinkingRank[]]).catch(''),
-    color: z.string().catch(''),
-    search: z.string().catch('')
-});
-
-type ToDrinkChoices = z.output<typeof filtersSchema>;
+    rank: '' | DrinkingRank;
+    color: string;
+    search: string;
+};
 export type ToDrinkFilters = Omit<ToDrinkChoices, 'view'>;
 
-const DEFAULT_CHOICES = filtersSchema.parse({});
+const DEFAULT_CHOICES: ToDrinkChoices = {
+    view: 'bottle',
+    rank: '',
+    color: '',
+    search: ''
+};
 
 /** The URL parameters of a new view or filter: a value back to its default leaves the URL. */
 export const toDrinkParams = (changes: Partial<ToDrinkChoices>) =>
@@ -68,8 +71,12 @@ export const toDrinkParams = (changes: Partial<ToDrinkChoices>) =>
  * reload or the way back finds them. A missing or invalid value gives its default.
  */
 export function readToDrinkQuery(params: QueryParams) {
+    const entries = Object.fromEntries(params);
     return {
-        ...filtersSchema.parse(Object.fromEntries(params)),
+        view: pickEnum(entries.view, TO_DRINK_VIEWS, 'bottle'),
+        rank: pickEnum(entries.rank, TO_DRINK_RANKS, ''),
+        color: entries.color ?? '',
+        search: entries.search ?? '',
         ...parsePageQuery(params, TO_DRINK_COLUMNS, 'urgency')
     };
 }

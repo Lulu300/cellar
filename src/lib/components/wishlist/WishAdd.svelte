@@ -11,7 +11,7 @@
     import LongTextarea from '#lib/components/forms/LongTextarea.svelte';
     import PhotoField from '#lib/components/forms/PhotoField.svelte';
     import { iconButton, refocus } from '#lib/components/layout/button-states.js';
-    import { NAME_MAX_LENGTH } from '#lib/shared/schemas/common.js';
+    import { NAME_MAX_LENGTH } from '#lib/shared/text-limits.js';
     import { addWholeWish, wishSuggestions } from './wishes.js';
 
     type Wine = { id: string; name: string; producer: string | null };

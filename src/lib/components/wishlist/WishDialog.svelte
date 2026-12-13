@@ -14,7 +14,7 @@
     import LongTextarea from '#lib/components/forms/LongTextarea.svelte';
     import { ImageUploads } from '#lib/components/forms/image-uploads.js';
     import PhotoField from '#lib/components/forms/PhotoField.svelte';
-    import { NAME_MAX_LENGTH } from '#lib/shared/schemas/common.js';
+    import { NAME_MAX_LENGTH } from '#lib/shared/text-limits.js';
     import { replaceWish, saveWithPhoto, type Wish } from './wishes.js';
 
     /**

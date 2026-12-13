@@ -1,6 +1,5 @@
-import { z } from 'zod';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
-import { pageFields } from '#lib/shared/schemas/bottle-list.js';
+import { parsePagination, pickEnum, type SortDirection } from '#lib/shared/schemas/bottle-list.js';
 import { anyHolds } from '#lib/shared/names.js';
 import { changedParams } from '#lib/utils/pagination.js';
 import { ownedBottles, WINE_GROUP_SORT_KEYS } from '#lib/utils/wine-group-sort.js';
@@ -53,37 +52,70 @@ export function matchesBottleCount(
  * URL shows the list. The references are ids, so that two regions of the same name in two
  * countries stay apart. Without a view chosen on the page (''), the preference gives it.
  */
-const filters = z.object({
-    search: z.string().catch(''),
-    type: z.string().catch(''),
-    color: z.string().catch(''),
-    region: z.string().catch(''),
-    country: z.string().catch(''),
-    origin: z.string().catch(''),
-    valuation: z.enum(['', 'missing']).catch(''),
-    vintage: z.enum(VINTAGE_MODES).catch(''),
-    from: z.string().catch(''),
-    to: z.string().catch(''),
-    bottles: z.enum(BOTTLE_COUNT_MODES).catch(''),
-    count: z.string().catch('1')
-});
+const VALUATIONS = ['', 'missing'] as const;
+const DIRECTIONS = ['asc', 'desc'] as const;
+const VIEWS = ['', ...WINE_LIST_VIEWS] as const;
 
-export const emptyWineFilters = filters.parse({});
+export type WineListQuery = {
+    search: string;
+    type: string;
+    color: string;
+    region: string;
+    country: string;
+    origin: string;
+    valuation: (typeof VALUATIONS)[number];
+    vintage: VintageMode;
+    from: string;
+    to: string;
+    bottles: BottleCountMode;
+    count: string;
+    sort: (typeof WINE_GROUP_SORT_KEYS)[number];
+    dir: SortDirection;
+    view: (typeof VIEWS)[number];
+};
 
-const wineListQuerySchema = filters.extend({
-    sort: z.enum(WINE_GROUP_SORT_KEYS).catch('name'),
-    dir: z.enum(['asc', 'desc']).catch('asc'),
-    view: z.enum(['', ...WINE_LIST_VIEWS]).catch('')
-});
+export const emptyWineFilters: Omit<WineListQuery, 'sort' | 'dir' | 'view'> = {
+    search: '',
+    type: '',
+    color: '',
+    region: '',
+    country: '',
+    origin: '',
+    valuation: '',
+    vintage: '',
+    from: '',
+    to: '',
+    bottles: '',
+    count: '1'
+};
 
-export type WineListQuery = z.output<typeof wineListQuerySchema>;
-
-const DEFAULT_QUERY = wineListQuerySchema.parse({});
-
-const pagedQuery = wineListQuerySchema.extend(pageFields);
+const DEFAULT_QUERY: WineListQuery = {
+    ...emptyWineFilters,
+    sort: 'name',
+    dir: 'asc',
+    view: ''
+};
 
 export function readWineListQuery(params: Iterable<[string, string]>) {
-    return pagedQuery.parse(Object.fromEntries(params));
+    const entries = Object.fromEntries(params);
+    return {
+        search: entries.search ?? '',
+        type: entries.type ?? '',
+        color: entries.color ?? '',
+        region: entries.region ?? '',
+        country: entries.country ?? '',
+        origin: entries.origin ?? '',
+        valuation: pickEnum(entries.valuation, VALUATIONS, ''),
+        vintage: pickEnum(entries.vintage, VINTAGE_MODES, ''),
+        from: entries.from ?? '',
+        to: entries.to ?? '',
+        bottles: pickEnum(entries.bottles, BOTTLE_COUNT_MODES, ''),
+        count: entries.count ?? '1',
+        sort: pickEnum(entries.sort, WINE_GROUP_SORT_KEYS, 'name'),
+        dir: pickEnum(entries.dir, DIRECTIONS, 'asc'),
+        view: pickEnum(entries.view, VIEWS, ''),
+        ...parsePagination(entries)
+    };
 }
 
 /** The URL parameters of these changes: a value back to its default leaves the URL. */

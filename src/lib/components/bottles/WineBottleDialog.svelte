@@ -1,3 +1,11 @@
+<script lang="ts" module>
+    import type { Component, ComponentProps } from 'svelte';
+    import type WineBottleForm from '#lib/components/forms/WineBottleForm.svelte';
+
+    type FormComponent = Component<ComponentProps<typeof WineBottleForm>>;
+    let cachedForm: FormComponent | null = null;
+</script>
+
 <script lang="ts">
     import { untrack } from 'svelte';
     import { page } from '$app/state';
@@ -9,7 +17,6 @@
         DialogTitle
     } from '#lib/components/ui/dialog/index.js';
     import type { BottleFormSource } from '#lib/components/forms/form-sources.js';
-    import WineBottleForm from '#lib/components/forms/WineBottleForm.svelte';
     import { addsBottles, offerToRemoveBought } from '#lib/components/wishlist/wishes.js';
     import type { BottleDTO } from '#lib/shared/dto.js';
 
@@ -31,6 +38,16 @@
          */
         onSaved: (addAnother: boolean) => void;
     } = $props();
+
+    let Form = $state.raw<FormComponent | null>(cachedForm);
+
+    $effect(() => {
+        if (!open || Form) return;
+        void import('#lib/components/forms/WineBottleForm.svelte').then((module) => {
+            cachedForm = module.default;
+            Form = module.default;
+        });
+    });
 
     // A new form for each bottle added in a row
     let formKey = $state(0);
@@ -72,14 +89,16 @@
             </DialogTitle>
         </DialogHeader>
         <!-- Mounted at each opening, and again after each bottle added in a row. -->
-        {#key formKey}
-            <WineBottleForm
-                bottle={editBottle}
-                duplicate={duplicateMode}
-                definitionId={selectedDefinitionId}
-                onSaved={saved}
-                onCancel={() => (open = false)}
-            />
-        {/key}
+        {#if Form}
+            {#key formKey}
+                <Form
+                    bottle={editBottle}
+                    duplicate={duplicateMode}
+                    definitionId={selectedDefinitionId}
+                    onSaved={saved}
+                    onCancel={() => (open = false)}
+                />
+            {/key}
+        {/if}
     </DialogContent>
 </Dialog>

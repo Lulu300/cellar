@@ -1,3 +1,11 @@
+<script lang="ts" module>
+    import type { Component, ComponentProps } from 'svelte';
+    import type WineDefinitionForm from '#lib/components/forms/WineDefinitionForm.svelte';
+
+    type FormComponent = Component<ComponentProps<typeof WineDefinitionForm>>;
+    let cachedForm: FormComponent | null = null;
+</script>
+
 <script lang="ts">
     import { m } from '#lib/paraglide/messages.js';
     import {
@@ -7,7 +15,6 @@
         DialogTitle
     } from '#lib/components/ui/dialog/index.js';
     import type { WineDraft, WineFormSource } from '#lib/components/forms/form-sources.js';
-    import WineDefinitionForm from '#lib/components/forms/WineDefinitionForm.svelte';
     import type { SavedDefinitionDTO } from '#lib/shared/dto.js';
 
     /** Creates a wine, from scratch or from `draft`, duplicates `editDefinition` or edits it. */
@@ -31,6 +38,16 @@
         onSaved: (definition: SavedDefinitionDTO, addBottle: boolean) => void;
     } = $props();
 
+    let Form = $state.raw<FormComponent | null>(cachedForm);
+
+    $effect(() => {
+        if (!open || Form) return;
+        void import('#lib/components/forms/WineDefinitionForm.svelte').then((module) => {
+            cachedForm = module.default;
+            Form = module.default;
+        });
+    });
+
     function saved(definition: SavedDefinitionDTO, addBottle: boolean) {
         open = false;
         onSaved(definition, addBottle);
@@ -51,14 +68,16 @@
             </DialogTitle>
         </DialogHeader>
         <!-- Mounted at each opening: the form starts from the wine as it is then. -->
-        <WineDefinitionForm
-            wine={editDefinition}
-            {draft}
-            duplicate={duplicateMode}
-            {firstBottle}
-            {imageUrl}
-            onSaved={saved}
-            onCancel={() => (open = false)}
-        />
+        {#if Form}
+            <Form
+                wine={editDefinition}
+                {draft}
+                duplicate={duplicateMode}
+                {firstBottle}
+                {imageUrl}
+                onSaved={saved}
+                onCancel={() => (open = false)}
+            />
+        {/if}
     </DialogContent>
 </Dialog>

@@ -2,7 +2,7 @@
     import type { HTMLTextareaAttributes } from 'svelte/elements';
     import { m } from '#lib/paraglide/messages.js';
     import { Textarea } from '#lib/components/ui/textarea/index.js';
-    import { LONG_TEXT_MAX_LENGTH } from '#lib/shared/schemas/common.js';
+    import { LONG_TEXT_MAX_LENGTH } from '#lib/shared/text-limits.js';
     import { formatNumber } from '#lib/utils/format.js';
 
     /**

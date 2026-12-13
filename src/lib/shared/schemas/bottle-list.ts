@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 /** The columns that the bottle tables sort on. */
 export type BottleSortColumn =
     | 'definition'
@@ -17,17 +15,38 @@ export type SortDirection = 'asc' | 'desc';
 export const PAGE_SIZES = [25, 50, 75, 100] as const;
 const DEFAULT_PAGE_SIZE = 50;
 
-/** Shared by the wine list and the bottle tables. */
-export const pageFields = {
-    page: z.coerce.number().int().min(1).catch(1),
-    perPage: z.coerce
-        .number()
-        .refine((size) => (PAGE_SIZES as readonly number[]).includes(size))
-        .catch(DEFAULT_PAGE_SIZE)
-};
-
 /** The query of a URL, as `URL.searchParams` and the page state of SvelteKit give it. */
 export type QueryParams = Pick<URLSearchParams, 'get'> & Iterable<[string, string]>;
+
+/** Returns `raw` when it is one of `allowed`, or `fallback` otherwise. */
+export function pickEnum<T extends string>(
+    raw: string | undefined,
+    allowed: readonly T[],
+    fallback: T
+): T {
+    return raw !== undefined && (allowed as readonly string[]).includes(raw)
+        ? (raw as T)
+        : fallback;
+}
+
+/** Shared by the wine list and the bottle tables. */
+export function parsePagination(entries: Record<string, string | undefined>): {
+    page: number;
+    perPage: number;
+} {
+    const rawPage = entries.page;
+    const parsedPage = rawPage !== undefined && rawPage.trim() !== '' ? Number(rawPage) : NaN;
+    const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+
+    const rawPerPage = entries.perPage;
+    const parsedPerPage =
+        rawPerPage !== undefined && rawPerPage.trim() !== '' ? Number(rawPerPage) : NaN;
+    const perPage = (PAGE_SIZES as readonly number[]).includes(parsedPerPage)
+        ? parsedPerPage
+        : DEFAULT_PAGE_SIZE;
+
+    return { page, perPage };
+}
 
 /** A date sorts the newest first, any other column from its lowest value. */
 export function defaultDirection(column: string): SortDirection {
@@ -47,12 +66,13 @@ export function parsePageQuery<Column extends string>(
     columns: readonly [Column, ...Column[]],
     defaultSort: Column
 ) {
-    const schema = z.object({
-        sort: z.enum(columns).catch(defaultSort),
-        dir: z.enum(['asc', 'desc']).optional().catch(undefined),
-        ...pageFields
-    });
-    const { sort, dir, page, perPage } = schema.parse(Object.fromEntries(params));
+    const entries = Object.fromEntries(params);
+    const sort = pickEnum(entries.sort, columns, defaultSort);
+    const dir =
+        entries.dir === 'asc' || entries.dir === 'desc'
+            ? (entries.dir as SortDirection)
+            : undefined;
+    const { page, perPage } = parsePagination(entries);
     const direction = (params.get('sort') === sort && dir) || defaultDirection(sort);
     return { sort, direction, page, perPage };
 }

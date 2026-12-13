@@ -1,5 +1,12 @@
+<script lang="ts" module>
+    import type { Component, ComponentProps } from 'svelte';
+    import type ProducerForm from './ProducerForm.svelte';
+
+    type FormComponent = Component<ComponentProps<typeof ProducerForm>>;
+    let cachedForm: FormComponent | null = null;
+</script>
+
 <script lang="ts">
-    import type { ComponentProps } from 'svelte';
     import { m } from '#lib/paraglide/messages.js';
     import {
         Dialog,
@@ -8,7 +15,6 @@
         DialogTitle
     } from '#lib/components/ui/dialog/index.js';
     import type { ProducerDTO } from '#lib/shared/dto.js';
-    import ProducerForm from './ProducerForm.svelte';
 
     /** Adds a producer, or edits `producer`. */
     let {
@@ -24,6 +30,16 @@
         onSaved: (producer: ProducerDTO) => void;
     } = $props();
 
+    let Form = $state.raw<FormComponent | null>(cachedForm);
+
+    $effect(() => {
+        if (!open || Form) return;
+        void import('./ProducerForm.svelte').then((module) => {
+            cachedForm = module.default;
+            Form = module.default;
+        });
+    });
+
     function saved(saved: ProducerDTO) {
         open = false;
         onSaved(saved);
@@ -36,6 +52,8 @@
             <DialogTitle>{producer ? m['producers.edit']() : m['producers.add']()}</DialogTitle>
         </DialogHeader>
         <!-- Mounted at each opening: the form starts from the producer as it is then. -->
-        <ProducerForm {producer} {imageUrl} onSaved={saved} onCancel={() => (open = false)} />
+        {#if Form}
+            <Form {producer} {imageUrl} onSaved={saved} onCancel={() => (open = false)} />
+        {/if}
     </DialogContent>
 </Dialog>

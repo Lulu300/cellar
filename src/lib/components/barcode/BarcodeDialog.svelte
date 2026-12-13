@@ -1,5 +1,4 @@
 <script lang="ts">
-    import QRCode from 'qrcode';
     import { m } from '#lib/paraglide/messages.js';
     import { Button } from '#lib/components/ui/button/index.js';
     import {
@@ -39,11 +38,23 @@
     let barcodeSvg = $state<SVGSVGElement>();
     let qrCanvas = $state<HTMLCanvasElement>();
 
-    // The canvas exists while the dialog is open: draw the code of the bottle shown.
+    // The canvas exists while the dialog is open: lazy-load qrcode and draw the bottle's code.
     $effect(() => {
-        if (!qrCanvas) return;
+        if (!open || !qrCanvas) return;
+        const canvas = qrCanvas;
+        const value = barcodeValue;
+        let cancelled = false;
         // A failure leaves the canvas blank: the barcode below still shows the value.
-        QRCode.toCanvas(qrCanvas, barcodeValue, { width: 300, margin: 2 }).catch(() => {});
+        void import('qrcode')
+            .then(({ default: QRCode }) => {
+                if (!cancelled) {
+                    return QRCode.toCanvas(canvas, value, { width: 300, margin: 2 });
+                }
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
     });
 
     function downloadBarcode() {

@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { LONG_TEXT_MAX_LENGTH, NAME_MAX_LENGTH } from '#lib/shared/text-limits.js';
+
+export { LONG_TEXT_MAX_LENGTH, NAME_MAX_LENGTH };
 
 /** The id of a row, as the API returns it. */
 export const id = z.string().trim().min(1).max(100);
@@ -29,18 +32,8 @@ export function maxLength(max: number) {
     return check;
 }
 
-/** The most characters of a name, and of a producer. */
-export const NAME_MAX_LENGTH = 500;
-
 /** The name of an entity: required, and stored trimmed. */
 export const name = z.string().trim().min(1).check(maxLength(NAME_MAX_LENGTH));
-
-/**
- * The most characters of a note or a description: a size for people to write, not only a guard
- * against abuse (DATA-10). The forms say it and stop there; the API refuses more. Migration 0011
- * cut the longer texts that earlier versions stored, and the imports cut those of older files.
- */
-export const LONG_TEXT_MAX_LENGTH = 5_000;
 
 /** Free text that may be left empty, stored as null then. */
 export function optionalText(max: number) {

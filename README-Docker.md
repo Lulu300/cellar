@@ -759,6 +759,28 @@ the health status with:
 docker compose ps
 ```
 
+## Benchmark on a NAS
+
+Copy both `scripts/benchmark.sh` and `scripts/benchmark.mjs` to the same folder on the NAS.
+Run the script once for each **locally available** Cellar image (1.11.0 or later), on an idle host.
+
+```sh
+sh scripts/benchmark.sh ghcr.io/lulu300/cellar:1.11.0
+sh scripts/benchmark.sh cellar:candidate
+```
+
+Only Docker and a POSIX shell are needed. The disposable container has no volumes, published
+ports or external network. It creates 1,000 wines and 5,000 bottles via the API, loads `/wines`,
+then imports a 50 MiB ZIP with ten synthetic image files. Docker removes the container on exit.
+This measures the host running Docker, including its writable container layer. It does not measure
+the production data volume, network or browser rendering.
+
+Save the JSON line for each run. `ms` and `cpuMs` are median elapsed and server CPU milliseconds
+over seven page requests and three imports after warm-up. `peakMiB` is the server process's
+highest resident memory **since startup**, including setup and all preceding steps.
+`bytes` is the HTML size before compression and `gzipBytes` is its size compressed locally.
+Repeat with the same images to estimate run-to-run variation.
+
 ## Security notes
 
 - The application runs as the unprivileged `node` user (uid 1000) inside the container: in

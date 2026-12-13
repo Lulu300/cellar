@@ -38,31 +38,39 @@ export function writeZip(
         // check extraction limits without reopening and scanning the ZIP afterwards.
         archive.on('entry', (entry) => {
             entries += 1;
-            if (entry.stats) uncompressedBytes += entry.stats.size;
+            if (entry.stats && typeof entry.stats.isFile === 'function' && entry.stats.isFile()) {
+                uncompressedBytes += entry.stats.size;
+            }
         });
 
         // archive.file() attaches fs stats (counted in the 'entry' listener above), whereas
-        // archive.append() with a string, Buffer or stream leaves entry.stats undefined.
+        // archive.append() with a string, Buffer, Uint8Array or stream leaves entry.stats
+        // undefined.
         const append = archive.append.bind(archive);
         archive.append = ((source, data) => {
+            const input: unknown = source;
             if (!data?.stats) {
-                if (typeof source === 'string') {
-                    uncompressedBytes += Buffer.byteLength(source);
-                } else if (Buffer.isBuffer(source)) {
-                    uncompressedBytes += source.byteLength;
-                } else if (source instanceof Readable) {
+                if (typeof input === 'string') {
+                    uncompressedBytes += Buffer.byteLength(input);
+                } else if (input instanceof Uint8Array) {
+                    uncompressedBytes += input.byteLength;
+                } else if (input instanceof Readable) {
                     const counter = new Transform({
                         transform(chunk, _encoding, callback) {
-                            uncompressedBytes += Buffer.isBuffer(chunk)
-                                ? chunk.byteLength
-                                : Buffer.byteLength(String(chunk));
+                            uncompressedBytes +=
+                                chunk instanceof Uint8Array
+                                    ? chunk.byteLength
+                                    : Buffer.byteLength(String(chunk));
                             callback(null, chunk);
                         }
                     });
-                    source.on('error', (error) => counter.destroy(error));
-                    source.pipe(counter);
+                    input.on('error', (error) => counter.destroy(error));
+                    input.pipe(counter);
                     return append(counter, data);
                 }
+            }
+            if (input instanceof Uint8Array && !Buffer.isBuffer(input)) {
+                return append(Buffer.from(input.buffer, input.byteOffset, input.byteLength), data);
             }
             return append(source, data);
         }) as Archiver['append'];

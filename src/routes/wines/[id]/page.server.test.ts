@@ -18,7 +18,7 @@ function loadWine(id: string) {
         routeId: '/wines/[id]',
         params: { id }
     });
-    return load({ ...event, depends: () => {} } as Event) as Promise<PageServerData>;
+    return load({ ...event, depends: () => {} } as Event) as PageServerData;
 }
 
 let margaux: string;
@@ -49,22 +49,27 @@ beforeAll(async () => {
 });
 
 describe('the load of /wines/[id]', () => {
-    it('loads the wine with its own bottles only', async () => {
-        const data = await loadWine(margaux);
+    it('loads the wine with its own bottles only', () => {
+        const data = loadWine(margaux);
 
         expect(data.wineDefinition.name).toBe('Château Margaux');
         expect(data.bottles.map((bottle) => bottle.id).sort()).toEqual([...ownBottles].sort());
         expect(data.photos).toEqual([]);
     });
 
-    it('sends the URLs of its photos only', async () => {
-        expect((await loadWine('angelus')).photos).toEqual([
+    it('sends the URLs of its photos only', () => {
+        expect(loadWine('angelus').photos).toEqual([
             { imageId: 'label', url: '/uploads/wines/angelus.jpg', main: true }
         ]);
     });
 
-    it('answers 404 for an unknown wine', async () => {
-        const failure = await loadWine('unknown').catch((error: unknown) => error);
+    it('answers 404 for an unknown wine', () => {
+        let failure: unknown;
+        try {
+            loadWine('unknown');
+        } catch (error) {
+            failure = error;
+        }
 
         expect(isHttpError(failure, 404)).toBe(true);
     });
@@ -91,7 +96,7 @@ describe('the load of /wines/[id]', () => {
                 .set({ targetQuantity: target })
                 .where(eq(wineDefinitions.id, margaux));
 
-            expect((await loadWine(margaux)).inShortage).toBe(expected);
+            expect(loadWine(margaux).inShortage).toBe(expected);
         }
     );
 
@@ -110,7 +115,7 @@ describe('the load of /wines/[id]', () => {
                 .set({ targetQuantity: 3 })
                 .where(eq(wineDefinitions.id, margaux));
 
-            expect((await loadWine(margaux)).inShortage).toBe(true);
+            expect(loadWine(margaux).inShortage).toBe(true);
         } finally {
             await db.delete(wineBottles).where(eq(wineBottles.id, consumed.id));
             await db.delete(wineBottles).where(eq(wineBottles.id, outOfCellar.id));

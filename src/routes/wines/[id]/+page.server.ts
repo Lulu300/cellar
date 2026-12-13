@@ -9,7 +9,7 @@ import type { PageServerLoad } from './$types';
 
 // Public data only, as GET /api/definitions/{id}, /api/bottles, its photos and
 // /api/wine-shortage give it.
-export const load: PageServerLoad = async ({ params, depends }) => {
+export const load: PageServerLoad = ({ params, depends }) => {
     depends(CELLAR);
     const wineDefinition = wineOr404(params.id);
     const bottles = listBottlesWithDefinitions(params.id);

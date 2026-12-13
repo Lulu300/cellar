@@ -1,6 +1,9 @@
 import { chmodSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { db } from '#lib/server/db/index.js';
+import { appSettings } from '#lib/server/db/schema.js';
 import { setAppSetting } from '#lib/server/features/settings/repository.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
 import { holdWrites } from '#lib/server/write-gate.js';
@@ -210,7 +213,9 @@ describe('the automatic backup scheduler', () => {
         const photo = path.join(IMAGES_DIR, 'auto-default.jpg');
         writeFileSync(photo, 'jpeg bytes');
         try {
-            setAppSetting('auto_export_include_images', 'false');
+            // Leave auto_export_include_images unset to exercise the default fallback end to end.
+            db.delete(appSettings).where(eq(appSettings.key, 'auto_export_include_images')).run();
+            expect(getBackupSettings().exportIncludeImages).toBe(false);
             const { backup, export: exportFile } = await runAutomaticBackup('internal');
 
             const backupEntries = await extractZip(

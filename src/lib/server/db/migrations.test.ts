@@ -13,6 +13,7 @@ import {
 import { migrationsBefore, openOldDatabase } from '../../../test/database';
 import { LABEL_PRESETS_0_8_0, locationNames, writeUserCsv } from '../../../test/seed-files';
 import { DEFAULT_CSV_DIR } from '#lib/server/paths.js';
+import { countWineShortagesQuery } from '#lib/server/features/bottles/repository.js';
 import { NEUTRAL_HEX, startingHex } from '#lib/shared/wine-colors.js';
 import { seed } from './seed';
 
@@ -1286,9 +1287,11 @@ describe('migration adding availability and target quantity indexes', () => {
                 )
             ).toContain('wine_bottles_availability_definition_id_idx');
 
-            expect(
-                planDetails('SELECT id FROM wine_definitions WHERE target_quantity > 0')
-            ).toContain('wine_definitions_target_quantity_idx');
+            const shortageQuery = countWineShortagesQuery(database).toSQL();
+            expect(shortageQuery.sql).toContain('> 0');
+            const shortagePlan = planDetails(shortageQuery.sql, ...shortageQuery.params);
+            expect(shortagePlan).toContain('wine_definitions_target_quantity_idx');
+            expect(shortagePlan).toContain('wine_bottles_availability_definition_id_idx');
         } finally {
             database.$client.close();
         }

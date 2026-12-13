@@ -4,7 +4,6 @@ import {
     count,
     desc,
     eq,
-    gt,
     gte,
     inArray,
     isNotNull,
@@ -639,19 +638,25 @@ export async function cellarStatistics() {
 }
 
 const availableCount = sql<number>`COUNT(CASE WHEN ${wineBottles.availability} = 'available' THEN 1 END)`;
-const hasTarget = gt(wineDefinitions.targetQuantity, 0);
+// Literal 0 (not a bound parameter) so SQLite matches wine_definitions_target_quantity_idx
+// (WHERE target_quantity > 0) at prepare time without needing STAT4 re-planning.
+const hasTarget = sql`${wineDefinitions.targetQuantity} > 0`;
 const belowTarget = sql`${availableCount} < ${wineDefinitions.targetQuantity}`;
 
-/** The navigation only needs the count, without prices or wine details. */
-export function countWineShortages() {
+/** Query behind countWineShortages, exposed for query-plan verification in tests. */
+export function countWineShortagesQuery(database: Tx = db) {
     const availableBottles = sql<number>`(SELECT count(*) FROM ${wineBottles}
         WHERE ${wineBottles.availability} = ${BottleAvailability.AVAILABLE}
             AND ${wineBottles.definitionId} = ${wineDefinitions.id})`;
-    return db
+    return database
         .select({ count: count() })
         .from(wineDefinitions)
-        .where(and(hasTarget, sql`${availableBottles} < ${wineDefinitions.targetQuantity}`))
-        .get()!.count;
+        .where(and(hasTarget, sql`${availableBottles} < ${wineDefinitions.targetQuantity}`));
+}
+
+/** The navigation only needs the count, without prices or wine details. */
+export function countWineShortages() {
+    return countWineShortagesQuery().get()!.count;
 }
 
 /**

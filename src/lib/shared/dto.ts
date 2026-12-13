@@ -37,7 +37,8 @@ import type { listWishes } from '#lib/server/features/wishlist/service.js';
 import type {
     createDefinition,
     listDefinitions,
-    listWines
+    listWines,
+    wineList
 } from '#lib/server/features/catalog/service.js';
 import type {
     appellationsWithRegion,
@@ -104,9 +105,11 @@ export type ProducerDTO = RowOf<typeof producerRows>;
 
 /**
  * GET /api/wines: one entry per wine, with the wine in `definition` and its bottles in `bottles`.
- * The wine list loads the same entries with only the bottles still owned.
  */
 export type WineGroupDTO = ReturnType<typeof listWines>[number];
+
+/** A wine of /wines with the fields of its bottles needed by the list. */
+export type WineListGroupDTO = ReturnType<typeof wineList>['wines'][number];
 
 /** A bottle of a WineGroupDTO, with its format, case and origin but not its wine. */
 export type ListedBottleDTO = WineGroupDTO['bottles'][number];

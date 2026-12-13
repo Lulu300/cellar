@@ -15,7 +15,7 @@
     import WishButton from '#lib/components/wishlist/WishButton.svelte';
     import { toggleWish } from '#lib/components/wishlist/wishes.js';
     import { m } from '#lib/paraglide/messages.js';
-    import type { WineGroupDTO } from '#lib/shared/dto.js';
+    import type { WineListGroupDTO } from '#lib/shared/dto.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { minWidth } from '#lib/utils/media.svelte.js';
     import ProducerLink from '#lib/components/producers/ProducerLink.svelte';
@@ -23,7 +23,7 @@
     import { wineFacts } from './wine-facts.js';
     import { iconButton } from './wine-list.js';
 
-    type Wine = WineGroupDTO['definition'];
+    type Wine = WineListGroupDTO['definition'];
 
     /**
      * The wines of the list, one row each: a table on a computer, a list on a phone. Nothing is
@@ -40,7 +40,7 @@
         onShowBottles
     }: {
         /** The wines with their bottles still owned, filtered and sorted. */
-        wines: (WineGroupDTO & { matchCount: number | null })[];
+        wines: (WineListGroupDTO & { matchCount: number | null })[];
         imageUrl: (wine: Wine) => string | undefined;
         showImages: boolean;
         onEdit: (wine: Wine) => void;

@@ -14,7 +14,7 @@
     import { Card } from '#lib/components/ui/card/index.js';
     import WishButton from '#lib/components/wishlist/WishButton.svelte';
     import { m } from '#lib/paraglide/messages.js';
-    import type { WineGroupDTO } from '#lib/shared/dto.js';
+    import type { WineListGroupDTO } from '#lib/shared/dto.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { typeBadgeClass } from '#lib/utils/wine-badges.js';
     import { wineColorStyle } from '#lib/utils/wine-color.js';
@@ -24,7 +24,7 @@
     import { wineFacts } from './wine-facts.js';
     import { iconButton } from './wine-list.js';
 
-    type Wine = WineGroupDTO['definition'];
+    type Wine = WineListGroupDTO['definition'];
 
     /** A wine of the list, with what its bottles still owned add up to. */
     let {
@@ -40,7 +40,7 @@
     }: {
         wine: Wine;
         /** Its bottles still owned, the only ones that the list loads. */
-        bottles: WineGroupDTO['bottles'];
+        bottles: WineListGroupDTO['bottles'];
         matchCount: number | null;
         imageUrl: string | undefined;
         showImage: boolean;

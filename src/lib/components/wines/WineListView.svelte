@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte';
-    import { invalidate } from '$app/navigation';
+    import { invalidate, preloadData } from '$app/navigation';
     import { page } from '$app/state';
     import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
     import BottleDetailsDialog from '#lib/components/bottles/BottleDetailsDialog.svelte';
@@ -15,7 +15,7 @@
     import WineTable from '#lib/components/wines/WineTable.svelte';
     import { m } from '#lib/paraglide/messages.js';
     import { CELLAR } from '#lib/shared/dependencies.js';
-    import type { WineGroupDTO } from '#lib/shared/dto.js';
+    import type { ListedBottleDTO, WineListGroupDTO } from '#lib/shared/dto.js';
     import { preferences } from '#lib/stores/preferences.svelte.js';
     import { showTablePage } from '#lib/utils/table-navigation.js';
     import {
@@ -28,7 +28,7 @@
     } from '#lib/utils/wine-filters.js';
     import { sortWineGroups } from '#lib/utils/wine-group-sort.js';
 
-    type Wine = WineGroupDTO['definition'];
+    type Wine = WineListGroupDTO['definition'];
 
     let {
         wineList,
@@ -38,7 +38,7 @@
         onAddBottle
     }: {
         /** The wines with their bottles still owned, from the load function. */
-        wineList: WineGroupDTO[];
+        wineList: WineListGroupDTO[];
         /** The URL of each image by its id. */
         imageUrls: Map<string, string>;
         onEditWine: (wine: Wine) => void;
@@ -128,27 +128,62 @@
     let barcode = $state('');
 
     // The wine whose bottles the dialog shows, and the bottle to select in it
-    let detailsWine = $state.raw<Pick<Wine, 'id' | 'name' | 'producer'> | null>(null);
-    let detailsBottleId = $state('');
+    let detailsWineId = $state('');
+    let scan = $state.raw<Pick<ListedBottleDTO, 'id' | 'barcode'> | null>(null);
     let partialBarcode = $state(false);
     let showBottleDetails = $state(false);
-    // Read from the list, so that the dialog shows the bottles as reloaded after a change
-    const unpricedOnly = $derived(!detailsBottleId && query.valuation === 'missing');
-    const detailsBottles = $derived.by(() => {
-        const bottles =
-            wineList.find((wine) => wine.definition.id === detailsWine?.id)?.bottles ?? [];
-        // Scanning always opens the bottle found, whatever the current filters.
-        if (!unpricedOnly) return bottles;
-        return matchingBottles(bottles, query) ?? bottles;
+    // A CELLAR invalidation clears SvelteKit's preload and gives us a fresh wine object.
+    const detailsWine = $derived(
+        showBottleDetails
+            ? wineList.find(({ definition }) => definition.id === detailsWineId)?.definition
+            : null
+    );
+    let loadedBottles = $state.raw<ListedBottleDTO[] | null>(null);
+    let failed = $state(false);
+    let request = 0;
+    $effect(() => {
+        if (!showBottleDetails) return;
+        const wine = detailsWine;
+        loadedBottles = null;
+        failed = !wine;
+        if (!wine) return;
+
+        // Reuse the public wine page. Ignore a late response after closing or changing wines.
+        let active = true;
+        // SvelteKit otherwise reuses the last preload, even if another tab changed the bottle.
+        preloadData(`/wines/${encodeURIComponent(wine.id)}?details=${++request}`)
+            .then((result) => {
+                if (!active) return;
+                if (result.type === 'loaded' && result.data.wineDefinition?.id === wine.id) {
+                    loadedBottles = result.data.bottles;
+                } else {
+                    failed = true;
+                }
+            })
+            .catch(() => {
+                if (active) failed = true;
+            });
+        return () => {
+            active = false;
+        };
     });
+
+    // Scanning always opens the bottle found, whatever the current filters.
+    const unpricedOnly = $derived(!scan && query.valuation === 'missing');
+    const detailsBottles = $derived(
+        loadedBottles && unpricedOnly
+            ? (matchingBottles(loadedBottles, query) ?? loadedBottles)
+            : loadedBottles
+    );
 
     function openBottleDetails(
         wine: Pick<Wine, 'id' | 'name' | 'producer'>,
-        bottleId = '',
+        bottle: typeof scan = null,
         partial = false
     ) {
-        detailsWine = wine;
-        detailsBottleId = bottleId;
+        loadedBottles = null;
+        detailsWineId = wine.id;
+        scan = bottle;
         partialBarcode = partial;
         showBottleDetails = true;
     }
@@ -166,8 +201,7 @@
             <BarcodeSearch
                 wines={wineList}
                 bind:code={barcode}
-                onFound={(bottle, partial) =>
-                    openBottleDetails(bottle.definition, bottle.id, partial)}
+                onFound={(bottle, partial) => openBottleDetails(bottle.definition, bottle, partial)}
                 onBottlesChanged={reload}
             />
             <WineListToolbar
@@ -246,7 +280,8 @@
     bind:open={showBottleDetails}
     wineDefinition={detailsWine}
     bottles={detailsBottles}
-    autoSelectBottleId={detailsBottleId}
+    {failed}
+    {scan}
     {partialBarcode}
     {unpricedOnly}
     onBottlesChanged={reload}

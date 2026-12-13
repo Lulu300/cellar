@@ -10,6 +10,8 @@ import {
     type WineDefinition
 } from '#lib/server/db/schema.js';
 import type { Tx } from '#lib/server/db/connection.js';
+import { drinkSoon } from '#lib/server/features/bottles/drink-soon.js';
+import { barcodeLocations, wineListBottles } from '#lib/server/features/bottles/repository.js';
 import { listBottlesWithoutDefinitions } from '#lib/server/features/bottles/service.js';
 import { followMainPhotoChange } from '#lib/server/features/images/service.js';
 import { producerIdOf } from '#lib/server/features/producers/service.js';
@@ -170,11 +172,12 @@ export function deleteDefinitionAndBottles(id: string, withBottles: boolean): vo
  * bottle for the API, only those still owned with `ownedOnly`, which the wine list shows.
  */
 export function listWines({ ownedOnly = false } = {}) {
-    const bottlesByWine = Map.groupBy(
-        listBottlesWithoutDefinitions({ ownedOnly }),
-        (bottle) => bottle.definitionId
-    );
+    return wineGroups(listBottlesWithoutDefinitions({ ownedOnly }));
+}
 
+/** The shape of a wine stays the same when the list loads fewer bottle fields than the API. */
+function wineGroups<B extends { definitionId: string }>(bottles: B[]) {
+    const bottlesByWine = Map.groupBy(bottles, (bottle) => bottle.definitionId);
     return listDefinitionsWithLocation().map((wine) => ({
         definition: {
             ...wine,
@@ -185,4 +188,39 @@ export function listWines({ ownedOnly = false } = {}) {
         },
         bottles: bottlesByWine.get(wine.id) ?? []
     }));
+}
+
+/** Keep the whole cellar searchable locally. SvelteKit sends shared objects only once. */
+export function wineList() {
+    const groups = wineGroups(wineListBottles());
+    const locations = barcodeLocations();
+    const appellations = new Map(
+        groups.map(({ definition }) => [definition.appellationId, definition.appellation])
+    );
+    const wines = groups.map(({ definition, bottles }) => ({
+        definition: { ...definition, appellation: appellations.get(definition.appellationId)! },
+        bottles: bottles.map(
+            ({
+                id,
+                vintage,
+                availability,
+                purchasePrice,
+                currentValue,
+                originId,
+                barcode,
+                storageCaseId
+            }) => ({
+                id,
+                vintage,
+                availability,
+                purchasePrice,
+                currentValue,
+                origin: originId ? { id: originId } : null,
+                barcode,
+                storageCase:
+                    barcode && storageCaseId ? (locations.get(storageCaseId) ?? null) : null
+            })
+        )
+    }));
+    return { wines, toDrink: drinkSoon(groups) };
 }

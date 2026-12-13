@@ -1,5 +1,5 @@
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
-import type { ListedBottleDTO, WineGroupDTO } from '#lib/shared/dto.js';
+import { bottlesInOrder } from './repository';
 import {
     compareDrinking,
     drinkingRank,
@@ -28,15 +28,16 @@ export function compareUrgency(a: Candidate, b: Candidate, now: Month): number {
     );
 }
 
-type PreviewBottle = ListedBottleDTO & {
-    definition: WineGroupDTO['definition'];
-    rank: DrinkingRank;
+type PreviewBottle = Candidate & { rank: DrinkingRank };
+type Wine = {
+    definition: Candidate['definition'];
+    bottles: (Omit<Candidate, 'definition'> & { availability: BottleAvailability })[];
 };
 
 const PREVIEW_SIZE = 8;
 
 /** Count every available bottle but keep only the first screen of the urgent ones. */
-export function drinkSoon(wines: WineGroupDTO[], now = monthOf(new Date())) {
+export function drinkSoon(wines: Wine[], now = monthOf(new Date())) {
     let total = 0;
     const counts = SOON.map((rank) => ({ rank, count: 0 }));
     const preview: PreviewBottle[] = [];
@@ -58,5 +59,10 @@ export function drinkSoon(wines: WineGroupDTO[], now = monthOf(new Date())) {
             if (preview.length > PREVIEW_SIZE) preview.pop();
         }
     }
-    return { total, counts: counts.filter(({ count }) => count > 0), bottles: preview };
+    // Only the eight actionable rows need the full fields for the bottle editor.
+    const bottles = bottlesInOrder(preview).map((bottle, i) => ({
+        ...bottle,
+        rank: preview[i].rank
+    }));
+    return { total, counts: counts.filter(({ count }) => count > 0), bottles };
 }

@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { WineGroupDTO } from '#lib/shared/dto.js';
+import type { WineListGroupDTO } from '#lib/shared/dto.js';
 import WineTable from './WineTable.svelte';
 
 // The session and the wishlist of the page, as the root layout loads them
@@ -29,7 +29,7 @@ const wine = {
         imageId: 'i1'
     },
     bottles: [{ availability: 'available' }, { availability: 'available' }]
-} as unknown as WineGroupDTO;
+} as unknown as WineListGroupDTO;
 
 function renderTable(
     authenticated: boolean,

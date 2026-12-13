@@ -149,6 +149,42 @@ export function listBottlesWithoutDefinitions({ ownedOnly = false } = {}) {
         .map(toBottle);
 }
 
+/** The fields used to filter, sort and scan the wine list and rank its preview. */
+export function wineListBottles() {
+    return db
+        .select({
+            id: wineBottles.id,
+            definitionId: wineBottles.definitionId,
+            barcode: wineBottles.barcode,
+            storageCaseId: wineBottles.storageCaseId,
+            vintage: wineBottles.vintage,
+            availability: wineBottles.availability,
+            originId: wineBottles.originId,
+            purchasePrice: wineBottles.purchasePrice,
+            currentValue: wineBottles.currentValue,
+            drinkFrom: wineBottles.drinkFrom,
+            drinkBefore: wineBottles.drinkBefore,
+            optimum: wineBottles.optimum
+        })
+        .from(wineBottles)
+        .where(ne(wineBottles.availability, BottleAvailability.CONSUMED))
+        .all();
+}
+
+/** The location shown for a barcode match, shared by every bottle in the same case. */
+export function barcodeLocations() {
+    const rows = db
+        .select({
+            id: storageCases.id,
+            name: storageCases.name,
+            container: { name: storageContainers.name }
+        })
+        .from(storageCases)
+        .innerJoin(storageContainers, eq(storageCases.containerId, storageContainers.id))
+        .all();
+    return new Map(rows.map((row) => [row.id, row]));
+}
+
 /** Every bottle with its wine, format, case and origin; only those of one wine when given. */
 export function listBottlesWithDefinitions(definitionId?: string) {
     return bottlesWithDefinitions()

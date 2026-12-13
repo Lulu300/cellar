@@ -305,6 +305,13 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
             data: { definitionId: id, formatId: journey.bottles[0].formatId, barcode }
         })
     ).toBeOK();
+    const staleCode = 'GONE-4321';
+    const extra = await page.request.post('/api/bottles', {
+        headers,
+        data: { definitionId: id, formatId: journey.bottles[0].formatId, barcode: staleCode }
+    });
+    await expect(extra).toBeOK();
+    const [stale] = (await extra.json()).bottles;
     const seeded = await Promise.all(
         Array.from({ length: 25 }, (_, i) =>
             page.request.post('/api/definitions', {
@@ -319,8 +326,30 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     });
     const original = page.getByRole('link', { name: 'Château Journey', exact: true });
     await expect(original).toHaveCount(0);
-    await page.locator('#barcode').fill(barcode);
-    await page.locator('#barcode').press('Enter');
+    const scan = async (value: string) => {
+        await page.locator('#barcode').fill(value);
+        await page.locator('#barcode').press('Enter');
+    };
+    // A code can change in another tab and the bottle can leave the cellar between scans.
+    const changedCode = 'NEW-4321';
+    await expect(
+        await page.request.patch(`/api/bottles/${stale.id}`, {
+            headers,
+            data: { barcode: changedCode }
+        })
+    ).toBeOK();
+    const staleDialog = page.getByRole('dialog');
+    await scan(staleCode);
+    await expect(staleDialog).toContainText(changedCode);
+    await expect(staleDialog.getByRole('button', { name: 'Clear selection' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(await page.request.delete(`/api/bottles/${stale.id}`, { headers })).toBeOK();
+    await scan(staleCode);
+    await expect(staleDialog).toContainText(barcode);
+    await expect(staleDialog).not.toContainText(changedCode);
+    await expect(staleDialog.getByRole('button', { name: 'Clear selection' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await scan(barcode);
     await expect(page.getByRole('dialog')).toContainText(barcode);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Next', exact: true }).first().click();
@@ -363,7 +392,39 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await page.keyboard.press('Escape');
     await expect(details).toBeHidden();
     await expect(page.getByRole('link', { name: 'Château Cancelled', exact: true })).toHaveCount(0);
-    await page.locator('#barcode').fill(labelCode);
-    await page.locator('#barcode').press('Enter');
+    await scan(labelCode);
     await expect(tagged.getByRole('checkbox')).toBeChecked();
+
+    // A visitor can retry a failed lookup. Closing a slow one and scanning another wine
+    // must not let the late response replace the second wine's bottles.
+    await page.context().clearCookies();
+    await page.goto('/wines?search=Cancelled&view=list', { waitUntil: 'networkidle' });
+    const journeyData = `**/wines/${id}/**`;
+    await page.route(journeyData, (route) => route.abort(), { times: 1 });
+    await scan(barcode);
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('could not be loaded');
+    await page.keyboard.press('Escape');
+
+    const release = Promise.withResolvers<void>();
+    await page.route(
+        journeyData,
+        async (route) => {
+            await release.promise;
+            await route.continue();
+        },
+        { times: 1 }
+    );
+    await scan(barcode);
+    await expect(page.getByRole('dialog')).toContainText('Loading bottles');
+    await page.keyboard.press('Escape');
+    await scan(labelCode);
+    await expect(tagged.getByRole('checkbox')).toBeChecked();
+    const response = page.waitForResponse(journeyData);
+    release.resolve();
+    await (await response).finished();
+    await page.waitForLoadState('networkidle');
+    await expect(tagged.getByRole('checkbox')).toBeChecked();
+
+    await details.getByRole('button', { name: 'Château Cancelled', exact: true }).click();
+    await expect(page).toHaveURL(`/wines/${emptyWine.definition.id}`);
 });

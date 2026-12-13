@@ -22,8 +22,9 @@
     let {
         open = $bindable(false),
         wineDefinition = null,
-        bottles = [],
-        autoSelectBottleId = '',
+        bottles,
+        failed,
+        scan,
         partialBarcode = false,
         unpricedOnly = false,
         onBottlesChanged,
@@ -31,9 +32,10 @@
     }: {
         open?: boolean;
         wineDefinition?: Pick<DefinitionDTO, 'id' | 'name' | 'producer'> | null;
-        bottles?: Bottle[];
+        bottles: Bottle[] | null;
+        failed: boolean;
         /** The bottle to select when the dialog opens, such as the one a barcode found. */
-        autoSelectBottleId?: string;
+        scan: Pick<Bottle, 'id' | 'barcode'> | null;
         partialBarcode?: boolean;
         unpricedOnly?: boolean;
         /** Called after a change to the bottles, for the parent to reload them. */
@@ -52,25 +54,30 @@
     let editingBottle = $state<ComponentProps<typeof WineBottleDialog>['editBottle']>(null);
     let showEditBottleDialog = $state(false);
 
+    const sortedBottles = $derived(sortBottles(ownedBottles(bottles ?? []), sort));
+    // A code can change in another tab between loading the list and opening the details.
+    const match = $derived(
+        scan &&
+            sortedBottles.find((bottle) => bottle.id === scan.id && bottle.barcode === scan.barcode)
+    );
+    let appliedScan = false;
     $effect(() => {
-        if (autoSelectBottleId && open) {
-            selectedBottles.clear();
-            selectedBottles.add(autoSelectBottleId);
+        if (!open) {
+            appliedScan = false;
+            return;
         }
+        // Select only on the first response. A sort or an edit must not undo a manual clear.
+        if (!scan || !bottles || appliedScan) return;
+        appliedScan = true;
+        if (match) selectedBottles.add(match.id);
     });
 
-    const sortedBottles = $derived(sortBottles(ownedBottles(bottles), sort));
-
-    const scannedBottle = $derived(
-        autoSelectBottleId && selectedBottles.has(autoSelectBottleId)
-            ? sortedBottles.find((bottle) => bottle.id === autoSelectBottleId)
-            : null
-    );
+    const scannedBottle = $derived(match && selectedBottles.has(match.id) ? match : null);
 
     // Once the dialog has mounted and its selection bar has taken its place, bring the
     // checked box into view. Scrolling the entire row would pan a narrow screen sideways.
     $effect(() => {
-        if (!open || !autoSelectBottleId || !selectAllBox) return;
+        if (!open || !scannedBottle || !selectAllBox) return;
         const table = selectAllBox.closest('table');
         const frame = requestAnimationFrame(() => {
             table
@@ -96,10 +103,10 @@
     }
 
     function goToWinePage() {
-        if (wineDefinition?.id) {
-            handleClose();
-            goto(`/wines/${wineDefinition.id}`);
-        }
+        const id = wineDefinition?.id;
+        if (!id) return;
+        handleClose();
+        goto(`/wines/${encodeURIComponent(id)}`);
     }
 
     function chosenBottles() {
@@ -133,74 +140,82 @@
 
         <!-- Outside the scrolling table, and wrapping: the actions stay in view on a narrow screen. -->
         {#snippet toolbar()}
-            <!-- A gap rather than margins: the bar takes no room while nothing is ticked. -->
-            <ScrollRegion class="flex max-h-[42dvh] shrink-0 flex-col gap-2 -mx-1">
-                <p class="text-sm text-muted-foreground">
-                    {#if unpricedOnly}{m['wines.no_price']()} ·
-                    {/if}
-                    {m['admin.showing_bottles']({ count: sortedBottles.length })}
-                </p>
-                {#if scannedBottle}
-                    <p class="rounded-md bg-accent px-3 py-2 text-sm [overflow-wrap:anywhere]">
-                        {#if partialBarcode}
-                            <strong class="block text-warning"
-                                >{m['wines.partial_barcode']()}</strong
-                            >
+            {#if bottles}
+                <!-- A gap rather than margins: the bar takes no room while nothing is ticked. -->
+                <ScrollRegion class="flex max-h-[42dvh] shrink-0 flex-col gap-2 -mx-1">
+                    <p class="text-sm text-muted-foreground">
+                        {#if unpricedOnly}{m['wines.no_price']()} ·
                         {/if}
-                        {scannedBottle.vintage ?? m['wines.no_vintage']()} ·
-                        {bottleLocation(scannedBottle.storageCase)} ·
-                        <strong class="font-mono">{scannedBottle.barcode}</strong>
+                        {m['admin.showing_bottles']({ count: sortedBottles.length })}
                     </p>
-                {/if}
-                <BottleSelectionBar
-                    selection={selectedBottles}
-                    focusAfterClear={() => selectAllBox}
-                    actions={[
-                        {
-                            label: m['drinking.window'](),
-                            icon: CalendarClock,
-                            run: () => (dialogs.dating = chosenBottles())
-                        },
-                        {
-                            label: m['storage.move_to'](),
-                            icon: ArrowRightLeft,
-                            run: () => (dialogs.moving = chosenBottles())
-                        },
-                        {
-                            label: m['admin.change_bottle_availability'](),
-                            primary: true,
-                            run: () => (dialogs.status = chosenBottles())
-                        }
-                    ]}
-                />
-            </ScrollRegion>
+                    {#if scannedBottle}
+                        <p class="rounded-md bg-accent px-3 py-2 text-sm [overflow-wrap:anywhere]">
+                            {#if partialBarcode}
+                                <strong class="block text-warning"
+                                    >{m['wines.partial_barcode']()}</strong
+                                >
+                            {/if}
+                            {scannedBottle.vintage ?? m['wines.no_vintage']()} ·
+                            {bottleLocation(scannedBottle.storageCase)} ·
+                            <strong class="font-mono">{scannedBottle.barcode}</strong>
+                        </p>
+                    {/if}
+                    <BottleSelectionBar
+                        selection={selectedBottles}
+                        focusAfterClear={() => selectAllBox}
+                        actions={[
+                            {
+                                label: m['drinking.window'](),
+                                icon: CalendarClock,
+                                run: () => (dialogs.dating = chosenBottles())
+                            },
+                            {
+                                label: m['storage.move_to'](),
+                                icon: ArrowRightLeft,
+                                run: () => (dialogs.moving = chosenBottles())
+                            },
+                            {
+                                label: m['admin.change_bottle_availability'](),
+                                primary: true,
+                                run: () => (dialogs.status = chosenBottles())
+                            }
+                        ]}
+                    />
+                </ScrollRegion>
+            {/if}
         {/snippet}
 
-        <BottleTable
-            bottles={sortedBottles}
-            columns={[
-                'location',
-                'drinking',
-                'availability',
-                'vintage',
-                'format',
-                'purchaseDate',
-                'origin',
-                'purchasePrice',
-                'barcode',
-                'notes'
-            ]}
-            {sort}
-            onSort={(next) => (sort = next)}
-            emptyMessage={unpricedOnly
-                ? m['storage.no_bottles_found']()
-                : m['wine_details.no_stock']()}
-            selection={selectedBottles}
-            onToggle={toggleBottleSelection}
-            onToggleAll={selectAll}
-            bind:selectAllBox
-            onEdit={editBottle}
-        />
+        {#if failed}
+            <p role="alert">{m['storage.failed_to_load_bottles']()}</p>
+        {:else if !bottles}
+            <p role="status">{m['storage.loading_bottles']()}</p>
+        {:else}
+            <BottleTable
+                bottles={sortedBottles}
+                columns={[
+                    'location',
+                    'drinking',
+                    'availability',
+                    'vintage',
+                    'format',
+                    'purchaseDate',
+                    'origin',
+                    'purchasePrice',
+                    'barcode',
+                    'notes'
+                ]}
+                {sort}
+                onSort={(next) => (sort = next)}
+                emptyMessage={unpricedOnly
+                    ? m['storage.no_bottles_found']()
+                    : m['wine_details.no_stock']()}
+                selection={selectedBottles}
+                onToggle={toggleBottleSelection}
+                onToggleAll={selectAll}
+                bind:selectAllBox
+                onEdit={editBottle}
+            />
+        {/if}
     </ScrollingDialogContent>
 </Dialog>
 

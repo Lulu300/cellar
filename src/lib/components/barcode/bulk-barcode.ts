@@ -1,5 +1,5 @@
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
-import type { ListedBottleDTO, WineGroupDTO } from '#lib/shared/dto.js';
+import type { WineListGroupDTO } from '#lib/shared/dto.js';
 import type { MovedBottle } from '#lib/components/bottles/case-move.js';
 
 /** What the bulk entry reads of a bottle to decide what an action changes on it. */
@@ -29,9 +29,9 @@ export interface Row<B extends BulkBottle> extends Line<B> {
 }
 
 /** A bottle of the wine list that has a barcode, with its wine. */
-export type BarcodedBottle = ListedBottleDTO & {
+export type BarcodedBottle = WineListGroupDTO['bottles'][number] & {
     barcode: string;
-    definition: WineGroupDTO['definition'];
+    definition: WineListGroupDTO['definition'];
 };
 
 /**

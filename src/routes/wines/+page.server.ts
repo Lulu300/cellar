@@ -1,9 +1,8 @@
 import { z } from 'zod';
-import { drinkSoon } from '#lib/server/features/bottles/drink-soon.js';
 import { createBottles, updateWineBottle } from '#lib/server/features/bottles/service.js';
 import {
     createDefinition,
-    listWines,
+    wineList,
     replaceDefinition
 } from '#lib/server/features/catalog/service.js';
 import { imageUrlsForIds } from '#lib/server/features/images/service.js';
@@ -24,11 +23,10 @@ import type { Actions, PageServerLoad } from './$types';
 // history grows.
 export const load: PageServerLoad = ({ depends }) => {
     depends(CELLAR);
-    const wines = listWines({ ownedOnly: true });
+    const list = wineList();
     return {
-        wines,
-        imageUrls: imageUrlsForIds(wines.map(({ definition }) => definition.imageId)),
-        toDrink: drinkSoon(wines)
+        ...list,
+        imageUrls: imageUrlsForIds(list.wines.map(({ definition }) => definition.imageId))
     };
 };
 

@@ -9,7 +9,7 @@
     import { Label } from '#lib/components/ui/label/index.js';
     import { m } from '#lib/paraglide/messages.js';
     import { barcodeSearch } from './barcode-search.js';
-    import type { WineGroupDTO } from '#lib/shared/dto.js';
+    import type { WineListGroupDTO } from '#lib/shared/dto.js';
     import { quietButton } from '#lib/components/layout/button-states.js';
 
     /**
@@ -22,7 +22,7 @@
         onFound,
         onBottlesChanged
     }: {
-        wines: WineGroupDTO[];
+        wines: WineListGroupDTO[];
         /** The code in the field, which the parent clears when the dialog of a bottle closes. */
         code: string;
         /** Called with the one bottle that a search found, or the one chosen among several. */

@@ -7,7 +7,8 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
 import type { Adapter } from '@sveltejs/kit';
 import { createRequire } from 'node:module';
-import { rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import pkg from './package.json' with { type: 'json' };
 
 // The scanner serves zxing-wasm's .wasm itself (src/lib/utils/barcode-scanner.ts). It must be the
@@ -29,14 +30,30 @@ export function adapterWithoutUploads(out = 'build'): Adapter {
     const nodeAdapter = adapter({ out, precompress: true, envPrefix: '' });
     return {
         ...nodeAdapter,
-        adapt(builder) {
+        async adapt(builder) {
             const writeClient = builder.writeClient.bind(builder);
             builder.writeClient = (dest) => {
                 const files = writeClient(dest);
                 rmSync(`${dest}/uploads`, { recursive: true, force: true });
                 return files.filter((file) => !file.startsWith('uploads/'));
             };
-            return nodeAdapter.adapt(builder);
+            await nodeAdapter.adapt(builder);
+            // Vite emits ?url assets into both client and SSR builds. The server only embeds the
+            // URL string and never serves the duplicate zxing_reader.wasm from build/server.
+            const serverAssets = path.join(
+                out,
+                'server',
+                builder.getAppPath(),
+                'immutable',
+                'assets'
+            );
+            if (existsSync(serverAssets)) {
+                for (const file of readdirSync(serverAssets)) {
+                    if (/^zxing_reader\..*\.wasm$/.test(file)) {
+                        rmSync(path.join(serverAssets, file), { force: true });
+                    }
+                }
+            }
         }
     };
 }
@@ -60,6 +77,11 @@ export default defineConfig({
     // Inlined at build time, so the running app never reads package.json.
     define: {
         __APP_VERSION__: JSON.stringify(pkg.version)
+    },
+    // node server.js runs without --enable-source-maps, so SSR .js.map files are dead weight in
+    // the Docker image; client sourcemaps are already off by default.
+    build: {
+        sourcemap: false
     },
     resolve: {
         // A pattern, so that the import keeps its ?url suffix

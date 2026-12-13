@@ -35,9 +35,17 @@ function walkFiles(dir: string, prefix = ''): string[] {
  * `files`. Should adapter-node call more of it, the test fails: check then that the build still
  * leaves the uploads out.
  */
-function builderWithStaticFiles(root: string, files: string[]): Builder {
+function builderWithStaticFiles(
+    root: string,
+    files: string[],
+    serverFiles: string[] = []
+): Builder {
     const serverDir = path.join(root, 'server-output');
     mkdirSync(serverDir);
+    for (const file of serverFiles) {
+        mkdirSync(path.dirname(path.join(serverDir, file)), { recursive: true });
+        writeFileSync(path.join(serverDir, file), file);
+    }
     return {
         config: { paths: { base: '', origin: '' } },
         log: { minor: () => {} },
@@ -90,5 +98,20 @@ describe('adapterWithoutUploads', () => {
         expect(servedFiles).toContain('\\"gz\\":');
         expect(servedFiles).toContain('\\"br\\":');
         expect(servedFiles).not.toContain('uploads/');
+    });
+
+    it('drops the duplicate zxing_reader.wasm from build/server while keeping the client copy', async () => {
+        const root = mkdtempSync(path.join(tmpdir(), 'cellar-adapter-'));
+        folders.push(root);
+        const out = path.join(root, 'build');
+        const wasm = '_app/immutable/assets/zxing_reader.test1234.wasm';
+        const css = '_app/immutable/assets/_layout.test1234.css';
+        const builder = builderWithStaticFiles(root, [wasm], [wasm, css]);
+
+        await adapterWithoutUploads(out).adapt(builder);
+
+        expect(existsSync(path.join(out, 'client', wasm))).toBe(true);
+        expect(existsSync(path.join(out, 'server', wasm))).toBe(false);
+        expect(existsSync(path.join(out, 'server', css))).toBe(true);
     });
 });

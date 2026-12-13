@@ -7,9 +7,10 @@ on:
   pull_request:
   workflow_call:
 
-# Cancel superseded pull request runs immediately; never cancel develop pushes or release calls.
+# Cancel superseded pull request runs immediately; isolate develop pushes and release calls by run_id
+# so rapid pushes never queue or auto-cancel each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -42,7 +43,9 @@ jobs:
         id: pnpm
         run: |
           npm install -g "$(node -p "require('./package.json').packageManager")"
-          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+          store="$(pnpm store path --silent)"
+          test -n "$store"
+          echo "store=$store" >> "$GITHUB_OUTPUT"
 
       - name: Cache pnpm store
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -111,7 +114,9 @@ jobs:
         id: pnpm
         run: |
           npm install -g "$(node -p "require('./package.json').packageManager")"
-          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+          store="$(pnpm store path --silent)"
+          test -n "$store"
+          echo "store=$store" >> "$GITHUB_OUTPUT"
           playwright_version="$(node -e "const v = require('node:fs').readFileSync('pnpm-lock.yaml', 'utf8').match(/^  playwright-core@([^:]+):/m)?.[1]; if (!v) process.exit(1); console.log(v)")"
           echo "playwright-version=$playwright_version" >> "$GITHUB_OUTPUT"
 

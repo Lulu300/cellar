@@ -85,7 +85,14 @@
 <div class="flex w-full max-w-xs flex-col items-center gap-3">
     {#if shown}
         <a href={shown.url} target="_blank" rel="noopener" title={m['wine_photos.open']()}>
-            <img src={shown.url} alt={wineName} class="h-64 w-48 rounded bg-muted object-contain" />
+            <img
+                src={shown.url}
+                alt={wineName}
+                decoding="async"
+                width="192"
+                height="256"
+                class="h-64 w-48 rounded bg-muted object-contain"
+            />
         </a>
         {#if currentPhotos.length > 1}
             <div class="flex flex-wrap justify-center gap-2">
@@ -100,7 +107,15 @@
                         aria-pressed={photo === shown}
                         onclick={() => (shownId = photo.imageId)}
                     >
-                        <img src={photo.url} alt="" class="h-full w-full object-cover" />
+                        <img
+                            src={photo.url}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            width="56"
+                            height="56"
+                            class="h-full w-full object-cover"
+                        />
                     </button>
                 {/each}
             </div>

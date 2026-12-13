@@ -86,6 +86,7 @@
                 <img
                     src={imageUrl}
                     loading="lazy"
+                    decoding="async"
                     width="100"
                     height="140"
                     alt={wine.name}

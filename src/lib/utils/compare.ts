@@ -1,3 +1,4 @@
+import { folded } from '#lib/shared/names.js';
 import type { SortDirection } from '#lib/shared/schemas/bottle-list.js';
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -23,15 +24,28 @@ export function compareValues(
 }
 
 /**
- * Whether another item of `items` has the same name as `item`, capitals and accents aside: two
- * regions of one name in two countries then show their country.
+ * The ids of items that share their name with another item of `items` (different id), capitals and
+ * accents aside: two regions of one name in two countries then show their country.
  */
-export function nameIsShared<T extends { id: string }>(
+export function sharedNameIds<T extends { id: string }>(
     items: T[],
-    item: T,
     name: (item: T) => string
-): boolean {
-    return items.some(
-        (other) => other.id !== item.id && compareText(name(other), name(item)) === 0
-    );
+): Set<string> {
+    const byName = new Map<string, Set<string>>();
+    for (const item of items) {
+        const key = folded(name(item));
+        let ids = byName.get(key);
+        if (!ids) {
+            ids = new Set();
+            byName.set(key, ids);
+        }
+        ids.add(item.id);
+    }
+    const shared = new Set<string>();
+    for (const ids of byName.values()) {
+        if (ids.size > 1) {
+            for (const id of ids) shared.add(id);
+        }
+    }
+    return shared;
 }

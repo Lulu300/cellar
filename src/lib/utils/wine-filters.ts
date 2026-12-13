@@ -56,7 +56,7 @@ const VALUATIONS = ['', 'missing'] as const;
 const DIRECTIONS = ['asc', 'desc'] as const;
 const VIEWS = ['', ...WINE_LIST_VIEWS] as const;
 
-export type WineListQuery = {
+export type WineFilters = {
     search: string;
     type: string;
     color: string;
@@ -69,12 +69,15 @@ export type WineListQuery = {
     to: string;
     bottles: BottleCountMode;
     count: string;
+};
+
+export type WineListQuery = WineFilters & {
     sort: (typeof WINE_GROUP_SORT_KEYS)[number];
     dir: SortDirection;
     view: (typeof VIEWS)[number];
 };
 
-export const emptyWineFilters: Omit<WineListQuery, 'sort' | 'dir' | 'view'> = {
+export const emptyWineFilters: WineFilters = {
     search: '',
     type: '',
     color: '',
@@ -144,7 +147,7 @@ interface FilterWine {
  */
 export function matchingBottles<B extends FilterBottle>(
     bottles: B[],
-    query: WineListQuery
+    query: WineFilters
 ): B[] | null {
     const from = query.vintage === 'range' ? parseInt(query.from, 10) || null : null;
     const to = query.vintage === 'range' ? parseInt(query.to, 10) || null : null;
@@ -177,7 +180,7 @@ export function matchingBottles<B extends FilterBottle>(
 }
 
 /** Keep all bottles for the count filter, sorting, facts and details of the wine. */
-export function filterWines<W extends FilterWine>(wines: W[], query: WineListQuery) {
+export function filterWines<W extends FilterWine>(wines: W[], query: WineFilters) {
     const count = parseInt(query.count, 10) || 0;
 
     return wines.flatMap((group) => {

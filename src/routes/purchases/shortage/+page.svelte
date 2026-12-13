@@ -29,12 +29,14 @@
 
     let intro = $state<HTMLElement>();
 
-    // Read once at mount: the server renders the images, and a preference changed later in
-    // another tab does not apply to a page already open.
+    // Read once at mount: hold images until the preference is known so SSR never fetches them
+    // when the user disabled images.
+    let imagesReady = $state(false);
     let showImages = $state(true);
 
     onMount(() => {
         showImages = preferences.showImages;
+        imagesReady = true;
     });
 
     // The urgency scale keeps fixed colours in every theme: they tell how short a wine is, and the
@@ -116,12 +118,16 @@
                         <div class="flex items-start justify-between">
                             <!-- Wine Info -->
                             <div class="flex gap-4 flex-1">
-                                {#if showImages && wine.imageId && imageUrls.get(wine.imageId)}
+                                {#if imagesReady && showImages && wine.imageId && imageUrls.get(wine.imageId)}
                                     <div class="flex-shrink-0">
                                         <a href="/wines/{wine.id}" class="block">
                                             <img
                                                 src={imageUrls.get(wine.imageId)}
                                                 alt={wine.name}
+                                                loading="lazy"
+                                                decoding="async"
+                                                width="64"
+                                                height="80"
                                                 class="w-16 h-20 object-cover rounded-lg border border-border hover:opacity-80 transition-opacity cursor-pointer"
                                                 onerror={(e) =>
                                                     ((e.target as HTMLImageElement).style.display =

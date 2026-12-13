@@ -8,7 +8,7 @@
     import DebouncedInput from '#lib/components/wines/DebouncedInput.svelte';
     import { m } from '#lib/paraglide/messages.js';
     import type { ReferencesDTO } from '#lib/shared/dto.js';
-    import { nameIsShared } from '#lib/utils/compare.js';
+    import { sharedNameIds } from '#lib/utils/compare.js';
     import {
         emptyWineFilters,
         type BottleCountMode,
@@ -38,14 +38,13 @@
 
     // A region shows its country when another region has its name, as on the statistics page:
     // the filter compares ids, and the two must be told apart to be chosen.
-    const regionOptions = $derived(
-        references.regions.map((region) => ({
+    const regionOptions = $derived.by(() => {
+        const shared = sharedNameIds(references.regions, (row) => row.name);
+        return references.regions.map((region) => ({
             id: region.id,
-            name: nameIsShared(references.regions, region, (row) => row.name)
-                ? `${region.name} (${region.countryName})`
-                : region.name
-        }))
-    );
+            name: shared.has(region.id) ? `${region.name} (${region.countryName})` : region.name
+        }));
+    });
 
     // Every filter that offers a list binds the id of the option chosen.
     const referenceFilters = $derived([

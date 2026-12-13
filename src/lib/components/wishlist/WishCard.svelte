@@ -39,6 +39,10 @@
                 <img
                     src={imageUrl}
                     alt={name}
+                    loading="lazy"
+                    decoding="async"
+                    width="64"
+                    height="80"
                     class="h-20 w-16 shrink-0 rounded-lg border object-cover"
                 />
             {:else}

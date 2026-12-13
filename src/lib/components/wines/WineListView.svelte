@@ -47,16 +47,44 @@
     } = $props();
 
     // The search, filters and sort live in the URL: coming back from a wine finds them, and a
-    // link shares them.
+    // link shares them. Read primitives separately so changing page, perPage or view never
+    // re-filters or re-sorts the cellar, and changing sort never re-filters it.
     const query = $derived(readWineListQuery(page.url.searchParams));
+    const search = $derived(query.search);
+    const type = $derived(query.type);
+    const color = $derived(query.color);
+    const region = $derived(query.region);
+    const country = $derived(query.country);
+    const origin = $derived(query.origin);
+    const valuation = $derived(query.valuation);
+    const vintage = $derived(query.vintage);
+    const from = $derived(query.from);
+    const to = $derived(query.to);
+    const bottlesFilter = $derived(query.bottles);
+    const count = $derived(query.count);
+    const sort = $derived(query.sort);
+    const dir = $derived(query.dir);
 
     function changeQuery(changes: Partial<WineListQuery>) {
         showTablePage(wineListParams(changes));
     }
 
-    const shownWines = $derived(
-        sortWineGroups(filterWines(wineList, query), query.sort, query.dir)
-    );
+    const activeFilters = $derived({
+        search,
+        type,
+        color,
+        region,
+        country,
+        origin,
+        valuation,
+        vintage,
+        from,
+        to,
+        bottles: bottlesFilter,
+        count
+    });
+    const filteredWines = $derived(filterWines(wineList, activeFilters));
+    const shownWines = $derived(sortWineGroups(filteredWines, sort, dir));
     // Only the rendered rows are paged. Filters, totals and barcode searches cover the cellar.
     const currentPage = $derived(clampPage(query.page, shownWines.length, query.perPage));
     const pageWines = $derived(

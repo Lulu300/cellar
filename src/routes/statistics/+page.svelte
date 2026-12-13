@@ -8,7 +8,7 @@
     import { wineColorStyle } from '#lib/utils/wine-color.js';
     import { m } from '#lib/paraglide/messages.js';
     import { formatCurrency } from '#lib/utils/format.js';
-    import { nameIsShared } from '#lib/utils/compare.js';
+    import { sharedNameIds } from '#lib/utils/compare.js';
     import { availabilityLabel } from '#lib/components/bottles/availability.js';
     import type { PageData } from './$types';
 
@@ -16,6 +16,9 @@
 
     const statsData = $derived(data.statsData);
     const values = $derived(statsData.valueStats);
+    const sharedRegionIds = $derived(
+        sharedNameIds(statsData.winesByRegion ?? [], (row) => row.region)
+    );
 
     // The vintages of the last ten years, at most ten of them
     const recentVintages = $derived.by(() => {
@@ -431,9 +434,7 @@
                 bars={statsData.winesByRegion.map((region) => ({
                     key: region.id,
                     name: region.region,
-                    detail: nameIsShared(statsData.winesByRegion, region, (row) => row.region)
-                        ? region.country
-                        : undefined,
+                    detail: sharedRegionIds.has(region.id) ? region.country : undefined,
                     count: region.count
                 }))}
             />

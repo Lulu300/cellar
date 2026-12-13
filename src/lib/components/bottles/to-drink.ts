@@ -113,24 +113,31 @@ export function filterToDrink<B extends ToDrinkBottle>(
  * cleared: the ranks the most urgent first, the colours by name.
  */
 export function filterChoices<B extends ToDrinkBottle>(bottles: B[], filters: ToDrinkFilters) {
-    const count = <Value extends string>(values: Value[], shown: Value[]) =>
-        [...new Set(values)].map((value) => ({
-            value,
-            count: shown.filter((other) => other === value).length
-        }));
-    const ranks = count(
-        TO_DRINK.filter(
-            (rank) => rank === filters.rank || bottles.some((bottle) => bottle.rank === rank)
-        ),
-        filterToDrink(bottles, { ...filters, rank: '' }).map((bottle) => bottle.rank)
+    const rankCounts = new Map<DrinkingRank, number>();
+    const presentRanks = new Set<DrinkingRank>();
+    const colorCounts = new Map<string, number>();
+    const colorNames = new Map<string, string>();
+
+    for (const { rank, definition } of bottles) {
+        presentRanks.add(rank);
+        if (!colorNames.has(definition.colorId)) {
+            colorNames.set(definition.colorId, definition.color);
+        }
+        if (!anyHolds([definition.name, definition.producer], filters.search)) continue;
+        if (!filters.color || definition.colorId === filters.color) {
+            rankCounts.set(rank, (rankCounts.get(rank) ?? 0) + 1);
+        }
+        if (!filters.rank || rank === filters.rank) {
+            colorCounts.set(definition.colorId, (colorCounts.get(definition.colorId) ?? 0) + 1);
+        }
+    }
+
+    const ranks = TO_DRINK.filter((rank) => rank === filters.rank || presentRanks.has(rank)).map(
+        (value) => ({ value, count: rankCounts.get(value) ?? 0 })
     );
-    const colors = count(
-        bottles
-            .map(({ definition }) => definition)
-            .sort((a, b) => compareText(a.color, b.color))
-            .map((definition) => definition.colorId),
-        filterToDrink(bottles, { ...filters, color: '' }).map((bottle) => bottle.definition.colorId)
-    );
+    const colors = [...colorNames.entries()]
+        .sort(([, a], [, b]) => compareText(a, b))
+        .map(([value]) => ({ value, count: colorCounts.get(value) ?? 0 }));
     return { ranks, colors };
 }
 
@@ -161,7 +168,9 @@ export function groupByWine<B extends ToDrinkBottle>(bottles: B[]): WineRow<B>[]
     const groups = new Map<string, B[]>();
     for (const bottle of bottles) {
         const key = `${bottle.definition.id}:${bottle.vintage ?? ''}`;
-        groups.set(key, [...(groups.get(key) ?? []), bottle]);
+        const existing = groups.get(key);
+        if (existing) existing.push(bottle);
+        else groups.set(key, [bottle]);
     }
     return [...groups].map(([id, group]) => {
         const cases = [...new Set(group.flatMap(({ storageCase }) => storageCase?.name ?? []))];

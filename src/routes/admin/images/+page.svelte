@@ -313,6 +313,7 @@
                             alt={image.filename}
                             class="w-full h-full object-cover"
                             loading="lazy"
+                            decoding="async"
                         />
                         <input
                             type="checkbox"

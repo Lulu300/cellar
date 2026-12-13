@@ -22,10 +22,13 @@
 
     let { data }: { data: PageData } = $props();
 
-    // Read once at mount, as the shortage tab does: the server renders the images.
+    // Read once at mount, as the wine list and shortage tab do: wait for the preference so
+    // images are never fetched when disabled.
+    let imagesReady = $state(false);
     let showImages = $state(true);
     onMount(() => {
         showImages = preferences.showImages;
+        imagesReady = true;
     });
 
     // The wish whose dialog is open
@@ -108,7 +111,7 @@
             <li>
                 <WishCard
                     {wish}
-                    showImage={showImages}
+                    showImage={imagesReady && showImages}
                     onAddBottle={(chosen) => openBottleDialog(chosen.wine!.id)}
                     onCreateWine={createWine}
                     onEdit={(chosen) => (editing = chosen)}

@@ -122,7 +122,15 @@
         <span class="text-muted-foreground">—</span>
     {:else if field === 'imageId'}
         {#if imageUrls.get(value)}
-            <img src={imageUrls.get(value)} alt="" class="h-20 w-15 rounded-md object-cover" />
+            <img
+                src={imageUrls.get(value)}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                width="60"
+                height="80"
+                class="h-20 w-15 rounded-md object-cover"
+            />
         {/if}
     {:else}
         <span class="line-clamp-3 whitespace-pre-line [overflow-wrap:anywhere]">{value}</span>

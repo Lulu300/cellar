@@ -24,18 +24,27 @@
     import { auth } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { clampPage } from '#lib/utils/pagination.js';
+    import { minWidth } from '#lib/utils/media.svelte.js';
     import { showTablePage } from '#lib/utils/table-navigation.js';
     import type { PageProps } from './$types';
 
     let { data }: PageProps = $props();
 
     // The search, sort and page live in the URL: coming back from a producer finds them.
+    // Decouple search/sort primitives from page/perPage so paginating does not re-filter or re-sort.
     const query = $derived(readProducerListQuery(page.url.searchParams));
-    const shown = $derived(shownProducers(data.producers, query));
+    const search = $derived(query.search);
+    const sort = $derived(query.sort);
+    const sortDirection = $derived(query.direction);
+    const shown = $derived(
+        shownProducers(data.producers, { search, sort, direction: sortDirection })
+    );
     const shownPage = $derived(clampPage(query.page, shown.length, query.perPage));
     const pageRows = $derived(
         shown.slice((shownPage - 1) * query.perPage, shownPage * query.perPage)
     );
+    // Match Tailwind's `md` breakpoint so only the table or the mobile list is in the DOM.
+    const isDesktop = minWidth('48rem');
 
     const sortBy = (column: ProducerColumn) => () => {
         const direction =
@@ -74,7 +83,15 @@
 {#snippet thumbnail(producer: ProducerDTO)}
     {@const url = imageUrl(producer)}
     {#if url}
-        <img src={url} alt="" class="h-13 w-10 shrink-0 rounded-md object-cover" />
+        <img
+            src={url}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            width="40"
+            height="52"
+            class="h-13 w-10 shrink-0 rounded-md object-cover"
+        />
     {:else}
         <div
             class="flex h-13 w-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
@@ -112,9 +129,9 @@
         <Card class="p-8 text-center text-muted-foreground">
             {data.producers.length === 0 ? m['producers.none']() : m['producers.no_match']()}
         </Card>
-    {:else}
+    {:else if isDesktop.current}
         <!-- A table on a computer -->
-        <Card class="hidden py-0 md:block">
+        <Card class="py-0">
             <Table.Root>
                 <Table.Header>
                     <Table.Row>
@@ -166,9 +183,9 @@
                 </Table.Body>
             </Table.Root>
         </Card>
-
+    {:else}
         <!-- A list on a phone -->
-        <Card class="py-0 md:hidden">
+        <Card class="py-0">
             <ul class="divide-y">
                 {#each pageRows as producer (producer.id)}
                     <li

@@ -153,6 +153,7 @@
                     <img
                         src={photoUrl}
                         alt={producer.name}
+                        decoding="async"
                         class="max-h-80 w-full max-w-60 rounded-md object-cover md:justify-self-end"
                     />
                 {/if}
@@ -189,6 +190,10 @@
                                             <img
                                                 src={url}
                                                 alt=""
+                                                loading="lazy"
+                                                decoding="async"
+                                                width="40"
+                                                height="52"
                                                 class="h-13 w-10 shrink-0 rounded-md object-cover"
                                             />
                                         {:else}

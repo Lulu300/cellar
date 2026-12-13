@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
+    import { observeScrollingText } from './scrolling-text-observer.js';
 
     /**
      * One line of text that keeps its place in a card whatever its length. When it is really cut
@@ -23,13 +24,18 @@
     $effect(() => {
         if (!box || !text) return;
         const [outer, inner] = [box, text];
+        let active = true;
         // Both sizes: the card's width changes with the window, the text's with the data
-        const observer = new ResizeObserver(() => {
-            shift = Math.min(0, outer.clientWidth - inner.offsetWidth);
+        const unobserve = observeScrollingText(outer, inner, () => {
+            const next = Math.min(0, outer.clientWidth - inner.offsetWidth);
+            return () => {
+                if (active) shift = next;
+            };
         });
-        observer.observe(outer);
-        observer.observe(inner);
-        return () => observer.disconnect();
+        return () => {
+            active = false;
+            unobserve();
+        };
     });
 </script>
 

@@ -17,6 +17,7 @@
     import { m } from '#lib/paraglide/messages.js';
     import type { WineGroupDTO } from '#lib/shared/dto.js';
     import { auth } from '#lib/stores/auth.svelte.js';
+    import { minWidth } from '#lib/utils/media.svelte.js';
     import ProducerLink from '#lib/components/producers/ProducerLink.svelte';
     import WineColorBadge from './WineColorBadge.svelte';
     import { wineFacts } from './wine-facts.js';
@@ -58,6 +59,9 @@
     // Loaded by the root layout, and reloaded after each change
     const wishedWines: Record<string, string> = $derived(page.data.wishedWines ?? {});
 
+    // Match Tailwind's `lg` breakpoint so only the table or the mobile list is in the DOM.
+    const isDesktop = minWidth('64rem');
+
     // Its ::after covers the row, which must be positioned: a click anywhere opens the wine.
     const nameLink =
         "font-semibold transition-colors after:absolute after:inset-0 after:content-[''] group-hover/row:text-primary-text";
@@ -72,6 +76,7 @@
         <img
             src={url}
             loading="lazy"
+            decoding="async"
             width="40"
             height="52"
             alt=""
@@ -159,111 +164,124 @@
     </DropdownMenu.Root>
 {/snippet}
 
-<Card class="hidden gap-0 py-0 lg:flex">
-    <Table.Root>
-        <Table.Header>
-            <Table.Row class="hover:bg-transparent">
-                <!-- The texts that wrap keep their share of a narrow table, which the short values
+{#if isDesktop.current}
+    <Card class="gap-0 py-0">
+        <Table.Root>
+            <Table.Header>
+                <Table.Row class="hover:bg-transparent">
+                    <!-- The texts that wrap keep their share of a narrow table, which the short values
                      would otherwise take -->
-                <Table.Head class="w-[36%] ps-4">{m['common.wine']()}</Table.Head>
-                <Table.Head class="w-[16%]">{m['common.region']()}</Table.Head>
-                <Table.Head>{m['common.color']()}</Table.Head>
-                <Table.Head>{m['common.vintage']()}</Table.Head>
-                <Table.Head>{m['common.price']()}</Table.Head>
-                <Table.Head>{m['common.bottles']()}</Table.Head>
-                <Table.Head>{m['wine_details.rating']()}</Table.Head>
-                {#if auth.isAuthenticated}
-                    <Table.Head class="pe-4">
-                        <span class="sr-only">{m['common.actions']()}</span>
-                    </Table.Head>
-                {/if}
-            </Table.Row>
-        </Table.Header>
-        <Table.Body>
-            {#each rows as { wine, facts, matchCount } (wine.id)}
-                <Table.Row class="group/row relative">
-                    <Table.Cell class="ps-4 py-2.5 {wrapping}">
-                        <div class="flex items-center gap-3">
-                            {#if showImages}
-                                {@render thumbnail(wine)}
-                            {/if}
-                            <div>
-                                <a href="/wines/{wine.id}" class={nameLink}>{wine.name}</a>
-                                <p class="mt-0.5 text-xs text-muted-foreground">
-                                    <ProducerLink
-                                        producerId={wine.producerId}
-                                        name={facts.producer}
-                                    />{wine.classification ? ` · ${wine.classification}` : ''}
-                                </p>
-                            </div>
-                        </div>
-                    </Table.Cell>
-                    <Table.Cell class="text-muted-foreground {wrapping}">{facts.place}</Table.Cell>
-                    <Table.Cell>
-                        {@render colorBadge(wine, '', 'max-w-24 [overflow-wrap:break-word]')}
-                    </Table.Cell>
-                    <Table.Cell>{facts.vintage}</Table.Cell>
-                    <Table.Cell class="whitespace-normal">{facts.price}</Table.Cell>
-                    <Table.Cell
-                        >{@render bottlesButton(wine, facts.bottleCount, matchCount)}</Table.Cell
-                    >
-                    {#if wine.rating}
-                        <Table.Cell>{facts.rating}</Table.Cell>
-                    {:else}
-                        <!-- A dash keeps the column narrow; a screen reader still hears the text -->
-                        <Table.Cell class="text-muted-foreground">
-                            <span aria-hidden="true">—</span>
-                            <span class="sr-only">{facts.rating}</span>
-                        </Table.Cell>
-                    {/if}
+                    <Table.Head class="w-[36%] ps-4">{m['common.wine']()}</Table.Head>
+                    <Table.Head class="w-[16%]">{m['common.region']()}</Table.Head>
+                    <Table.Head>{m['common.color']()}</Table.Head>
+                    <Table.Head>{m['common.vintage']()}</Table.Head>
+                    <Table.Head>{m['common.price']()}</Table.Head>
+                    <Table.Head>{m['common.bottles']()}</Table.Head>
+                    <Table.Head>{m['wine_details.rating']()}</Table.Head>
                     {#if auth.isAuthenticated}
-                        <Table.Cell class="pe-4">
-                            <div class="flex justify-end">
-                                <WishButton wineId={wine.id} class={iconButton} />
-                                <button
-                                    type="button"
-                                    class={iconButton}
-                                    onclick={() => onAddBottle(wine)}
-                                    title={m['wines.add_bottle_of_wine']()}
-                                    aria-label={m['wines.add_bottle_of_wine']()}
-                                >
-                                    <SquarePlus aria-hidden="true" />
-                                </button>
-                                {@render actions(wine, false)}
-                            </div>
-                        </Table.Cell>
+                        <Table.Head class="pe-4">
+                            <span class="sr-only">{m['common.actions']()}</span>
+                        </Table.Head>
                     {/if}
                 </Table.Row>
+            </Table.Header>
+            <Table.Body>
+                {#each rows as { wine, facts, matchCount } (wine.id)}
+                    <Table.Row class="group/row relative">
+                        <Table.Cell class="ps-4 py-2.5 {wrapping}">
+                            <div class="flex items-center gap-3">
+                                {#if showImages}
+                                    {@render thumbnail(wine)}
+                                {/if}
+                                <div>
+                                    <a href="/wines/{wine.id}" class={nameLink}>{wine.name}</a>
+                                    <p class="mt-0.5 text-xs text-muted-foreground">
+                                        <ProducerLink
+                                            producerId={wine.producerId}
+                                            name={facts.producer}
+                                        />{wine.classification ? ` · ${wine.classification}` : ''}
+                                    </p>
+                                </div>
+                            </div>
+                        </Table.Cell>
+                        <Table.Cell class="text-muted-foreground {wrapping}"
+                            >{facts.place}</Table.Cell
+                        >
+                        <Table.Cell>
+                            {@render colorBadge(wine, '', 'max-w-24 [overflow-wrap:break-word]')}
+                        </Table.Cell>
+                        <Table.Cell>{facts.vintage}</Table.Cell>
+                        <Table.Cell class="whitespace-normal">{facts.price}</Table.Cell>
+                        <Table.Cell
+                            >{@render bottlesButton(
+                                wine,
+                                facts.bottleCount,
+                                matchCount
+                            )}</Table.Cell
+                        >
+                        {#if wine.rating}
+                            <Table.Cell>{facts.rating}</Table.Cell>
+                        {:else}
+                            <!-- A dash keeps the column narrow; a screen reader still hears the text -->
+                            <Table.Cell class="text-muted-foreground">
+                                <span aria-hidden="true">—</span>
+                                <span class="sr-only">{facts.rating}</span>
+                            </Table.Cell>
+                        {/if}
+                        {#if auth.isAuthenticated}
+                            <Table.Cell class="pe-4">
+                                <div class="flex justify-end">
+                                    <WishButton wineId={wine.id} class={iconButton} />
+                                    <button
+                                        type="button"
+                                        class={iconButton}
+                                        onclick={() => onAddBottle(wine)}
+                                        title={m['wines.add_bottle_of_wine']()}
+                                        aria-label={m['wines.add_bottle_of_wine']()}
+                                    >
+                                        <SquarePlus aria-hidden="true" />
+                                    </button>
+                                    {@render actions(wine, false)}
+                                </div>
+                            </Table.Cell>
+                        {/if}
+                    </Table.Row>
+                {/each}
+            </Table.Body>
+        </Table.Root>
+    </Card>
+{:else}
+    <Card class="gap-0 py-0">
+        <ul class="divide-y">
+            {#each rows as { wine, facts, matchCount } (wine.id)}
+                <li
+                    class="group/row relative flex items-start gap-3 p-3 transition-colors hover:bg-muted/50 {wrapping}"
+                >
+                    {#if showImages}
+                        {@render thumbnail(wine)}
+                    {/if}
+                    <div class="flex min-w-0 grow flex-col gap-0.5">
+                        <a href="/wines/{wine.id}" class="text-base/snug {nameLink}">{wine.name}</a>
+                        <p class="text-xs text-muted-foreground">
+                            <ProducerLink producerId={wine.producerId} name={facts.producer} /> · {facts.place}
+                        </p>
+                        <!-- Inline, so that the facts wrap next to the badge rather than below it -->
+                        <p class="mt-0.5 text-xs/6 text-muted-foreground">
+                            {@render colorBadge(wine, 'me-1 [overflow-wrap:anywhere]')}
+                            {facts.vintage} · {facts.price}
+                        </p>
+                        {@render bottlesButton(
+                            wine,
+                            facts.bottleCount,
+                            matchCount,
+                            'mt-1 self-start'
+                        )}
+                    </div>
+                    {#if auth.isAuthenticated}
+                        {@render actions(wine, true)}
+                    {/if}
+                </li>
             {/each}
-        </Table.Body>
-    </Table.Root>
-</Card>
-
-<Card class="gap-0 py-0 lg:hidden">
-    <ul class="divide-y">
-        {#each rows as { wine, facts, matchCount } (wine.id)}
-            <li
-                class="group/row relative flex items-start gap-3 p-3 transition-colors hover:bg-muted/50 {wrapping}"
-            >
-                {#if showImages}
-                    {@render thumbnail(wine)}
-                {/if}
-                <div class="flex min-w-0 grow flex-col gap-0.5">
-                    <a href="/wines/{wine.id}" class="text-base/snug {nameLink}">{wine.name}</a>
-                    <p class="text-xs text-muted-foreground">
-                        <ProducerLink producerId={wine.producerId} name={facts.producer} /> · {facts.place}
-                    </p>
-                    <!-- Inline, so that the facts wrap next to the badge rather than below it -->
-                    <p class="mt-0.5 text-xs/6 text-muted-foreground">
-                        {@render colorBadge(wine, 'me-1 [overflow-wrap:anywhere]')}
-                        {facts.vintage} · {facts.price}
-                    </p>
-                    {@render bottlesButton(wine, facts.bottleCount, matchCount, 'mt-1 self-start')}
-                </div>
-                {#if auth.isAuthenticated}
-                    {@render actions(wine, true)}
-                {/if}
-            </li>
-        {/each}
-    </ul>
-</Card>
+        </ul>
+    </Card>
+{/if}

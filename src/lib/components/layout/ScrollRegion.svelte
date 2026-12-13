@@ -29,20 +29,26 @@
             if (value) box.setAttribute(name, value);
             else box.removeAttribute(name);
         };
+        let frame: number | null = null;
         const update = () => {
-            const focusable = box.scrollHeight > box.clientHeight && !box.querySelector(FOCUSABLE);
+            frame = null;
+            const scrollable = box.scrollHeight > box.clientHeight;
+            const focusable = scrollable && !box.querySelector(FOCUSABLE);
             setOrRemove('tabindex', focusable && '0');
             const named = focusable && !!(label || labelledby);
             setOrRemove('role', named && 'region');
             setOrRemove('aria-label', named && label);
             setOrRemove('aria-labelledby', named && labelledby);
         };
+        const schedule = () => {
+            if (frame === null) frame = requestAnimationFrame(update);
+        };
         update();
         // The box resizes with the screen; its content grows when a list expands, and its controls
         // stop being focusable while they are disabled.
-        const resizes = new ResizeObserver(update);
+        const resizes = new ResizeObserver(schedule);
         resizes.observe(box);
-        const mutations = new MutationObserver(update);
+        const mutations = new MutationObserver(schedule);
         mutations.observe(box, {
             childList: true,
             subtree: true,
@@ -50,6 +56,7 @@
             attributeFilter: ['disabled']
         });
         return () => {
+            if (frame !== null) cancelAnimationFrame(frame);
             resizes.disconnect();
             mutations.disconnect();
         };

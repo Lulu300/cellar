@@ -52,6 +52,8 @@
 
     // Only set once its camera is running, so stopping it always releases a camera
     let stream: MediaStream | null = null;
+    // Resolves a visibility wait immediately when the scanner stops while the tab is hidden
+    let wakeHiddenScanner: (() => void) | null = null;
     // Bumped each time the dialog closes. A start-up still awaiting the camera when that happens
     // sees a newer generation and stops what it started, so the camera never stays on.
     let generation = 0;
@@ -116,6 +118,23 @@
         }
     }
 
+    /** Waits until the document is visible again, or until the scanner stops. */
+    function waitUntilVisible(source: MediaStream): Promise<void> {
+        if (!document.hidden || stream !== source) return Promise.resolve();
+        return new Promise((resolve) => {
+            const finish = () => {
+                document.removeEventListener('visibilitychange', onVisibilityChange);
+                if (wakeHiddenScanner === finish) wakeHiddenScanner = null;
+                resolve();
+            };
+            const onVisibilityChange = () => {
+                if (!document.hidden || stream !== source) finish();
+            };
+            wakeHiddenScanner = finish;
+            document.addEventListener('visibilitychange', onVisibilityChange);
+        });
+    }
+
     /** Reads the reading area of each frame until `source` stops being the running stream. */
     async function scan(detector: BarcodeDetector, element: HTMLVideoElement, source: MediaStream) {
         const canvas = document.createElement('canvas');
@@ -123,6 +142,10 @@
             const context = canvas.getContext('2d', { willReadFrequently: true });
             if (!context) throw new Error('No 2D canvas context');
             while (stream === source) {
+                if (document.hidden) {
+                    await waitUntilVisible(source);
+                    if (stream !== source) return;
+                }
                 // An unplugged camera ends its track without any error: the picture just stops.
                 if (!source.active) {
                     error = m['scanner.camera_lost']();
@@ -195,6 +218,7 @@
         const current = stream;
         stream = null;
         isScanning = false;
+        wakeHiddenScanner?.();
         if (current) stopTracks(current);
         if (video) video.srcObject = null;
     }

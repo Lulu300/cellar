@@ -42,11 +42,12 @@
             (region) => !filter.country || region.countryId === filter.country
         )
     );
+    const regionIds = $derived(new Set(regions.map((region) => region.id)));
     const appellations = $derived(
         data.appellations.filter(
             (appellation) =>
                 (!filter.region || appellation.regionId === filter.region) &&
-                regions.some((region) => region.id === appellation.regionId)
+                regionIds.has(appellation.regionId)
         )
     );
 

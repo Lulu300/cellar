@@ -104,6 +104,7 @@
                                 alt={image.filename}
                                 class="h-full w-full object-cover"
                                 loading="lazy"
+                                decoding="async"
                             />
                             <!-- White on a dark veil stays readable over any photo, in every theme. -->
                             <span

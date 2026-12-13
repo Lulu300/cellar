@@ -47,20 +47,26 @@
     type Bottle = (typeof data.bottles)[number];
 
     // The view, filters, sort and page live in the URL: a reload or the way back finds them.
+    // Read primitives separately so changing page, perPage or view does not re-filter or re-sort.
     const query = $derived(readToDrinkQuery(page.url.searchParams));
+    const rank = $derived(query.rank);
+    const color = $derived(query.color);
+    const search = $derived(query.search);
+    const sortColumn = $derived(query.sort);
+    const sortDirection = $derived(query.direction);
 
     /** Shows the first page with a new view or filter. */
     function change(changes: Parameters<typeof toDrinkParams>[0]) {
         showTablePage({ ...toDrinkParams(changes), page: null });
     }
 
-    const filters = $derived(shownFilters(data.bottles, query));
+    const filters = $derived(shownFilters(data.bottles, { rank, color, search }));
     const shown = $derived(filterToDrink(data.bottles, filters));
     const choices = $derived(filterChoices(data.bottles, filters));
     const colors = $derived(
         new Map(data.bottles.map(({ definition }) => [definition.colorId, definition]))
     );
-    const sort = $derived({ column: query.sort, direction: query.direction });
+    const sort = $derived({ column: sortColumn, direction: sortDirection });
     const wineRows = $derived(sortBottles(groupByWine(shown), sort));
     const bottleRows = $derived(sortBottles(shown, sort));
     const wineCount = $derived(new Set(shown.map(({ definition }) => definition.id)).size);

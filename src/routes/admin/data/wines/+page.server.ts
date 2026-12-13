@@ -2,6 +2,7 @@ import { listDefinitionsForAdmin } from '#lib/server/features/catalog/service.js
 import { appellationHandlers } from '#lib/server/features/geography/service.js';
 import { redirectWithoutSession } from '#lib/server/session.js';
 import { ADMIN_DATA } from '#lib/shared/dependencies.js';
+import type { AppellationDTO } from '#lib/shared/dto.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ depends, locals }) => {
@@ -42,8 +43,8 @@ export const load: PageServerLoad = ({ depends, locals }) => {
             classificationName
         })
     );
-    const appellations = appellationHandlers
-        .list()
-        .map(({ id, name, regionId }) => ({ id, name, regionId }));
+    const appellations = (appellationHandlers.list() as AppellationDTO[]).map(
+        ({ id, name, regionId }) => ({ id, name, regionId })
+    );
     return { items, appellations };
 };

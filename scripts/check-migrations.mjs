@@ -12,30 +12,14 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { baseCommit } from './base-commit.mjs';
 import { throwawayDataPaths } from './throwaway-data.mjs';
 
 const journal = 'drizzle/meta/_journal.json';
 
-function migrationBase() {
-    const refs = process.env.MIGRATION_BASE
-        ? [process.env.MIGRATION_BASE]
-        : ['develop', 'origin/develop'];
-    for (const ref of refs) {
-        const result = spawnSync(
-            'git',
-            ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`],
-            { encoding: 'utf8' }
-        );
-        if (result.status === 0) return result.stdout.trim();
-    }
-    throw new Error(
-        `Cannot find ${refs.join(' or ')}. Fetch develop or set MIGRATION_BASE to an available base commit.`
-    );
-}
-
 /** @param {ReturnType<typeof inventory>} files */
 function checkHistory(files) {
-    const base = migrationBase();
+    const base = baseCommit();
     const changed = execFileSync(
         'git',
         [

@@ -28,7 +28,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Compare committed migrations with the base of this change.
+          # Compare committed migrations and commit messages with the base of this change.
           fetch-depth: 0
           # Nothing is pushed with git; keeps the token away from dependency code.
           persist-credentials: false

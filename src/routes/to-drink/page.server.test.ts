@@ -1,7 +1,9 @@
 import { render } from 'svelte/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import BottlePickingList from '#lib/components/bottles/BottlePickingList.svelte';
-import { createBottles } from '#lib/server/features/bottles/service.js';
+import { db } from '#lib/server/db/index.js';
+import { wineDefinitions } from '#lib/server/db/schema.js';
+import { createBottles, listBottlesToDrink } from '#lib/server/features/bottles/service.js';
 import { createContainer } from '#lib/server/features/storage/service.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import { fakeEvent } from '../../test/event';
@@ -99,4 +101,29 @@ it('identifies every bottle in the same order during review and confirmation', (
     }
     expect(review).toContain('Retirer de la sélection · Château Margaux 2018 · Rack · Rack2');
     expect(confirmation).not.toContain('Retirer de la sélection');
+});
+
+// Last: it adds bottles to those of the tests above.
+it('gives the bottles of one wine or one case one object for it, each bottle unchanged', () => {
+    const wine = db.select().from(wineDefinitions).get()!;
+    db.insert(wineDefinitions)
+        .values({ ...wine, id: 'second', name: 'Second wine' })
+        .run();
+    const [first, second] = createContainer({
+        name: 'Wall',
+        cases: ['1', '2'],
+        caseCapacities: [3, 3]
+    }).cases;
+    for (const storageCaseId of [first.id, first.id, second.id]) {
+        createBottles(bottleData('second', { optimum: 2020, storageCaseId }), 1);
+    }
+
+    const { bottles } = loadPage();
+
+    expect(bottles).toStrictEqual(listBottlesToDrink());
+    const wines = new Set(bottles.map(({ definition }) => definition));
+    expect([...wines].map(({ id }) => id).sort()).toEqual(['margaux', 'second']);
+    const cases = new Set(bottles.flatMap(({ storageCase }) => storageCase ?? []));
+    expect(cases.size).toBe(new Set([...cases].map(({ id }) => id)).size);
+    expect(cases.size).toBe(3);
 });

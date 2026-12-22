@@ -147,6 +147,35 @@ function collectUsedKeys(files) {
 }
 
 /**
+ * The index where the line or block comment starting at `start` ends, or null when none starts
+ * there.
+ * @param {string} text
+ * @param {number} start
+ */
+function commentEnd(text, start) {
+    const opening = text.slice(start, start + 2);
+    if (opening !== '//' && opening !== '/*') return null;
+    const end = text.indexOf(opening === '//' ? '\n' : '*/', start);
+    if (end === -1) return text.length;
+    return opening === '//' ? end : end + 2;
+}
+
+/**
+ * Whether the page shows the value of the expression that opens after `before`, the markup with
+ * its expressions blanked, and starts with the character `first`.
+ * @param {string} before
+ * @param {string} first
+ */
+function isShownExpression(before, first) {
+    const sinceTag = before.slice(before.lastIndexOf('>') + 1);
+    // Between tags: not a block, such as `{#if …}`
+    if (!sinceTag.includes('<')) return !'#:/@'.includes(first);
+    // Inside a tag, the attribute the expression is the value of, or is part of
+    const attribute = sinceTag.match(/([\w:-]+)\s*=\s*"?[^"=]*$/)?.[1];
+    return attribute !== undefined && TEXT_ATTRIBUTES.includes(attribute);
+}
+
+/**
  * Replaces the `{…}` expressions of Svelte markup with spaces, keeping the line breaks, so that
  * what remains is tags and text. Also returns the string literals of the expressions that the page
  * shows: in the text, or as the value of a text attribute; not a block (`{#if x === 'Rouge'}`) nor
@@ -162,10 +191,8 @@ function readMarkup(markup) {
     for (let i = 0; i < markup.length; i++) {
         const char = markup[i];
         // A comment inside an expression, whose apostrophes (« doesn't ») are not quotes
-        const comment = depth > 0 && char === '/' && markup.slice(i, i + 2).match(/\/\/|\/\*/)?.[0];
-        if (comment) {
-            const end = markup.indexOf(comment === '//' ? '\n' : '*/', i);
-            const stop = end === -1 ? markup.length : comment === '//' ? end : end + 2;
+        const stop = depth > 0 ? commentEnd(markup, i) : null;
+        if (stop !== null) {
             blanked += markup.slice(i, stop).replace(/[^\n]/g, ' ');
             i = stop - 1;
             continue;
@@ -182,16 +209,7 @@ function readMarkup(markup) {
             }
         }
         if (char === '{') {
-            if (depth === 0) {
-                const before = blanked.slice(blanked.lastIndexOf('>') + 1);
-                // Inside a tag, the attribute the expression is the value of, or is part of
-                const attribute = before.includes('<')
-                    ? before.match(/([\w:-]+)\s*=\s*"?[^"=]*$/)?.[1]
-                    : undefined;
-                shown = before.includes('<')
-                    ? attribute !== undefined && TEXT_ATTRIBUTES.includes(attribute)
-                    : !'#:/@'.includes(markup[i + 1]);
-            }
+            if (depth === 0) shown = isShownExpression(blanked, markup[i + 1]);
             depth++;
         }
         blanked += depth > 0 && char !== '\n' ? ' ' : char;

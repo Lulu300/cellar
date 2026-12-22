@@ -52,6 +52,24 @@ export type BottleFormSource = {
 const text = (value: string | null | undefined) => value ?? '';
 const day = (value: Day | undefined) => (value ? isoDate(value) : '');
 
+/** What the bottle form of a new bottle starts from. */
+const NEW_BOTTLE: Omit<BottleFormSource, 'id' | 'definitionId'> = {
+    originId: null,
+    formatId: '',
+    vintage: null,
+    optimum: null,
+    drinkFrom: null,
+    drinkBefore: null,
+    purchasePrice: null,
+    purchaseDate: null,
+    currentValue: null,
+    currentValueDate: null,
+    storageCaseId: null,
+    notes: null,
+    barcode: null,
+    availability: BottleAvailability.AVAILABLE
+};
+
 /**
  * The fields of the bottle form, as the form holds them, for `bottle`: empty for a new bottle. A
  * copy is a new bottle in the cellar, which gets its own barcode. The copy of a drunk bottle starts
@@ -61,28 +79,29 @@ export function bottleFormValues(
     bottle: BottleFormSource | null,
     { copy = false, definitionId = '' } = {}
 ): Record<string, string> {
+    const source = bottle ?? { ...NEW_BOTTLE, definitionId };
     const fields = {
-        definitionId: bottle?.definitionId ?? definitionId,
-        originId: text(bottle?.originId),
-        formatId: text(bottle?.formatId),
-        vintage: formatInputNumber(bottle?.vintage),
-        optimum: formatInputNumber(bottle?.optimum),
-        drinkFrom: text(bottle?.drinkFrom),
-        drinkBefore: text(bottle?.drinkBefore),
-        purchasePrice: formatInputNumber(bottle?.purchasePrice),
-        purchaseDate: day(bottle?.purchaseDate),
-        currentValue: formatInputNumber(bottle?.currentValue),
-        currentValueDate: day(bottle?.currentValueDate),
-        storageCaseId: text(bottle?.storageCaseId),
-        notes: text(bottle?.notes),
-        barcode: text(bottle?.barcode),
-        availability: bottle?.availability ?? BottleAvailability.AVAILABLE,
-        consumedDate: day(bottle?.consumedDate)
+        definitionId: source.definitionId,
+        originId: text(source.originId),
+        formatId: source.formatId,
+        vintage: formatInputNumber(source.vintage),
+        optimum: formatInputNumber(source.optimum),
+        drinkFrom: text(source.drinkFrom),
+        drinkBefore: text(source.drinkBefore),
+        purchasePrice: formatInputNumber(source.purchasePrice),
+        purchaseDate: day(source.purchaseDate),
+        currentValue: formatInputNumber(source.currentValue),
+        currentValueDate: day(source.currentValueDate),
+        storageCaseId: text(source.storageCaseId),
+        notes: text(source.notes),
+        barcode: text(source.barcode),
+        availability: source.availability,
+        consumedDate: day(source.consumedDate)
     };
     if (!copy) return fields;
     return {
         ...fields,
-        ...(bottle?.availability === BottleAvailability.CONSUMED && { storageCaseId: '' }),
+        ...(source.availability === BottleAvailability.CONSUMED && { storageCaseId: '' }),
         barcode: '',
         availability: BottleAvailability.AVAILABLE,
         consumedDate: ''

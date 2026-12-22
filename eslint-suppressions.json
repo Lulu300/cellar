@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "src/lib/components/forms/form-sources.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/lib/server/features/backup/repository.ts": {
     "max-lines-per-function": {
       "count": 1

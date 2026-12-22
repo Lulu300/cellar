@@ -11,7 +11,11 @@ import {
 } from '#lib/server/db/schema.js';
 import type { Tx } from '#lib/server/db/connection.js';
 import { drinkSoon } from '#lib/server/features/bottles/drink-soon.js';
-import { barcodeLocations, wineListBottles } from '#lib/server/features/bottles/repository.js';
+import {
+    barcodeLocations,
+    ownedBottleStock,
+    wineListBottles
+} from '#lib/server/features/bottles/repository.js';
 import { listBottlesWithoutDefinitions } from '#lib/server/features/bottles/service.js';
 import { followMainPhotoChange } from '#lib/server/features/images/service.js';
 import { producerIdOf } from '#lib/server/features/producers/service.js';
@@ -167,12 +171,17 @@ export function deleteDefinitionAndBottles(id: string, withBottles: boolean): vo
     });
 }
 
+/** Every wine, in `definition`, with its bottles in `bottles`, which do not repeat the wine. */
+export function listWines() {
+    return wineGroups(listBottlesWithoutDefinitions());
+}
+
 /**
- * Every wine, in `definition`, with its bottles in `bottles`, which do not repeat the wine: every
- * bottle for the API, only those still owned with `ownedOnly`, which the wine list shows.
+ * Every wine as listWines gives it, with only its bottles still owned, each with its availability
+ * and vintage alone.
  */
-export function listWines({ ownedOnly = false } = {}) {
-    return wineGroups(listBottlesWithoutDefinitions({ ownedOnly }));
+export function listWineStock() {
+    return wineGroups(ownedBottleStock());
 }
 
 /** The shape of a wine stays the same when the list loads fewer bottle fields than the API. */

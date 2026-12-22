@@ -139,6 +139,29 @@ describe('searchWines', () => {
         expect(namesOf(search(undefined, { inCellarOnly: true }))).toEqual(['Château Margaux']);
     });
 
+    it('counts the bottles of each wine apart, those drunk left out, in the pages too', async () => {
+        await insertBottles(barolo, [{ availability: 'consumed', vintage: 2012 }]);
+        await insertBottles(margaux, [
+            { availability: 'available', vintage: null },
+            { availability: 'available', vintage: null },
+            { availability: 'out_of_cellar', vintage: null }
+        ]);
+
+        expect(search('cote').wines[0]).toMatchObject({
+            inCellar: 0,
+            outOfCellar: 0,
+            vintages: []
+        });
+        expect(search(undefined, { limit: 1, offset: 1 })).toMatchObject({
+            total: 2,
+            wines: [{ inCellar: 2, outOfCellar: 1, vintages: [null] }]
+        });
+        expect(search('CHATEAU', { inCellarOnly: true, offset: 1 })).toEqual({
+            total: 1,
+            wines: []
+        });
+    });
+
     it('returns at most `limit` wines from `offset`, and counts them all', () => {
         expect(search(undefined, { limit: 1 })).toMatchObject({
             total: 2,

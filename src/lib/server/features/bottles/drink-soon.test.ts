@@ -9,7 +9,7 @@ describe('the wine list preview', () => {
     it('agrees with the full order, counts every rank and keeps at most eight actionable bottles', async () => {
         const now = { year: 2026, month: 11 };
         const definitionId = await insertWineDefinition();
-        const summary = () => drinkSoon(listWines({ ownedOnly: true }), now);
+        const summary = () => drinkSoon(listWines(), now);
         expect(summary()).toEqual({ total: 0, counts: [], bottles: [] });
         await insertBottles(definitionId, [
             { drinkBefore: '2027-01' },

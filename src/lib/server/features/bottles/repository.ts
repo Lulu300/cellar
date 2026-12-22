@@ -140,13 +140,27 @@ function toBottleWithDefinition(row: BottleWithDefinitionRow) {
 
 /**
  * Every bottle with its format, case and origin but not its wine, for a list that puts each
- * bottle under its wine; only those still owned (not consumed) with `ownedOnly`.
+ * bottle under its wine.
  */
-export function listBottlesWithoutDefinitions({ ownedOnly = false } = {}) {
-    return bottlesWithDetails()
-        .where(ownedOnly ? ne(wineBottles.availability, BottleAvailability.CONSUMED) : undefined)
-        .all()
-        .map(toBottle);
+export function listBottlesWithoutDefinitions() {
+    return bottlesWithDetails().all().map(toBottle);
+}
+
+/** What a list needs to count the bottles still owned of each wine and give their vintages. */
+export function ownedBottleStock() {
+    return (
+        db
+            .select({
+                definitionId: wineBottles.definitionId,
+                availability: wineBottles.availability,
+                vintage: wineBottles.vintage
+            })
+            .from(wineBottles)
+            // As the lists of bottles: a database edited by hand may hold a bottle without its format.
+            .innerJoin(wineFormats, eq(wineBottles.formatId, wineFormats.id))
+            .where(ne(wineBottles.availability, BottleAvailability.CONSUMED))
+            .all()
+    );
 }
 
 /** The fields used to filter, sort and scan the wine list and rank its preview. */

@@ -9,6 +9,7 @@ import {
     deleteDefinitionAndBottles,
     getDefinitionDetails,
     listWines,
+    listWineStock,
     replaceDefinition
 } from './service';
 
@@ -82,20 +83,25 @@ describe('listWines', () => {
         expect(wines.find((entry) => entry.definition.id === empty)!.bottles).toEqual([]);
     });
 
-    it('leaves the consumed bottles out only for the wine list', () => {
-        createBottles(bottleData(margaux, { availability: 'available' }), 1);
+    it('gives the bottles still owned with their availability and vintage alone', () => {
+        createBottles(bottleData(margaux, { vintage: 2015 }), 2);
         createBottles(bottleData(margaux, { availability: 'out_of_cellar' }), 1);
-        createBottles(bottleData(margaux, { availability: 'consumed' }), 1);
-        const availabilities = (wines: ReturnType<typeof listWines>) =>
-            wines
-                .find((entry) => entry.definition.id === margaux)!
-                .bottles.map((bottle) => bottle.availability)
-                .sort();
+        createBottles(bottleData(margaux, { availability: 'consumed', vintage: 2015 }), 1);
+        const { id: empty } = createDefinition(definition('Pauillac'));
 
-        expect(availabilities(listWines())).toEqual(['available', 'consumed', 'out_of_cellar']);
-        expect(availabilities(listWines({ ownedOnly: true }))).toEqual([
-            'available',
-            'out_of_cellar'
-        ]);
+        const wines = listWineStock();
+        const bottlesOf = (id: string) =>
+            wines.find((entry) => entry.definition.id === id)!.bottles;
+
+        const available = { definitionId: margaux, availability: 'available', vintage: 2015 };
+        expect(bottlesOf(margaux)).toHaveLength(3);
+        expect(bottlesOf(margaux)).toEqual(
+            expect.arrayContaining([
+                available,
+                available,
+                { definitionId: margaux, availability: 'out_of_cellar', vintage: null }
+            ])
+        );
+        expect(bottlesOf(empty)).toEqual([]);
     });
 });

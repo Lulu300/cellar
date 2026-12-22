@@ -16,7 +16,7 @@ import {
     createDefinition,
     editDefinition,
     getDefinitionDetails,
-    listWines,
+    listWineStock,
     originHandlers,
     wineClassificationHandlers,
     wineColorHandlers,
@@ -149,7 +149,7 @@ export interface WineSearch extends Page {
  */
 export function searchWines({ query = '', inCellarOnly, ...page }: WineSearch) {
     const matches = matchesEveryWord(query);
-    const found = listWines({ ownedOnly: true })
+    const found = listWineStock()
         .map(({ definition, bottles }) => {
             const kept = bottles.filter(inCellar);
             return {

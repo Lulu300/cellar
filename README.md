@@ -92,7 +92,8 @@ The development server creates its database in `data/cellar.db`, relative to the
 
 ### Verification
 
-- Before each commit, stage the changes and run `pnpm run verify:commit`. It checks the tool versions, Git index, duplication, types, import cycles, formatting and lint. Only the data check reads the index. The other checks see the files in the worktree.
+- Before each commit, stage the changes and run `pnpm run verify:commit`. It checks the tool versions, Git index, workflows and shell scripts, duplication, types, import cycles, formatting and lint. Only the data check reads the index. The other checks see the files in the worktree.
+- [actionlint](https://github.com/rhysd/actionlint) checks the workflows and [ShellCheck](https://www.shellcheck.net) the shell scripts and `.githooks/`. Install both (`brew install actionlint shellcheck`) to see their findings before CI. Without them, `node scripts/check-shell.mjs` prints `SKIPPED` and the local verification goes on; in CI, a missing tool is a failure. CI runs ShellCheck 0.9.0, older than Homebrew's, which may report more than your version.
 - Before handing off the rebased branch, run `pnpm run verify`. Install Chromium once with `pnpm exec playwright install chromium`. The two built-server checks need free ports 3999 and 4421. Both use temporary data.
 - The journeys run one after the other on one server. `E2E_WORKERS=2 pnpm test:e2e` (up to 4) runs them on as many workers, each with its own server, port and temporary data: faster, for more memory. Set the number with that variable, not `--workers`.
 - After the build, `node scripts/check-page-weight.mjs` limits the compressed JavaScript and CSS that each main page loads at first view. Code behind an `import()` does not count. When a page grows for a good reason, raise its size at the top of that script, in the same commit.

@@ -1,10 +1,10 @@
 #!/bin/sh
 # Usage: scripts/benchmark.sh <local Cellar image>
 set -eu
-[ "$#" -eq 1 ] && [ -n "$1" ] && [ "${1#-}" = "$1" ] || {
+if [ "$#" -ne 1 ] || [ -z "$1" ] || [ "${1#-}" != "$1" ]; then
     echo "Usage: $0 <local Cellar image>" >&2
     exit 2
-}
+fi
 
 # No volumes, published ports, external network or host dependencies beyond Docker.
 image=$(docker image inspect --format '{{.Id}}' "$1")

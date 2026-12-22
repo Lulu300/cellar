@@ -1,9 +1,9 @@
-import { closeSync, existsSync, openSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Archiver } from 'archiver';
 import { db } from '#lib/server/db/index.js';
-import { IMAGES_DIR, isImageFileName } from '#lib/server/paths.js';
-import { keepingImageFiles } from '#lib/server/features/images/files.js';
+import { IMAGES_DIR } from '#lib/server/paths.js';
+import { imageFilesInFolder, keepingImageFiles } from '#lib/server/features/images/files.js';
 import { storeImage, writeZip } from '#lib/server/write-zip.js';
 import { EXTRACTION_LIMITS, fitsExtractionLimits, InvalidZipError } from '#lib/server/zip.js';
 import { publishArchive } from '#lib/server/features/backup/files.js';
@@ -102,21 +102,6 @@ async function writeArchive(
         return restorable;
     } catch (error) {
         rmSync(partialPath, { force: true });
-        throw error;
-    }
-}
-
-/**
- * The images a backup holds: the regular files of IMAGES_DIR that the app can serve. Hidden files
- * (.DS_Store, a NAS's .@__thumb) and folders are left out, as a restore would refuse them.
- */
-export function imageFilesInFolder(): string[] {
-    try {
-        return readdirSync(IMAGES_DIR, { withFileTypes: true })
-            .filter((entry) => entry.isFile() && isImageFileName(entry.name))
-            .map((entry) => entry.name);
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw error;
     }
 }

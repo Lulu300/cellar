@@ -9,6 +9,7 @@
         FileArchive,
         Image,
         LoaderCircle,
+        MapPinOff,
         RefreshCw,
         Square,
         SquareCheckBig,
@@ -20,6 +21,7 @@
     import { Badge } from '#lib/components/ui/badge/index.js';
     import { Button } from '#lib/components/ui/button/index.js';
     import SearchField from '#lib/components/admin/SearchField.svelte';
+    import ImageCleanDialog from '#lib/components/admin/dialogs/ImageCleanDialog.svelte';
     import ImageDeleteDialog from '#lib/components/admin/dialogs/ImageDeleteDialog.svelte';
     import { producerLabel, wishLabel } from '#lib/components/admin/wine-labels.js';
     import ImageRenameDialog from '#lib/components/admin/dialogs/ImageRenameDialog.svelte';
@@ -30,16 +32,19 @@
     import { downloadBlob, errorMessage, request } from '#lib/api/client.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { formatDateTime, formatFileSize, today } from '#lib/utils/format.js';
-    import type { AdminImageDTO, ZipImportDTO } from '#lib/shared/dto.js';
+    import type { AdminImageDTO, CleanedImagesDTO, ZipImportDTO } from '#lib/shared/dto.js';
+    import { cleanImages } from './clean';
     import { uploadImageBatches } from './upload';
     import type { PageProps } from './$types';
 
     let { data }: PageProps = $props();
 
     const selection = new ImageSelection(() => data.images);
-    const jobs = new Jobs<'upload' | 'export-selected' | 'export' | 'zip' | 'refresh'>();
+    const jobs = new Jobs<'upload' | 'export-selected' | 'export' | 'zip' | 'clean' | 'refresh'>();
 
     let uploadProgress = $state({ saved: 0, failed: 0, total: 0 });
+    let cleanProgress = $state({ processed: 0, total: 0, cleaned: 0 });
+    let showClean = $state(false);
     let uploadInput = $state<HTMLInputElement>();
     let zipInput = $state<HTMLInputElement>();
     let showZipInfo = $state(false);
@@ -150,6 +155,47 @@
             }
         });
     }
+
+    const NOT_CLEANED: Record<CleanedImagesDTO['left'][number]['reason'], () => string> = {
+        too_large: m['admin.not_cleaned_too_large'],
+        unsupported: m['admin.not_cleaned_unsupported'],
+        damaged: m['admin.not_cleaned_damaged'],
+        changing: m['admin.not_cleaned_changing'],
+        error: m['admin.not_cleaned_error']
+    };
+
+    const clean = () =>
+        jobs.run('clean', async () => {
+            cleanProgress = { processed: 0, total: data.images.length, cleaned: 0 };
+            try {
+                const left = await cleanImages((progress) => (cleanProgress = progress));
+                if (cleanProgress.cleaned > 0 || left.length === 0) {
+                    toasts.add(
+                        m['toast.images_cleaned']({ count: cleanProgress.cleaned }),
+                        'success'
+                    );
+                }
+                for (const [reason, images] of Map.groupBy(left, ({ reason }) => reason)) {
+                    const names = images.slice(0, 3).map(({ filename }) => filename);
+                    if (images.length > names.length) names.push('…');
+                    toasts.add(
+                        m['toast.images_not_cleaned']({
+                            count: images.length,
+                            reason: NOT_CLEANED[reason](),
+                            names: names.join(', ')
+                        }),
+                        'warning',
+                        0
+                    );
+                }
+            } catch (error) {
+                toasts.add(m['toast.image_cleaning_stopped']({ error: errorMessage(error) }));
+            }
+            // Their sizes changed, even when the cleaning stopped on the way
+            await invalidate(ADMIN_IMAGES).catch(() =>
+                toasts.add(m['toast.failed_to_load_existing_images']())
+            );
+        });
 
     function startRename(image: AdminImageDTO) {
         renaming = image;
@@ -267,6 +313,19 @@
             <Button
                 size="sm"
                 variant="outline"
+                onclick={() => (showClean = true)}
+                disabled={jobs.running !== null || data.images.length === 0}
+            >
+                {#if jobs.running === 'clean'}
+                    <LoaderCircle class="h-4 w-4 mr-1 animate-spin" />
+                {:else}
+                    <MapPinOff class="h-4 w-4 mr-1" />
+                {/if}
+                {m['admin.clean_images']()}
+            </Button>
+            <Button
+                size="sm"
+                variant="outline"
                 onclick={() => jobs.run('refresh', () => invalidate(ADMIN_IMAGES))}
                 disabled={jobs.running !== null}
             >
@@ -283,6 +342,13 @@
             {m['admin.image_upload_progress']({
                 processed: uploadProgress.saved + uploadProgress.failed,
                 total: uploadProgress.total
+            })}
+        </p>
+    {:else if jobs.running === 'clean'}
+        <p role="status" class="text-sm text-muted-foreground">
+            {m['admin.image_upload_progress']({
+                processed: cleanProgress.processed,
+                total: cleanProgress.total
             })}
         </p>
     {/if}
@@ -362,6 +428,7 @@
     {/if}
 </section>
 
+<ImageCleanDialog bind:open={showClean} onConfirm={clean} />
 <ImageRenameDialog bind:open={showRename} image={renaming} />
 <ImageDeleteDialog bind:open={showDelete} imagesToDelete={toDelete} images={data.images} />
 <ZipImportInfoDialog bind:open={showZipInfo} onProceedWithImport={() => zipInput?.click()} />

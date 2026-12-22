@@ -1,16 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { constants as fsConstants, createReadStream, existsSync, type Stats } from 'node:fs';
-import {
-    lstat,
-    mkdir,
-    mkdtemp,
-    open,
-    readFile,
-    rename,
-    rm,
-    stat,
-    writeFile
-} from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { Tx } from '#lib/server/db/connection.js';
@@ -56,6 +46,7 @@ import {
     producersUsingImages,
     wishesUsingImages
 } from './repository';
+import { removeFileMetadata } from './stored-metadata';
 import { tidyThumbnails } from './thumbnails';
 import { createImageImportDir } from './zip-import';
 
@@ -418,17 +409,6 @@ export async function uploadImages(files: File[]) {
         successful,
         failed
     };
-}
-
-/**
- * Removes the metadata of an image file, as an upload does. One larger than an upload may be is left
- * as it is, rather than read into memory.
- */
-async function removeFileMetadata(file: string): Promise<void> {
-    if ((await stat(file)).size > MAX_WINE_IMAGE_BYTES) return;
-    const bytes = await readFile(file);
-    const cleaned = withoutMetadata(bytes);
-    if (!cleaned.equals(bytes)) await writeFile(file, cleaned);
 }
 
 /** What happened to one file of a zip import. */

@@ -1,7 +1,30 @@
-import { constants, copyFileSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
+import {
+    constants,
+    copyFileSync,
+    readdirSync,
+    renameSync,
+    rmSync,
+    statSync,
+    utimesSync
+} from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
-import { IMAGES_DIR, resolveInDir } from '#lib/server/paths.js';
+import { IMAGES_DIR, isImageFileName, resolveInDir } from '#lib/server/paths.js';
 import { findImageByFilename } from './repository';
+
+/**
+ * The images a backup holds: the regular files of IMAGES_DIR that the app can serve. Hidden files
+ * (.DS_Store, a NAS's .@__thumb) and folders are left out, as a restore would refuse them.
+ */
+export function imageFilesInFolder(): string[] {
+    try {
+        return readdirSync(IMAGES_DIR, { withFileTypes: true })
+            .filter((entry) => entry.isFile() && isImageFileName(entry.name))
+            .map((entry) => entry.name);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw error;
+    }
+}
 
 /** How many archives are being written: each needs every image file it found when it started. */
 let archives = 0;

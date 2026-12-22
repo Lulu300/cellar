@@ -12,7 +12,7 @@ import {
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
 import { extractZip } from '#lib/server/zip.js';
 import { failWrites } from '../../../../test/failing-write';
-import { insertImageRow, jpegBytes } from '../../../../test/image';
+import { GPS_MARK, insertImageRow, jpegBytes, photoWithPlace } from '../../../../test/image';
 import { insertWineDefinition } from '../../../../test/wine';
 import { importJson } from './json-import';
 import { createManualExport } from './service';
@@ -41,6 +41,13 @@ describe('image cleanup after a JSON import', () => {
         failWrites('INSERT', 'wine_images', '1');
         await expect(importJson(source)).rejects.toThrow();
         expect(readFileSync(file('old.jpg'))).toEqual(jpegBytes('old.jpg'));
+    });
+
+    it('copies a photo of the export without its place', async () => {
+        await photo('place.jpg');
+        writeFileSync(file('place.jpg'), await photoWithPlace());
+        await importJson(await exportFile());
+        expect(readFileSync(file('place.jpg')).includes(GPS_MARK)).toBe(false);
     });
 
     it('preserves old files if an entry is skipped during the copy', async () => {

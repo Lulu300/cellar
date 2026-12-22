@@ -11,12 +11,13 @@ import {
     withNamesCut,
     type ImportedRow
 } from '#lib/server/features/shared/imported-rows.js';
+import { imageFilesInFolder } from '#lib/server/features/images/files.js';
 import { imageFilenames } from '#lib/server/features/images/repository.js';
 import { tidyThumbnails } from '#lib/server/features/images/thumbnails.js';
 import { detectImageFileType } from '#lib/server/upload.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
 import { producerKey, tidyName } from '#lib/shared/names.js';
-import { backupTimestamp, imageFilesInFolder } from './archive';
+import { backupTimestamp } from './archive';
 import { createExportZip, EXPORT_TABLE_NAMES, EXPORT_TABLES, type ExportTableName } from './export';
 import { safetyFileName } from './files';
 import { replaceCellar, type TableRows } from './repository';

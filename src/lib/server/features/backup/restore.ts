@@ -1,12 +1,13 @@
 import { closeSync, openSync, readSync } from 'node:fs';
-import { copyFile, mkdir, unlink } from 'node:fs/promises';
+import { mkdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { openDatabase } from '#lib/server/db/connection.js';
+import { imageFilesInFolder } from '#lib/server/features/images/files.js';
 import { imageFilenames } from '#lib/server/features/images/repository.js';
+import { copyWithoutMetadata } from '#lib/server/features/images/stored-metadata.js';
 import { tidyThumbnails } from '#lib/server/features/images/thumbnails.js';
 import { IMAGES_DIR, isImageFileName, resolveInDir } from '#lib/server/paths.js';
 import { detectImageType } from '#lib/server/upload.js';
-import { imageFilesInFolder } from './archive';
 
 /** What is wrong with a file that is not a Cellar backup, for the UI to say it in its language. */
 export type BackupProblem =
@@ -129,7 +130,8 @@ export function isBackupImageEntry(entryName: string): boolean {
 
 /**
  * Copies to IMAGES_DIR the images extracted to `extractDir`, given the zip entries that were
- * extracted. Like an upload, an image is recognised by its content: other files are skipped.
+ * extracted. Like an upload, an image is recognised by its content, other files being skipped, and
+ * loses its metadata.
  * Returns how many images were copied.
  */
 export async function copyBackupImages(extractDir: string, entries: string[]): Promise<number> {
@@ -142,7 +144,7 @@ export async function copyBackupImages(extractDir: string, entries: string[]): P
             continue;
         }
         await mkdir(IMAGES_DIR, { recursive: true });
-        await copyFile(source, target);
+        await copyWithoutMetadata(source, target);
         copied += 1;
     }
     return copied;

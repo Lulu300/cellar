@@ -6125,6 +6125,46 @@
         }
       }
     },
+    "/api/admin/clean-images": {
+      "post": {
+        "tags": [
+          "Admin images"
+        ],
+        "summary": "Removes the metadata of the next stored images",
+        "operationId": "postAdminCleanImages",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "after": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/admin/import-images-zip": {
       "post": {
         "tags": [

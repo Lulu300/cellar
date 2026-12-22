@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { wineImages } from '#lib/server/db/schema.js';
@@ -6,7 +6,7 @@ import type { Db } from '#lib/server/db/connection.js';
 import { copyBackupImages } from '#lib/server/features/backup/restore.js';
 import { IMAGES_DIR } from '#lib/server/paths.js';
 import { runWrite } from '#lib/server/write-gate.js';
-import { insertImageRow, jpegBytes } from '../../../../test/image';
+import { GPS_MARK, insertImageRow, jpegBytes, photoWithPlace } from '../../../../test/image';
 import { backupZip, restore } from '../../../../test/restore';
 
 vi.mock('#lib/server/features/backup/restore.js', async (importOriginal) => {
@@ -44,6 +44,19 @@ describe('POST /api/admin/restore and the image files', () => {
 
         expect(statusDuringCopy).toBe(503);
         expect((await write()).status).toBe(200);
+    });
+
+    it('copies a photo of the backup without its place', async () => {
+        const photo = await photoWithPlace();
+        const file = backupZip((backup) => insertImageRows(backup, ['place.jpg']), {
+            extraEntries: [{ name: 'images/place.jpg', data: photo }]
+        });
+
+        expect((await restore(file)).status).toBe(200);
+
+        const copied = readFileSync(path.join(IMAGES_DIR, 'place.jpg'));
+        expect(copied.includes(GPS_MARK)).toBe(false);
+        expect(copied.length).toBeGreaterThan(100);
     });
 
     it('deletes the image files that no row of the restored database cites', async () => {

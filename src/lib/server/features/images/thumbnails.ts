@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { Stats } from 'node:fs';
 import { mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { default as Sharp, Metadata } from 'sharp';
+import { fileEtag } from '#lib/server/http/cache.js';
 import { IMAGES_DIR } from '#lib/server/paths.js';
 import { detectImageType } from '#lib/server/upload.js';
 import { MAX_WINE_IMAGE_BYTES } from '#lib/shared/images.js';
@@ -45,14 +47,28 @@ let queue: Promise<unknown> = Promise.resolve();
 /** Hashed: a file name can take all of the 255 bytes that a file system allows. */
 const keyOf = (filename: string) => createHash('sha256').update(filename).digest('hex');
 
+/** The file name of the thumbnail of `filename`, for the version of the image with this ETag. */
+const thumbnailName = (filename: string, etag: string) =>
+    `${keyOf(filename)}.${etag.replace(/[^\da-f-]/g, '')}.webp`;
+
+/**
+ * Keeps the thumbnail of an image whose file changed but not its picture, so that cleaning a whole
+ * library does not make them all again. Without one, the next view makes it.
+ */
+export async function keepThumbnail(filename: string, before: Stats, after: Stats): Promise<void> {
+    const [from, to] = [before, after].map(({ size, mtimeMs }) =>
+        path.join(THUMBNAILS_DIR, thumbnailName(filename, fileEtag(size, mtimeMs)))
+    );
+    await rename(from, to).catch(() => {});
+}
+
 /**
  * The thumbnail of the image `original`, named `filename`, made now when there is none for this
  * version of the file. Null when it cannot be made or stored, or takes too long, as behind those of
  * a whole library: the caller then serves the original, and the next view finds the thumbnail.
  */
 export async function thumbnail(filename: string, original: ImageFile): Promise<Buffer | null> {
-    const version = original.etag.replace(/[^\da-f-]/g, '');
-    const name = `${keyOf(filename)}.${version}.webp`;
+    const name = thumbnailName(filename, original.etag);
     const stored = await readFile(path.join(THUMBNAILS_DIR, name)).catch(() => null);
     if (stored) return stored;
     if (failed.has(name) || Date.now() < pausedUntil) return null;

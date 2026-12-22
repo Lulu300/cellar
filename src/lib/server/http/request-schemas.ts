@@ -87,6 +87,9 @@ export const imagesDownloadRequest = z.object({
     imageIds: z.array(z.string()).min(1).max(10000)
 });
 
+/** `after`: the `next` of the answer before, none for the first images. */
+export const imagesCleanRequest = z.object({ after: z.string().optional() });
+
 export const upgradeTickRequest = z.object({
     version: z.string(),
     index: z.int(),

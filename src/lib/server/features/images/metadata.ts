@@ -5,20 +5,23 @@ import { detectImageType } from '#lib/server/upload.js';
  * The image `bytes` without what its file says beside the picture: the position where it was taken,
  * the date, the device, the small copy of the photo before its edits... The pixels are not encoded
  * again: the parts that draw the image are copied, and only the orientation is kept of the rest, as
- * browsers turn the photo by it. A file too damaged to be followed is returned as it is.
+ * browsers turn the photo by it. Null for a file too damaged to be followed, or not an image.
  */
-export function withoutMetadata(bytes: Buffer): Buffer {
+export function cleanImage(bytes: Buffer): Buffer | null {
     const type = detectImageType(bytes);
-    if (!type) return bytes;
+    if (!type) return null;
     try {
         const kept = new Kept(bytes.length);
         CLEANERS[type.extension](bytes, kept);
         return kept.bytes();
     } catch (error) {
         console.warn('Metadata not removed from a damaged image:', error);
-        return bytes;
+        return null;
     }
 }
+
+/** As cleanImage, but a file that it cannot follow is returned as it is. */
+export const withoutMetadata = (bytes: Buffer): Buffer => cleanImage(bytes) ?? bytes;
 
 /** For each extension of detectImageType, what copies the parts of an image to keep. */
 const CLEANERS: Record<string, (bytes: Buffer, kept: Kept) => void> = {

@@ -9,6 +9,7 @@ import {
     csvExportRequest,
     firstCodeRequest,
     imageRenameRequest,
+    imagesCleanRequest,
     imagesDeleteRequest,
     imagesDownloadRequest,
     loginRequest,
@@ -651,6 +652,12 @@ const operations: Record<string, Operation> = {
         summary: 'Downloads images as a zip',
         body: json(imagesDownloadRequest),
         answers: { 200: 'application/zip' }
+    },
+    'POST /api/admin/clean-images': {
+        tag: 'adminImages',
+        summary: 'Removes the metadata of the next stored images',
+        body: json(imagesCleanRequest),
+        answers: ok
     },
     'POST /api/admin/import-images-zip': {
         tag: 'adminImages',

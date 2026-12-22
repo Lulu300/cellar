@@ -181,6 +181,7 @@ request needs one.
 | POST   | `/api/admin/backup-token`                | yes                      |
 | GET    | `/api/admin/barcode-settings`            | yes                      |
 | PUT    | `/api/admin/barcode-settings`            | yes                      |
+| POST   | `/api/admin/clean-images`                | yes                      |
 | POST   | `/api/admin/create-backup`               | yes                      |
 | POST   | `/api/admin/create-export`               | yes                      |
 | DELETE | `/api/admin/delete-backup`               | yes                      |
@@ -2487,7 +2488,9 @@ included, is first saved in a pre-restore backup.
   - `success: true` and an English `message`.
   - `restored`: `{ "database": true, "images": <whether at least one image was copied> }`, `images`
     being `false` when the copy failed (see `imagesCopyFailed`). Only the JPEG, PNG, WebP and GIF
-    images of `images/` are copied.
+    images of `images/` are copied, those of up to 20 MB without their metadata since 1.14.0, as
+    [`POST /api/upload/image`](#post-apiuploadimage) stores them: the short video or the HDR data that
+    some phones add to a photo goes too.
   - `imagesCopyFailed`: `true` when the database was restored but its images could not be copied;
     the pre-restore backup still holds the former images.
   - `backup`: the name of the pre-restore backup, `cellar-backup-pre-restore-<timestamp>.zip`.
@@ -2543,7 +2546,8 @@ The pre-import export retains the old photos.
   `wineClassifications`, `wineTypes`, `wineColors`, `wineFormats`, `origins`, `storageContainers`,
   `storageCases`, `wineImages`, `wineDefinitions`, `wineBottles`), and of `winePhotos`, the other
   photos of the wines, and `wishes`, the wishlist, which exports of versions before 1.3.0 lack, and
-  `producers`, which exports of versions before 1.8.0 lack; its images in `images/` are copied too.
+  `producers`, which exports of versions before 1.8.0 lack; its images in `images/` are copied too,
+  without their metadata as [a restore](#post-apiadminrestore) does.
   A wine of such an export names its producer by its `producer` text: the import makes the
   producers of these names as the upgrade does (see [Producers](#producers)), and gives a wine the
   producer of the export whose name is its own in any spelling.
@@ -3587,6 +3591,39 @@ Downloads the files of some images as one zip.
 ```bash
 curl -fsS -b cookies.txt -H 'Content-Type: application/json' -o images.zip \
   -d '{"imageIds":["9a0e…","4d7f…"]}' "$CELLAR/api/admin/download-images"
+```
+
+### `POST /api/admin/clean-images`
+
+Removes the metadata of images already stored, such as the position where a photo was taken, as
+[`POST /api/upload/image`](#post-apiuploadimage) does for a new one. The picture itself, the name, the
+URL and the date of an image do not change. What follows the picture in the file goes too: the short
+video or the HDR data that some phones add. This cannot be undone, and the backups and exports already
+made keep the metadata. A cache in front of Cellar that keeps `/uploads` must be emptied afterwards.
+
+Each request handles up to 20 images: send the `next` of the answer as `after` until it is `null`. It
+is safe to start over, as an image already clean is left as it is.
+
+- **Session:** required.
+- **Body:** JSON:
+  - `after`: string, optional: the file name after which to go on. Without it, starts with the first.
+- **Response:** `200` with:
+  - `cleaned`: the number of images of this request that had metadata to remove.
+  - `left`: one `{ "filename", "reason" }` per image of this request left as it was, where `reason` is
+    `too_large` (over 20 MB), `unsupported` (not a JPEG, PNG, WebP or GIF image), `damaged` (its parts
+    cannot be told apart), `changing` (changed less than a minute ago, so perhaps still being copied:
+    try again later) or `error` (it could not be read or replaced: the log says why).
+  - `processed` and `total`: how many images are done, those of the requests before included, and how
+    many the folder holds, those without a row included.
+  - `next`: the file name to send as `after`, or `null` once every image is done.
+
+```bash
+curl -fsS -b cookies.txt -H 'Content-Type: application/json' -d '{}' \
+  "$CELLAR/api/admin/clean-images"
+```
+
+```json
+{ "cleaned": 18, "left": [], "processed": 20, "total": 431, "next": "wine-2b7c41d2-….jpg" }
 ```
 
 ### `POST /api/admin/import-images-zip`

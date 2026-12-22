@@ -8,6 +8,7 @@
  */
 import type { drinkSoon } from '#lib/server/features/bottles/drink-soon.js';
 import type { LabelPreset, StorageCase, StorageContainer } from '#lib/server/db/schema.js';
+import type { cleanStoredImages } from '#lib/server/features/images/stored-metadata.js';
 import type { importJson } from '#lib/server/features/backup/json-import.js';
 import type {
     createManualBackup,
@@ -243,6 +244,9 @@ export type CsvTable = NonNullable<CsvImportDTO['results'][number]['table']>;
 
 /** A table of the CSV import with the columns of its files, as the admin page loads it. */
 export type CsvImportTableDTO = ReturnType<typeof csvImportTables>[number];
+
+/** POST /api/admin/clean-images */
+export type CleanedImagesDTO = Awaited<ReturnType<typeof cleanStoredImages>>;
 
 /** POST /api/admin/import-images-zip */
 export type ZipImportDTO = Awaited<ReturnType<typeof importImagesZip>>;

@@ -36,6 +36,20 @@ describe('bottleFormValues', () => {
             drinkBefore: '2027-03'
         });
         expect(bottleFormValues({ ...bottle, drinkBefore: null }).drinkBefore).toBe('');
+        expect(
+            bottleFormValues({
+                ...bottle,
+                originId: 'shop',
+                drinkFrom: '2026-01',
+                currentValueDate: '2026-02-03T00:00:00.000Z',
+                notes: 'A gift'
+            })
+        ).toMatchObject({
+            originId: 'shop',
+            drinkFrom: '2026-01',
+            currentValueDate: '2026-02-03',
+            notes: 'A gift'
+        });
     });
 
     // Found after BUG-14: the text fields showed "12.5" in French, where a French browser had
@@ -67,11 +81,17 @@ describe('bottleFormValues', () => {
     });
 
     it('starts a new bottle with the wine chosen beforehand', () => {
-        expect(bottleFormValues(null, { definitionId: 'margaux' })).toMatchObject({
+        const empty = Object.fromEntries(
+            Object.keys(bottleFormValues(bottle)).map((name) => [name, ''])
+        );
+        const newBottle = {
+            ...empty,
             definitionId: 'margaux',
-            formatId: '',
             availability: BottleAvailability.AVAILABLE
-        });
+        };
+
+        expect(bottleFormValues(null, { definitionId: 'margaux' })).toEqual(newBottle);
+        expect(bottleFormValues(null)).toEqual({ ...newBottle, definitionId: '' });
     });
 });
 

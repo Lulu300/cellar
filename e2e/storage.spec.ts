@@ -1,5 +1,29 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { addWine, logIn, logInAgain, openFromMenu, pick } from './helpers.js';
+
+/**
+ * Confirms a change of bottles, held on its way to the server: the dialog stays open meanwhile,
+ * since closing it would drop the guard against sending the change twice.
+ */
+async function confirmWhileHeld(page: Page, dialog: Locator) {
+    let send = () => {};
+    const held = new Promise<void>((resolve) => (send = resolve));
+    await page.route(
+        '**/api/bottles',
+        async (route) => {
+            await held;
+            await route.continue();
+        },
+        { times: 1 }
+    );
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+    await expect(dialog.getByRole('button', { name: 'Updating…' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    send();
+    await expect(dialog).toBeHidden();
+}
 
 test('add a container on the storage page, put bottles in its cases, move three from the map, mark one to drink this month and see it on the map, in the banner and on its page, give it a drinking window and see it ready, find the wine in the cellar, then colour it from the admin, split a purchase and count a case', async ({
     page,
@@ -76,8 +100,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
         'true'
     );
     await page.getByRole('option', { name: 'Rack1 4 free' }).click();
-    await wineMove.getByRole('button', { name: 'Confirm' }).click();
-    await expect(wineMove).toBeHidden();
+    await confirmWhileHeld(page, wineMove);
     await page.keyboard.press('Escape');
     await expect(wineBottles).toBeHidden();
 
@@ -116,8 +139,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await rack2.getByRole('button', { name: 'Actions for Cuvée Stored 2018' }).first().click();
     await page.getByRole('menuitem', { name: 'Mark as drunk' }).click();
     const status = page.getByRole('dialog', { name: 'Change the status of 1 bottle' });
-    await status.getByRole('button', { name: 'Confirm' }).click();
-    await expect(status).toBeHidden();
+    await confirmWhileHeld(page, status);
     await expect(rack2.getByRole('row').filter({ hasText: 'Cuvée Stored' })).toHaveCount(2);
 
     // Another is to drink this month, in one click from its menu (FEAT-05).

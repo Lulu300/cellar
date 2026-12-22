@@ -541,6 +541,39 @@ describe('the answers of a review', () => {
             ]);
         const ignored = await check({ ...answers, [full.key]: { action: 'ignore' } }, true, files);
         expect(ignored.summary).toMatchObject({ totalImported: 1, totalIgnored: 2 });
+        expect(ignored.review!.issues.find((issue) => issue.key === full.key)).toMatchObject({
+            open: false,
+            count: 2
+        });
+    });
+
+    it('places the bottles of a full case in the container of the answer, or in their own', async () => {
+        await db.insert(storageContainers).values({ id: 'annexe', name: 'Annexe', ...at });
+        await db.insert(storageCases).values([
+            { id: 'far', name: 'Big', containerId: 'annexe', capacity: 10, position: 1, ...at },
+            { id: 'small', name: 'Small', containerId: 'cave', capacity: 1, position: 2, ...at },
+            { id: 'big', name: 'Big', containerId: 'cave', capacity: 10, position: 3, ...at }
+        ]);
+        const row = (vintage: number) =>
+            `Clos des Mouches,Joseph Drouhin,Beaune,Still,Red,75 cl,${vintage},,Cave,Small`;
+        const files = bottleFile(row(2010), row(2011));
+        const wine = (await issueOf({}, files)).find((issue) => issue.kind === 'wine')!;
+        const answers = { [wine.key]: { action: 'wine', wine: { id: 'mouches-3' } } };
+        const full = (await issueOf(answers, files)).find(
+            (issue) => issue.problem?.code === 'case_full'
+        )!;
+        const casesOnceMoved = async (parent?: string) => {
+            await db.delete(wineBottles);
+            await check(
+                { ...answers, [full.key]: { action: 'set', value: 'Big', parent } },
+                false,
+                files
+            );
+            return (await bottlesOf('mouches-3')).map((bottle) => bottle.storageCaseId).toSorted();
+        };
+
+        expect(await casesOnceMoved('Annexe')).toEqual(['far', 'small']);
+        expect(await casesOnceMoved()).toEqual(['big', 'small']);
     });
 
     it('keeps on the card of a full case an answer that takes another full case', async () => {
@@ -635,6 +668,115 @@ describe('the answers of a review', () => {
         expect(
             await db.select().from(producers).where(eq(producers.name, 'Dom. Leflaive'))
         ).toHaveLength(1);
+    });
+
+    it('looks for a name under the parent of its answer, instead of that of the row', async () => {
+        const files = {
+            WINES: [
+                'name,producer,appellationName,regionName,typeName,colorName',
+                'Chavignol,Joseph Drouhin,Sancere,Bourgogne,Still,White'
+            ].join('\n'),
+            BOTTLES: BOTTLE_HEADER
+        };
+        const [appellation] = await issueOf({}, files);
+        expect(appellation).toMatchObject({
+            close: ['Sancerre'],
+            problem: { code: 'unknown_reference', name: 'Sancere (Bourgogne)' }
+        });
+
+        await check(
+            { [appellation.key]: { action: 'set', value: 'Sancerre', parent: 'Loire' } },
+            false,
+            files
+        );
+
+        const [chavignol] = await db
+            .select()
+            .from(wineDefinitions)
+            .where(eq(wineDefinitions.name, 'Chavignol'));
+        expect(chavignol.appellationId).toBe('sancerre');
+    });
+
+    it('creates nothing for a row that the answer to another of its texts leaves out', async () => {
+        const files = {
+            WINES: [
+                'name,producer,appellationName,regionName,typeName,colorName',
+                'Chavignol,Dom. Leflaive,Côte Neuve,Bourgogne,Still,White'
+            ].join('\n'),
+            BOTTLES: BOTTLE_HEADER
+        };
+        const appellation = JSON.stringify([
+            'reference',
+            'appellations',
+            'côte neuve',
+            'bourgogne'
+        ]);
+        const [producer] = await issueOf({}, files);
+        expect(producer.problem).toMatchObject({ code: 'similar_name' });
+
+        const written = await check(
+            {
+                [appellation]: { action: 'create', value: 'Côte Neuve', parent: 'Bourgogne' },
+                [producer.key]: { action: 'ignore' }
+            },
+            false,
+            files
+        );
+
+        expect(written.review!.issues.map((issue) => issue.key)).toContain(appellation);
+        expect(written.summary).toMatchObject({ totalImported: 0, totalIgnored: 1 });
+        expect(
+            await db.select().from(appellations).where(eq(appellations.name, 'Côte Neuve'))
+        ).toEqual([]);
+    });
+
+    it('creates no producer from a bottle, whose wine alone names it', async () => {
+        const files = bottleFile('Chavignol,Nouveau Domaine,Sancerre,Still,White,75 cl,2020,,,');
+        const producer = JSON.stringify(['reference', 'producers', 'nouveau domaine', '']);
+
+        const answers = {
+            [producer]: { action: 'create', value: 'Nouveau Domaine' },
+            '*': { action: 'ignore' }
+        };
+        const checked = await check(answers, true, files);
+        // The answer is that of the producer that the bottle names.
+        expect(checked.review!.issues.map(({ key }) => key)).toContain(producer);
+        await check(answers, false, files);
+
+        expect(
+            await db.select().from(producers).where(eq(producers.name, 'Nouveau Domaine'))
+        ).toEqual([]);
+    });
+
+    it('reports a producer that it cannot create under the column that names it', async () => {
+        const files = {
+            WINES: [
+                'name,producer,appellationName,typeName,colorName',
+                `Chavignol,${'x'.repeat(501)},Sancerre,Still,White`
+            ].join('\n'),
+            BOTTLES: BOTTLE_HEADER
+        };
+
+        const [issue, ...others] = await issueOf({}, files);
+
+        expect(others).toEqual([]);
+        expect(issue).toMatchObject({ kind: 'reference', target: 'producers', open: true });
+        expect(issue.problem).toMatchObject({ column: 'producer' });
+    });
+
+    it('leaves out a row with too few values when told to', async () => {
+        const files = bottleFile('Clos des Mouches,Joseph Drouhin');
+        const [uneven] = await issueOf({}, files);
+        expect(uneven).toMatchObject({ kind: 'row', open: true, problem: { code: 'uneven_row' } });
+
+        const answer = await check({ [uneven.key]: { action: 'ignore' } }, true, files);
+
+        expect(answer.review!.open).toBe(false);
+        expect(answer.summary).toMatchObject({ totalFailed: 0, totalIgnored: 1 });
+        const bottles = answer.results.find((result) => result.table === 'wineBottles')!;
+        expect(bottles.ignored).toEqual([
+            { row: 1, key: uneven.key, values: ['Clos des Mouches', 'Joseph Drouhin'] }
+        ]);
     });
 
     it('gives a bottle imported anyway the next automatic barcode, when they are on', async () => {

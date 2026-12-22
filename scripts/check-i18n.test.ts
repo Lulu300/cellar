@@ -80,6 +80,15 @@ describe('checkI18n, hardcoded text', () => {
         ]);
     });
 
+    it('reads past the comments, quotes and braces of an expression, with the right lines', () => {
+        expect(hardcodedIn('src/routes/expressions.svelte')).toEqual([
+            "src/routes/expressions.svelte:21: 'Pick a case'",
+            'src/routes/expressions.svelte:6: Save it',
+            'src/routes/expressions.svelte:9: Rename it',
+            'src/routes/expressions.svelte:16: Empty it'
+        ]);
+    });
+
     it('reports a label-like property', () => {
         expect(hardcodedIn('src/lib/label-property.ts')).toEqual([
             "src/lib/label-property.ts:1: label: 'Purchase date'"

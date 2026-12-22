@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
     addWine,
     addWineThenBottle,
@@ -64,13 +64,17 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await openFromMenu(page, 'Purchases', 'Wishlist');
     const photo = await phonePhoto(page);
     expect(jpegInfo(photo)).toEqual({ width: 2000, height: 1000, exif: true });
-    const wishPhoto = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: 'Choose a file' }).click();
-    await (await wishPhoto).setFiles({ name: 'wish.jpg', mimeType: 'image/jpeg', buffer: photo });
-    await page
-        .getByRole('dialog', { name: 'Rotate and crop the photo' })
-        .getByRole('button', { name: 'Use this photo' })
-        .click();
+    /** Chooses the photo as a file in a form, as it is. */
+    const choosePhoto = async (form: Page | Locator, name: string) => {
+        const chooser = page.waitForEvent('filechooser');
+        await form.getByRole('button', { name: 'Choose a file' }).click();
+        await (await chooser).setFiles({ name, mimeType: 'image/jpeg', buffer: photo });
+        await page
+            .getByRole('dialog', { name: 'Rotate and crop the photo' })
+            .getByRole('button', { name: 'Use this photo' })
+            .click();
+    };
+    await choosePhoto(page, 'wish.jpg');
     // A wine of the cellar chosen, then given up: the focus follows each field, and the photo
     // kept for the name is still shown.
     await page.getByLabel('Wine name').fill('Journey');
@@ -97,6 +101,17 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(
         page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: /^Purchases/ })
     ).toHaveAccessibleName('Purchases 1 wish');
+
+    // Edited in its dialog: the note and the quantity change, the photo stays.
+    await wish.getByRole('button', { name: 'Edit the wish Clos Wished' }).click();
+    const editedWish = page.getByRole('dialog', { name: 'Edit the wish' });
+    await expect(editedWish.getByLabel('Notes')).toHaveValue('Seen at the wine fair');
+    await editedWish.getByLabel('Notes').fill('Seen again');
+    await editedWish.getByLabel('Planned quantity').fill('3');
+    await editedWish.getByRole('button', { name: 'Save' }).click();
+    await expect(editedWish).toBeHidden();
+    await expect(wish).toContainText('Seen again');
+    await expect(wish).toContainText('3 bottles to buy');
 
     await wish.getByRole('button', { name: 'Create the wine' }).click();
     const wishWine = page.getByRole('dialog', { name: 'Add wine' });
@@ -130,6 +145,27 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await page.getByRole('link', { name: 'Domaine du Voyage' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Domaine du Voyage' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Clos Wished' })).toBeVisible();
+    // A photo chosen in its dialog is uploaded with the save, and shown on the page.
+    await page.getByRole('button', { name: 'Edit the producer' }).click();
+    const producerDialog = page.getByRole('dialog', { name: 'Edit the producer' });
+    await choosePhoto(producerDialog, 'estate.jpg');
+    await producerDialog.getByRole('button', { name: 'Save' }).click();
+    await expect(producerDialog).toBeHidden();
+    await expect(page.getByRole('img', { name: 'Domaine du Voyage' })).toHaveAttribute(
+        'src',
+        /^\/uploads\/thumbs\//
+    );
+    // So is that of a wine, in place of the one it had.
+    await page.getByRole('link', { name: 'Clos Wished' }).click();
+    await page.getByRole('button', { name: 'Edit wine' }).click();
+    const wineDialog = page.getByRole('dialog', { name: 'Edit wine' });
+    await choosePhoto(wineDialog, 'new-label.jpg');
+    await wineDialog.getByRole('button', { name: 'Update wine' }).click();
+    await expect(wineDialog).toBeHidden();
+    const newLabel = page.getByRole('img', { name: 'Clos Wished' }).first();
+    await expect(newLabel).toHaveAttribute('src', /^\/uploads\/thumbs\//);
+    await expect(newLabel).not.toHaveAttribute('src', labelUrl!);
+    await page.goBack();
     await page.goBack();
 
     // The other journeys add wines too.

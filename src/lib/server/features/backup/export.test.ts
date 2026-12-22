@@ -121,6 +121,20 @@ describe('a JSON export while the cellar is edited', () => {
     });
 });
 
+describe('a CSV export of the bottles', () => {
+    it('gives the columns in the same order as ever, without the ids', async () => {
+        const { files } = await exportCsvTables({ tables: ['wineBottles'], delimiter: ',' });
+
+        const [header] = files[0].csv.replace('\uFEFF', '').split(/\r?\n/);
+        expect(header).toBe(
+            'wineName,producer,appellationName,classificationName,typeName,colorName,' +
+                'vintage,optimum,drinkFrom,drinkBefore,originName,formatName,barcode,' +
+                'purchasePrice,purchaseDate,currentValue,currentValueDate,' +
+                'containerName,storageCaseName,notes,availability,consumedDate'
+        );
+    });
+});
+
 describe('an export while another program writes', () => {
     /** Runs `read` while a second connection adds a wine and its bottle, just before the bottles are read. */
     async function withLateWine<T>(read: () => T | Promise<T>): Promise<T> {

@@ -7,7 +7,34 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
     const wine = page.getByRole('heading', { name: 'Domaine Saved' });
 
     await openFromMenu(page, 'Settings', 'Admin');
+    // The barcode settings: saved from their dialog, which closes, and shown on the page.
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Change barcode settings' }).click();
+    const barcodeSettings = page.getByRole('dialog', { name: 'Barcode settings' });
+    await barcodeSettings.getByLabel('Barcode prefix (0-6 characters)').fill('E2E');
+    await barcodeSettings.getByRole('button', { name: 'Save' }).click();
+    await expect(barcodeSettings).toBeHidden();
+    await expect(page.getByText('Generated automatically, prefix E2E')).toBeVisible();
+
     await page.getByRole('link', { name: 'Backups' }).click();
+    // The dialog of the automatic backups says why the server refuses a setting, and starts from
+    // the saved settings again once it is cancelled.
+    const openBackupSettings = page.getByRole('button', { name: 'Automatic backup settings' });
+    await openBackupSettings.click();
+    const backupSettings = page.getByRole('dialog', { name: 'Automatic backup settings' });
+    const interval = backupSettings.getByLabel('Backup interval (hours)');
+    await interval.fill('500');
+    await backupSettings.getByRole('button', { name: 'Save' }).click();
+    await expect(backupSettings.getByRole('alert')).toBeVisible();
+    await backupSettings.getByRole('button', { name: 'Cancel' }).click();
+    await expect(backupSettings).toBeHidden();
+    await openBackupSettings.click();
+    await expect(interval).toHaveValue('24');
+    await expect(backupSettings.getByRole('alert')).toBeHidden();
+    await backupSettings.getByRole('button', { name: 'Save' }).click();
+    await expect(backupSettings).toBeHidden();
+    await expect(page.getByText('Backup settings saved successfully')).toBeVisible();
+
     await page.getByRole('button', { name: 'Full backup', exact: true }).click();
     const backupDialog = page.getByRole('dialog', { name: 'Full backup' });
     await backupDialog.getByLabel('Custom filename (optional)').fill('e2e-journey');

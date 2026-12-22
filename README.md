@@ -75,6 +75,10 @@ Cellar runs from its published image, `ghcr.io/lulu300/cellar`, with Docker and 
 
 [README-Docker.md](README-Docker.md) covers the rest, such as [updating](README-Docker.md#updating), serving Cellar over HTTPS [behind a reverse proxy](README-Docker.md#behind-a-reverse-proxy), and [backups](README-Docker.md#backup).
 
+## Tracking work
+
+See [issues, project views and scheduled audits](docs/workflow.md).
+
 ## Development
 
 Use the Node version in `.nvmrc` and the pnpm version pinned by `packageManager` in `package.json`. Without pnpm, use `npx -y "$(node -p "require('./package.json').packageManager")" …` from the checkout.

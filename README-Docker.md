@@ -759,13 +759,13 @@ the health status with:
 docker compose ps
 ```
 
-## Benchmark on a NAS
+## Local Docker benchmark
 
-Copy both `scripts/benchmark.sh` and `scripts/benchmark.mjs` to the same folder on the NAS.
-Run the script once for each **locally available** Cellar image (1.11.0 or later), on an idle host.
+Run from the checkout on the development machine. Keep `scripts/benchmark.sh` and `scripts/benchmark.mjs` together.
+Alternate at least three runs per **locally available** Cellar image (1.11.0 or later), on an idle host.
 
 ```sh
-sh scripts/benchmark.sh ghcr.io/lulu300/cellar:1.11.0
+sh scripts/benchmark.sh ghcr.io/lulu300/cellar:1.13.0
 sh scripts/benchmark.sh cellar:candidate
 ```
 

@@ -1,0 +1,40 @@
+name: Task
+description: Track a feature, a fix or maintenance work.
+title: '[ID] '
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: Who benefits and what should change? Replace ID in the title with the roadmap or work item ID.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Include boundaries, relevant constraints and any reproduction steps.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance and evidence
+      description: List observable results and the tests or measurements that will prove them.
+      placeholder: '- [ ] ...'
+    validations:
+      required: true
+  - type: input
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Link blocking issues or write None.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Link roadmap decisions, relevant files and examples. Use synthetic data only.
+    validations:
+      required: true

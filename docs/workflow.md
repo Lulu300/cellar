@@ -1,0 +1,12 @@
+# Tracking work
+
+Use [Cellar](https://github.com/users/Lulu300/projects/5) for all milestones. The board is private. [Repository issues](https://github.com/Lulu300/cellar/issues) are public. Keep personal information, credentials and real cellar data out of both.
+
+1. Pick an unblocked item in Current work. P1 covers immediate maintenance, P2 covers follow-up work and P3 stays in Later. Backlog shows all milestones. Delivered shows closed issues.
+2. Open one [task](https://github.com/Lulu300/cellar/issues/new?template=task.yml) per independently verifiable outcome. Add it to Cellar, set the milestone and priority, and link dependencies. Keep a roadmap ID when one exists. Use `gh project item-add 5 --owner Lulu300 --url ISSUE_URL` for an existing issue.
+3. Read the issue with `gh issue view NUMBER --repo Lulu300/cellar`. Move it to In Progress when claimed. Use the roadmap for design decisions and phase constraints.
+4. Target `develop`. Put `Refs #NUMBER` in the pull request and give evidence for each acceptance criterion. Follow [Delivery](../README.md#delivery). After integration and successful CI, close the issue with the commit reference and check its board status. The default branch is reserved for releases.
+
+## Dependency audit
+
+Once on the default branch, the read-only workflow runs Mondays at 06:23 UTC and on manual dispatch. Reproduce both checks with pinned pnpm using `node scripts/audit.mjs --prod --no-optional` and `node scripts/audit.mjs`. Investigate high or critical alerts and registry failures immediately. Track lower-severity findings in an issue until a compatible fix satisfies the seven-day rule.

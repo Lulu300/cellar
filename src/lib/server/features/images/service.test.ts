@@ -1,4 +1,13 @@
-import { closeSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    closeSync,
+    openSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    utimesSync,
+    writeFileSync
+} from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '#lib/server/db/index.js';
@@ -17,6 +26,12 @@ import {
     uploadImages,
     zipImages
 } from './service';
+
+// The real calls, which one test counts.
+vi.mock('node:fs/promises', async (importOriginal) => {
+    const real = await importOriginal<typeof import('node:fs/promises')>();
+    return { ...real, stat: vi.fn(real.stat) };
+});
 
 beforeEach(() => {
     db.delete(producers).run();
@@ -147,6 +162,70 @@ describe('the photo of a producer', () => {
         await expect(deleteImages([imageId], false)).rejects.toMatchObject({ code: 'in_use' });
         await deleteImages([imageId], true);
         expect(db.select().from(producers).get()?.imageId).toBeNull();
+    });
+});
+
+describe('listImagesWithStats', () => {
+    // More than are stated at once, with dates in another order than the rows.
+    const count = 100;
+    const dateOf = (index: number) => new Date(Date.UTC(2020, 0, 1 + ((index * 37) % count)));
+
+    async function library() {
+        for (let index = 0; index < count; index++) {
+            await insertImageRow(`image-${index}`, `${index}.jpg`);
+            const file = path.join(IMAGES_DIR, `${index}.jpg`);
+            writeFileSync(file, 'x'.repeat(index + 1));
+            utimesSync(file, dateOf(index), dateOf(index));
+        }
+    }
+
+    it('states a bounded number of files at once, and lists every image newest first', async () => {
+        await library();
+        const stat = vi.mocked(fsPromises.stat);
+        const real = stat.getMockImplementation()!;
+        let pending = 0;
+        let peak = 0;
+        stat.mockImplementation((async (file: string) => {
+            peak = Math.max(peak, ++pending);
+            try {
+                return await real(file);
+            } finally {
+                pending--;
+            }
+        }) as typeof fsPromises.stat);
+        try {
+            const images = await listImagesWithStats();
+
+            expect(peak).toBe(32);
+            expect(images.map(({ id, size }) => ({ id, size }))).toEqual(
+                Array.from({ length: count }, (_, index) => index)
+                    .sort((a, b) => dateOf(b).getTime() - dateOf(a).getTime())
+                    .map((index) => ({ id: `image-${index}`, size: index + 1 }))
+            );
+        } finally {
+            stat.mockImplementation(real);
+        }
+    });
+
+    it('reads each file at each call, and lists a missing one with no size', async () => {
+        await library();
+        rmSync(path.join(IMAGES_DIR, '3.jpg'));
+        const replaced = path.join(IMAGES_DIR, '4.jpg');
+        const later = new Date(Date.UTC(2030, 0, 1));
+        writeFileSync(replaced, 'replaced');
+        utimesSync(replaced, later, later);
+
+        const images = await listImagesWithStats();
+
+        expect(images).toHaveLength(count);
+        expect(images.find(({ id }) => id === 'image-3')).toMatchObject({
+            size: 0,
+            lastModified: expect.any(Date)
+        });
+        expect(images.find(({ id }) => id === 'image-4')).toMatchObject({
+            size: 8,
+            lastModified: later
+        });
     });
 });
 

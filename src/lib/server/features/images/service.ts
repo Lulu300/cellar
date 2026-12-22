@@ -136,6 +136,22 @@ async function listedImage(image: WineImage, users: (imageId: string) => ImageUs
     return { ...(await withFileStats(image)), ...users(image.id) };
 }
 
+// Node runs 4 file calls at a time and queues the others in their order: one call per image at once
+// would put every other request for a file, a photo among them, behind the whole library.
+const MAX_PENDING_STATS = 32;
+
+/** As `Promise.all(items.map(task))`, with `limit` tasks at most in progress. */
+async function mapWithLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>) {
+    const results = new Array<R>(items.length);
+    // Shared by the workers: each one takes the next item when its task is done.
+    const queue = items.entries();
+    const worker = async () => {
+        for (const [index, item] of queue) results[index] = await task(item);
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return results;
+}
+
 /**
  * Every image with the size and date of its file, and the wines, producers and wishes that use it,
  * newest first. The stored names are random, so what uses them tells most images apart.
@@ -143,7 +159,9 @@ async function listedImage(image: WineImage, users: (imageId: string) => ImageUs
 export async function listImagesWithStats() {
     const images = listImages();
     const users = usersOf(images.map((image) => image.id));
-    const listed = await Promise.all(images.map((image) => listedImage(image, users)));
+    const listed = await mapWithLimit(images, MAX_PENDING_STATS, (image) =>
+        listedImage(image, users)
+    );
     return listed.sort(
         (a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime()
     );

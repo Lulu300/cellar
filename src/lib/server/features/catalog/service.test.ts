@@ -1,9 +1,9 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { db } from '#lib/server/db/index.js';
 import { wineBottles, wineDefinitions } from '#lib/server/db/schema.js';
 import { createBottles } from '#lib/server/features/bottles/service.js';
 import { wineDefinitionSchema } from '#lib/shared/schemas/wine.js';
-import { bottleData, insertWineDefinition } from '../../../../test/wine';
+import { bottleData, insertBottles, insertWineDefinition } from '../../../../test/wine';
 import {
     createDefinition,
     deleteDefinitionAndBottles,
@@ -103,5 +103,14 @@ describe('listWines', () => {
             ])
         );
         expect(bottlesOf(empty)).toEqual([]);
+    });
+
+    it('leaves out a bottle without its format, as the lists of bottles do', async () => {
+        // Only a database edited by hand holds one: the foreign keys refuse it.
+        db.$client.pragma('foreign_keys = OFF');
+        onTestFinished(() => void db.$client.pragma('foreign_keys = ON'));
+        await insertBottles(margaux, [{ formatId: 'gone' }]);
+
+        expect(listWineStock().flatMap(({ bottles }) => bottles)).toEqual([]);
     });
 });

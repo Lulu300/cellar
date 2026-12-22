@@ -195,7 +195,7 @@
             class="space-y-4"
             onsubmit={(event) => {
                 event.preventDefault();
-                savePreset();
+                void savePreset();
             }}
         >
             <div class="space-y-2">

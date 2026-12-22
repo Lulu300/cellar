@@ -62,7 +62,7 @@
         // The video element mounts with the dialog content, after `open` turns true
         if (!open || !video) return;
         // Untracked: the start-up reads isStarting and isScanning, which must not restart this effect
-        untrack(() => startScanner());
+        void untrack(() => startScanner());
         return () => {
             generation++;
             stopScanner();
@@ -107,7 +107,7 @@
             stream = started;
             started = null;
             isScanning = true;
-            scan(detector, element, stream);
+            void scan(detector, element, stream);
         } catch (err) {
             if (cancelled()) return;
             error = cameraErrorMessage(err);
@@ -231,7 +231,7 @@
         // Retry after a failed switch restarts the camera the select shows
         selectedCameraId = cameraId;
         stopScanner();
-        startScanner(cameraId);
+        void startScanner(cameraId);
     }
 
     function resetState() {

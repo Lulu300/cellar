@@ -44,7 +44,7 @@
     let showEditBottleDialog = $state(false);
 
     $effect(() => {
-        if (open) untrack(loadBottles);
+        if (open) void untrack(loadBottles);
     });
 
     async function loadBottles() {

@@ -54,7 +54,7 @@
                     ? 'desc'
                     : 'asc'
                 : defaultDirection(column);
-        showTablePage({ sort: column, dir: direction, page: null });
+        void showTablePage({ sort: column, dir: direction, page: null });
     };
     const direction = (column: ProducerColumn) => (query.sort === column ? query.direction : null);
 

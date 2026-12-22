@@ -279,7 +279,7 @@
         } else if (filteredOptions.length > 1) {
             isOpen = needsChoice = true;
         } else if (searchTerm.trim() && filteredOptions.length === 0 && allowCreate && onCreate) {
-            handleCreateFromSearch();
+            void handleCreateFromSearch();
         }
     }
 
@@ -343,11 +343,11 @@
                 onkeydown={(e) => {
                     if (e.key === 'Enter') {
                         e.preventDefault();
-                        handleAddNew();
+                        void handleAddNew();
                     } else if (e.key === 'Escape') {
                         // Escape leaves the new item only, not the dialog that holds the field.
                         e.stopPropagation();
-                        closeNewInput();
+                        void closeNewInput();
                     }
                 }}
             />

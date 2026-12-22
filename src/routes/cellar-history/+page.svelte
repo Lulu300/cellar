@@ -14,7 +14,7 @@
     // The load function filters, sorts and pages the bottles from the query of the URL. A new
     // filter keeps the sort on screen, a default one included: the URL then holds it.
     function changeFilter(filter: string) {
-        showTablePage({ filter, sort: data.sort, dir: data.direction, page: null });
+        void showTablePage({ filter, sort: data.sort, dir: data.direction, page: null });
     }
 </script>
 

@@ -140,7 +140,7 @@
         url.searchParams.delete('login');
         const openEditor = afterLogin;
         afterLogin = undefined;
-        goto(url, { replace: true, reset: false, refreshAll: true }).then(() => {
+        void goto(url, { replace: true, reset: false, refreshAll: true }).then(() => {
             if (auth.isAuthenticated && page.url.pathname === url.pathname) openEditor?.();
         });
     }
@@ -148,8 +148,8 @@
     function submit(event: SubmitEvent) {
         event.preventDefault();
         if (isLoggingIn) return;
-        if (isChoosingCode) handleChooseCode();
-        else handleLogin();
+        if (isChoosingCode) void handleChooseCode();
+        else void handleLogin();
     }
 </script>
 

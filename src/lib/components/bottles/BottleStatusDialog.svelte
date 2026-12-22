@@ -60,7 +60,7 @@
     });
 
     function confirm() {
-        changes.send(
+        void changes.send(
             bottles.map(({ id }) => id),
             newStatus(status, consumedDate, note)
         );

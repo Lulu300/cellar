@@ -20,6 +20,8 @@ const svelteConfig = loaded.config;
 
 const ignoreFile = (name) => includeIgnoreFile(fileURLToPath(new URL(name, import.meta.url)));
 
+const serverFiles = ['src/lib/server/**', 'src/**/*.server.ts', 'src/routes/**/+server.ts'];
+
 const applicationImports = [
     {
         group: ['better-sqlite3'],
@@ -124,16 +126,12 @@ export default defineConfig(
     {
         // The server logs to the container's output, and command-line scripts report through the
         // console.
-        files: [
-            'src/lib/server/**',
-            'src/**/*.server.ts',
-            'src/routes/**/+server.ts',
-            'scripts/**'
-        ],
+        files: [...serverFiles, 'scripts/**'],
         rules: { 'no-console': 'off' }
     },
     {
-        files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
+        files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js', ...serverFiles],
+        ignores: ['**/*.test.ts'],
         languageOptions: {
             parserOptions: {
                 projectService: true,
@@ -141,6 +139,18 @@ export default defineConfig(
                 parser: ts.parser,
                 svelteConfig
             }
+        },
+        rules: {
+            // A failure that nobody handles goes unseen in the browser, and stops Node on the server.
+            // `void` marks a call that handles its own failures, or leaves them to SvelteKit (goto, invalidate).
+            '@typescript-eslint/no-floating-promises': 'error'
         }
+    },
+    {
+        // A callback whose promise is dropped, such as that of a timer. Only on the server: in the
+        // components it found no missed failure, and it does not see the handlers of their markup.
+        files: serverFiles,
+        ignores: ['**/*.test.ts'],
+        rules: { '@typescript-eslint/no-misused-promises': 'error' }
     }
 );

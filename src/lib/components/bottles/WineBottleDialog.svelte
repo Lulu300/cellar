@@ -84,7 +84,7 @@
         if (open || addedTo.length === 0) return;
         const wines = addedTo;
         addedTo = [];
-        untrack(() => offerToRemoveBought(wines, page.data.wishedWines));
+        void untrack(() => offerToRemoveBought(wines, page.data.wishedWines));
     });
 </script>
 

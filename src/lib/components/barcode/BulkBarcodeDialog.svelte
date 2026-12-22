@@ -247,7 +247,7 @@
             toasts.add(m['bottles.log_in_to_change_availability'](), 'warning');
             return;
         }
-        changes.send(
+        void changes.send(
             selectedRows.map((row) => row.bottle.id),
             buildUpdate()
         );

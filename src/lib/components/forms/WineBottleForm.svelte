@@ -108,7 +108,7 @@
 
     // Loaded again after each login: when the session had expired, the last load got a 401.
     $effect(() => {
-        if (!editedId && auth.isAuthenticated) untrack(loadNextBarcode);
+        if (!editedId && auth.isAuthenticated) void untrack(loadNextBarcode);
     });
 
     async function loadWines() {

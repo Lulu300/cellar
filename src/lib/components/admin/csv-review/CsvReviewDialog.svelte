@@ -37,7 +37,7 @@
         const started = new CsvReview(request);
         review = started;
         part = 'settle';
-        started.check().then(() => {
+        void started.check().then(() => {
             // A file with nothing to settle opens on what is ready, unless answers of earlier
             // imports were pre-filled: they are shown before they can be imported.
             if (!started.report?.review?.open && started.suggested.size === 0) part = 'ready';

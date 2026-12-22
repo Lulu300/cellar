@@ -103,7 +103,7 @@
         const id = wineDefinition?.id;
         if (!id) return;
         handleClose();
-        goto(`/wines/${encodeURIComponent(id)}`);
+        void goto(`/wines/${encodeURIComponent(id)}`);
     }
 
     function chosenBottles() {

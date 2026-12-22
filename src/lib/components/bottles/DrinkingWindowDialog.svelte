@@ -69,7 +69,7 @@
     });
 
     function save(drinkFrom: string | null, drinkBefore: string | null) {
-        changes.send(
+        void changes.send(
             bottles.map(({ id }) => id),
             { changes: { drinkFrom: drinkFrom || null, drinkBefore: drinkBefore || null } }
         );

@@ -57,7 +57,7 @@
 
     /** Shows the first page with a new view or filter. */
     function change(changes: Parameters<typeof toDrinkParams>[0]) {
-        showTablePage({ ...toDrinkParams(changes), page: null });
+        void showTablePage({ ...toDrinkParams(changes), page: null });
     }
 
     const filters = $derived(shownFilters(data.bottles, { rank, color, search }));

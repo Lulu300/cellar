@@ -71,7 +71,7 @@
     // Called on logout and when the login dialog is dismissed. After an expiry the dialog opens over
     // the page rather than leaving it, so that logging in again keeps the user there.
     function leavePageIfSessionRequired() {
-        if (page.data.requiresSession) goto('/wines');
+        if (page.data.requiresSession) void goto('/wines');
     }
 
     // hooks.server.ts answers 401 to a write or to the admin API without a valid session. Checking

@@ -64,7 +64,7 @@
     const dir = $derived(query.dir);
 
     function changeQuery(changes: Partial<WineListQuery>) {
-        showTablePage(wineListParams(changes));
+        void showTablePage(wineListParams(changes));
     }
 
     const activeFilters = $derived({

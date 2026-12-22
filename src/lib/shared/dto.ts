@@ -99,6 +99,9 @@ export type ReferencesDTO = Record<
     ReferenceOption[]
 > & { regions: (ReferenceOption & Pick<RegionDTO, 'countryId' | 'countryName'>)[] };
 
+/** The reference lists, with the version that tells the browser whether it has them already. */
+export type VersionedReferencesDTO = { version: string; lists: ReferencesDTO };
+
 /** GET /api/producers: a producer with the names of its place and what it counts. */
 export type ProducerDTO = RowOf<typeof producerRows>;
 

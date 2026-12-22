@@ -6,6 +6,13 @@
 /** The wines, bottles and storage, and the counts and lists drawn from them. */
 export const CELLAR = 'app:cellar';
 
+/**
+ * The wishlist alone: the wishes, their count and the wines on the list. After a write to a wish
+ * that leaves the wines and bottles as they are; the loads that show wishes declare both keys, as
+ * a wine deleted takes its wish with it.
+ */
+export const WISHLIST = 'app:wishlist';
+
 /** The label presets of the barcode page. */
 export const LABEL_PRESETS = 'app:label-presets';
 

@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImageUploads } from '#lib/components/forms/image-uploads.js';
-import { addsBottles, addWholeWish, offerToRemoveBought, wishSuggestions } from './wishes';
+import { WISHLIST } from '#lib/shared/dependencies.js';
+import {
+    addsBottles,
+    addWholeWish,
+    offerToRemoveBought,
+    toggleWish,
+    wishSuggestions
+} from './wishes';
 
 const { invalidate, confirm } = vi.hoisted(() => ({ invalidate: vi.fn(), confirm: vi.fn() }));
 vi.mock('$app/navigation', () => ({ invalidate }));
@@ -36,7 +43,7 @@ describe('offerToRemoveBought', () => {
 
         expect(confirm).toHaveBeenCalledTimes(2);
         expect(deleted).toEqual(['/api/wishes/wish-gone']);
-        expect(invalidate).toHaveBeenCalledOnce();
+        expect(invalidate).toHaveBeenCalledExactlyOnceWith(WISHLIST);
     });
 
     it('asks nothing for wines that are not on the wishlist', async () => {
@@ -44,6 +51,17 @@ describe('offerToRemoveBought', () => {
 
         expect(confirm).not.toHaveBeenCalled();
         expect(deleted).toEqual([]);
+    });
+});
+
+// The wines and bottles stay as they are: the wine list is not loaded again (PERF-10).
+describe('toggleWish', () => {
+    it('reloads the wishlist alone, once the wine is put on it or taken off', async () => {
+        await toggleWish('margaux', undefined);
+        await toggleWish('margaux', 'wish-margaux');
+
+        expect(deleted).toEqual(['/api/wishes', '/api/wishes/wish-margaux']);
+        expect(invalidate.mock.calls).toEqual([[WISHLIST], [WISHLIST]]);
     });
 });
 

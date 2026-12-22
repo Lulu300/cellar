@@ -3,7 +3,7 @@ import { errorMessage, request } from '#lib/api/client.js';
 import type { ImageUploads } from '#lib/components/forms/image-uploads.js';
 import { confirm } from '#lib/components/layout/confirm.svelte.js';
 import { m } from '#lib/paraglide/messages.js';
-import { CELLAR } from '#lib/shared/dependencies.js';
+import { WISHLIST } from '#lib/shared/dependencies.js';
 import { matchesEveryWord } from '#lib/shared/names.js';
 import type { Jsonified, WishDTO } from '#lib/shared/dto.js';
 import type { WishInput } from '#lib/shared/schemas/wish.js';
@@ -39,7 +39,7 @@ export const replaceWish = (id: string, wish: WishFields) =>
     request<Wish>(`/api/wishes/${encodeURIComponent(id)}`, { method: 'PUT', json: wish });
 
 /**
- * Saves a wish with its photo, then reloads the pages and the menu: a new photo (`file`) is
+ * Saves a wish with its photo, then reloads the wishlist and the menu: a new photo (`file`) is
  * uploaded first, then `save` sends the wish with the id of its photo. A photo uploaded for a save
  * that failed is deleted when the form closes (ImageUploads). Returns the wish saved, or null after
  * a refusal, which a toast says.
@@ -54,7 +54,7 @@ export async function saveWithPhoto(
         const photoId = file ? (await uploads.upload(file)).imageId : imageId || null;
         const wish = await save(photoId);
         uploads.saved(photoId);
-        await invalidate(CELLAR);
+        await invalidate(WISHLIST);
         return wish;
     } catch (error) {
         toasts.add(errorMessage(error), 'error');
@@ -95,7 +95,7 @@ export function addWholeWish(
 }
 
 /**
- * Removes a wish, then reloads the pages and the menu, saying so in a toast; a refusal is said
+ * Removes a wish, then reloads the wishlist and the menu, saying so in a toast; a refusal is said
  * in a toast too. Returns whether it was removed.
  */
 export async function removeWish(id: string): Promise<boolean> {
@@ -106,13 +106,13 @@ export async function removeWish(id: string): Promise<boolean> {
         return false;
     }
     toasts.add(m['wishlist.removed'](), 'success');
-    await invalidate(CELLAR);
+    await invalidate(WISHLIST);
     return true;
 }
 
 /**
- * Puts a wine on the wishlist, or takes off its wish (`wishId`), then reloads the pages and the
- * menu; a toast says which, or the refusal.
+ * Puts a wine on the wishlist, or takes off its wish (`wishId`), then reloads the wishlist and
+ * the menu; a toast says which, or the refusal.
  */
 export async function toggleWish(wineId: string, wishId: string | undefined): Promise<void> {
     try {
@@ -121,7 +121,7 @@ export async function toggleWish(wineId: string, wishId: string | undefined): Pr
         } else {
             await addWish({ definitionId: wineId });
             toasts.add(m['wishlist.added'](), 'success');
-            await invalidate(CELLAR);
+            await invalidate(WISHLIST);
         }
     } catch (error) {
         toasts.add(errorMessage(error), 'error');

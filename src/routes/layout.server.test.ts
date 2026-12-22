@@ -12,7 +12,8 @@ import { load } from './+layout.server';
 const loadLayout = (session: { tokenHash: string; expiresAt: Date } | null) =>
     load({
         ...fakeEvent<RequestEvent>({ session, routeId: '/wines' }),
-        depends: () => {}
+        depends: () => {},
+        isDataRequest: true
     } as never) as Promise<{
         authenticated: boolean;
         accessCodeSet: boolean;

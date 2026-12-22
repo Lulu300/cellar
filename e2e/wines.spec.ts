@@ -612,7 +612,11 @@ test('leave the wine list during a check of the bulk entry, whose failure does n
         .getByRole('navigation', { name: 'Menu' })
         .getByRole('link', { name: 'Cellar', exact: true })
         .click();
-    const [{ barcode }] = await (await page.request.get('/api/bottles')).json();
+    // Not one that another journey drank: the check would find it without asking the server
+    const bottles = await (await page.request.get('/api/bottles')).json();
+    const { barcode } = bottles.find(
+        (bottle: { definition: { name: string } }) => bottle.definition.name === 'Clos Quitté'
+    );
     const leaving = Promise.withResolvers<void>();
     await page.route('**/api/bottles?barcode=*', async (route) => {
         await leaving.promise;

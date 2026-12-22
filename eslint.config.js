@@ -64,7 +64,13 @@ export default defineConfig(
             // A switch over a union is one decision, regardless of the number of cases.
             complexity: ['error', { max: 20, variant: 'modified' }],
             'max-depth': ['error', 4],
-            'max-params': ['error', 8]
+            'max-params': ['error', 8],
+            'max-lines-per-function': [
+                'error',
+                { max: 80, skipBlankLines: true, skipComments: true }
+            ],
+            // Counts a whole Svelte component: script, markup and style.
+            'max-lines': ['error', { max: 500, skipBlankLines: true, skipComments: true }]
         }
     },
     {

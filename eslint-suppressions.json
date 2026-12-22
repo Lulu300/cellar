@@ -1,6 +1,16 @@
 {
+  "scripts/benchmark.mjs": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "scripts/check-i18n.mjs": {
     "complexity": {
+      "count": 1
+    }
+  },
+  "server.js": {
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -9,13 +19,50 @@
       "count": 1
     }
   },
+  "src/lib/server/features/backup/repository.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/lib/server/features/bottles/repository.ts": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/lib/server/features/csv-import/pipeline.ts": {
     "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
       "count": 1
     }
   },
   "src/lib/server/features/csv-import/review.ts": {
     "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/lib/server/features/mcp/server.ts": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/lib/server/features/shared/lookup-crud.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/lib/server/openapi.ts": {
+    "max-lines": {
       "count": 1
     }
   }

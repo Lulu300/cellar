@@ -23,9 +23,6 @@
     }
   },
   "src/lib/server/features/csv-import/pipeline.ts": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

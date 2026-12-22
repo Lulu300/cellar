@@ -17,7 +17,7 @@ import { BottleImport } from './bottles';
 import { csvValues, UnevenLine, type CsvLines, type CsvRecord } from './parse';
 import type { ReferenceIndex, Row } from './referenceIndex';
 import type { Attempts, Review, RowChoice, RowOfFile } from './review';
-import { parentOf, TABLES, type TableName } from './tables';
+import { parentOf, TABLES, type Reference, type TableName } from './tables';
 
 /**
  * Why a row is left out, as a code and values that the client words in the user's language. A
@@ -189,6 +189,51 @@ type Context = {
 /** A row that the import adds for a reference, once the row that names it is added too. */
 type Created = { table: TableName; row: ImportedRow };
 
+/** The id of a row named, and the row to add when it does not exist yet. */
+type Referenced = { id: string | null; created?: Created } | { failed: RowProblem[] };
+
+/** The row that the import creates for a reference, from the name of the row alone. */
+function createdRow({ table, csvColumn }: Reference, name: string): Referenced {
+    const checked = importedRow(table, { [TABLES[table].nameColumn!]: name });
+    if ('problems' in checked) {
+        // The problem is in the column of the file, not in that of the row created.
+        return { failed: checked.problems.map((problem) => ({ ...problem, column: csvColumn })) };
+    }
+    const id = randomUUID();
+    return { id, created: { table, row: { ...checked.row, id } } };
+}
+
+/** The row that `record` names for one of its references. */
+function referencedRow(
+    reference: Reference,
+    record: CsvRecord,
+    { index, review }: Context,
+    choice: RowChoice
+): Referenced {
+    const { table, csvColumn: column } = reference;
+    const name = record[column] ?? '';
+    if (name === '') {
+        return reference.required ? { failed: [{ code: 'missing', column }] } : { id: null };
+    }
+    if (table === 'wineDefinitions') {
+        const wine = choice.wine ?? index.wineOfBottle(record);
+        return typeof wine === 'string' ? { failed: [{ code: wine, name }] } : { id: wine.id };
+    }
+    // The file may give the parent of the row named (as regionName for an appellation): the row is
+    // then looked for under it.
+    const parentColumn = parentOf(table)?.reference.csvColumn;
+    const parentName = parentColumn && record[parentColumn];
+    const row = index.find(table, name, parentName ? { name: parentName } : undefined);
+    if (row) return { id: row.id };
+    // A review asks before it adds a producer that may be one the cellar has.
+    const similar = review && table === 'producers' ? index.closeNames(table, name) : [];
+    if (similar.length > 0) return { failed: [{ code: 'similar_name', column, name, similar }] };
+    if (reference.created) return createdRow(reference, name);
+    // The parent is named too: the cellar may have a row of this name elsewhere.
+    const named = parentName ? `${name} (${parentName})` : name;
+    return { failed: [{ code: 'unknown_reference', column, name: named }] };
+}
+
 /**
  * The id of each row that `record` names, and the rows to add for those that do not exist yet and
  * are created from their name. A row named that does not exist otherwise leaves the record out,
@@ -198,68 +243,16 @@ type Created = { table: TableName; row: ImportedRow };
 function referencedIds(
     table: TableName,
     record: CsvRecord,
-    { index, review }: Context,
+    context: Context,
     choice: RowChoice = {}
 ): { ids: Record<string, string | null>; created: Created[] } | { failed: RowProblem[] } {
     const ids: Record<string, string | null> = {};
     const created: Created[] = [];
     for (const [column, reference] of Object.entries(TABLES[table].references ?? {})) {
-        const name = record[reference.csvColumn] ?? '';
-        if (name === '') {
-            if (reference.required) {
-                return { failed: [{ code: 'missing', column: reference.csvColumn }] };
-            }
-            ids[column] = null;
-        } else if (reference.table === 'wineDefinitions') {
-            const wine = choice.wine ?? index.wineOfBottle(record);
-            if (typeof wine === 'string') return { failed: [{ code: wine, name }] };
-            ids[column] = wine.id;
-        } else {
-            // The file may give the parent of the row named (as regionName for an appellation):
-            // the row is then looked for under it.
-            const parentColumn = parentOf(reference.table)?.reference.csvColumn;
-            const parentName = parentColumn && record[parentColumn];
-            const row = index.find(
-                reference.table,
-                name,
-                parentName ? { name: parentName } : undefined
-            );
-            const similar =
-                !row && review && reference.table === 'producers'
-                    ? index.closeNames(reference.table, name)
-                    : [];
-            if (row) {
-                ids[column] = row.id;
-            } else if (similar.length > 0) {
-                // A review asks before it adds a producer that may be one the cellar has.
-                return {
-                    failed: [{ code: 'similar_name', column: reference.csvColumn, name, similar }]
-                };
-            } else if (reference.created) {
-                const checked = importedRow(reference.table, {
-                    [TABLES[reference.table].nameColumn!]: name
-                });
-                if ('problems' in checked) {
-                    // The problem is in the column of the file, not in that of the row created.
-                    const problems = checked.problems.map((problem) => ({
-                        ...problem,
-                        column: reference.csvColumn
-                    }));
-                    return { failed: problems };
-                }
-                const id = randomUUID();
-                ids[column] = id;
-                created.push({ table: reference.table, row: { ...checked.row, id } });
-            } else {
-                // The parent is named too: the cellar may have a row of this name elsewhere.
-                const named = parentName ? `${name} (${parentName})` : name;
-                return {
-                    failed: [
-                        { code: 'unknown_reference', column: reference.csvColumn, name: named }
-                    ]
-                };
-            }
-        }
+        const referenced = referencedRow(reference, record, context, choice);
+        if ('failed' in referenced) return referenced;
+        ids[column] = referenced.id;
+        if (referenced.created) created.push(referenced.created);
     }
     return { ids, created };
 }

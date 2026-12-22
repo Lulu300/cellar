@@ -198,12 +198,11 @@ const LEFT_OUT_COLUMNS = new Set([
     'imageId'
 ]);
 
+/** `rows` holds at least one row. */
 function toCsv(rows: Record<string, unknown>[], delimiter: string): string {
-    const kept = rows.map((row) =>
-        Object.fromEntries(Object.entries(row).filter(([key]) => !LEFT_OUT_COLUMNS.has(key)))
-    );
-    const keys = [...new Set(kept.flatMap((row) => Object.keys(row)))];
-    const lines = kept.map((row) =>
+    // The rows of a query all have the same columns.
+    const keys = Object.keys(rows[0]).filter((key) => !LEFT_OUT_COLUMNS.has(key));
+    const lines = rows.map((row) =>
         csvLine(
             keys.map((key) => row[key]),
             delimiter

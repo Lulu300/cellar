@@ -44,6 +44,18 @@ const config: KnipConfig = {
         // "extends": "$app/tsconfig" is not a package: svelte-kit sync writes node_modules/$app
         'tsconfig.json': ['unlisted']
     },
+    // Knip only warns about cycles by default: its exit code would stay 0
+    rules: { cycles: 'error' },
+    cycles: {
+        // As the shadcn-svelte CLI writes it: the content takes the overlay and the portal from the
+        // index. Knip may then miss another cycle that goes through that same import.
+        allow: [
+            [
+                'src/lib/components/ui/dialog/index.ts',
+                'src/lib/components/ui/dialog/dialog-content.svelte'
+            ]
+        ]
+    },
     compilers: { svelte }
 };
 

@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Archiver } from 'archiver';
 import { db } from '#lib/server/db/index.js';
 import { IMAGES_DIR, isImageFileName } from '#lib/server/paths.js';
+import { keepingImageFiles } from '#lib/server/features/images/files.js';
 import { storeImage, writeZip } from '#lib/server/write-zip.js';
 import { EXTRACTION_LIMITS, fitsExtractionLimits, InvalidZipError } from '#lib/server/zip.js';
 import { publishArchive } from '#lib/server/features/backup/files.js';
@@ -52,10 +53,19 @@ export async function createBackupZip(zipPath: string): Promise<boolean> {
  * written. Returns whether a restore or an import from the admin page would take it: a zip past
  * their limits is kept, as it holds the data and can be restored by hand, and the log says so.
  */
-export async function writeZipWithImages(
+export function writeZipWithImages(
     zipPath: string,
     addEntries: (archive: Archiver) => void,
     { includeImages = true }: { includeImages?: boolean } = {}
+): Promise<boolean> {
+    // An image deleted or renamed meanwhile would be missing, and its rows are already read
+    return keepingImageFiles(() => writeArchive(zipPath, addEntries, includeImages));
+}
+
+async function writeArchive(
+    zipPath: string,
+    addEntries: (archive: Archiver) => void,
+    includeImages: boolean
 ): Promise<boolean> {
     if (existsSync(zipPath)) throw new Error('This archive already exists');
     const partialPath = zipPath + PARTIAL_SUFFIX;

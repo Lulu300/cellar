@@ -14,6 +14,7 @@ import { db } from '#lib/server/db/index.js';
 import { producers, wineImages } from '#lib/server/db/schema.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
 import { fileOf, insertImageRow, jpegBytes } from '../../../../test/image';
+import { createManualBackup, createManualExport } from '../backup/service';
 import { buildZip } from '../../../../test/zip';
 import {
     deleteImages,
@@ -22,6 +23,7 @@ import {
     imageUrlsForIds,
     listImagesWithStats,
     listImageUrls,
+    renameImage,
     uploadImage,
     uploadImages,
     zipImages
@@ -38,6 +40,8 @@ beforeEach(() => {
     db.delete(wineImages).run();
     for (const name of readdirSync(IMAGES_DIR)) rmSync(path.join(IMAGES_DIR, name));
 });
+
+const imagePath = (name: string) => path.join(IMAGES_DIR, name);
 
 describe('uploadImages', () => {
     it('saves each image under a new name, and reports the files that are not images', async () => {
@@ -172,6 +176,77 @@ describe('zipImages', () => {
         const cancelled = await zipImages([successful[0].imageId]);
         await cancelled.body.cancel();
         await vi.waitFor(() => expect(tempZips()).toEqual([]));
+    });
+});
+
+describe('an image deleted or renamed while an archive is written', () => {
+    const archived = {
+        backup: async () => zipOf((await createManualBackup(undefined)).filename),
+        export: async () => zipOf((await createManualExport(undefined)).file.filename),
+        download: async () => {
+            const { body } = await zipImages(['deleted', 'renamed', 'kept']);
+            return Buffer.from(await new Response(body).arrayBuffer());
+        }
+    };
+    const zipOf = (name: string) => {
+        const bytes = readFileSync(path.join(DATA_DIR, name));
+        rmSync(path.join(DATA_DIR, name));
+        return bytes;
+    };
+
+    it.each(['backup', 'export', 'download'] as const)(
+        'is in the %s, which does not fail, and its file goes once it is done',
+        async (kind) => {
+            for (const id of ['deleted', 'renamed', 'kept']) {
+                await insertImageRow(id, `${id}.jpg`);
+                writeFileSync(imagePath(`${id}.jpg`), jpegBytes(`photo ${id}`));
+            }
+
+            const old = new Date('2026-01-01');
+            utimesSync(imagePath('renamed.jpg'), old, old);
+
+            const writing = archived[kind]();
+            await deleteImages(['deleted'], false);
+            const renamed = await renameImage('renamed', 'other.jpg');
+
+            expect(renamed).toMatchObject({ filename: 'other.jpg', lastModified: old });
+            expect(listImageUrls().map(({ id }) => id)).not.toContain('deleted');
+            const zip = await writing;
+            for (const id of ['deleted', 'renamed', 'kept']) {
+                expect(zip.includes(jpegBytes(`photo ${id}`))).toBe(true);
+            }
+            expect(readdirSync(IMAGES_DIR).sort()).toEqual(['kept.jpg', 'other.jpg']);
+            expect(readFileSync(imagePath('other.jpg'))).toEqual(jpegBytes('photo renamed'));
+        }
+    );
+
+    it.each(['backup', 'export', 'download'] as const)(
+        'does not fail the %s that starts during its deletion',
+        async (kind) => {
+            for (const id of ['deleted', 'renamed', 'kept']) {
+                await insertImageRow(id, `${id}.jpg`);
+                writeFileSync(imagePath(`${id}.jpg`), jpegBytes(`photo ${id}`));
+            }
+
+            const deleting = deleteImages(['deleted', 'renamed'], false);
+            const zip = await archived[kind]();
+            await deleting;
+
+            expect(zip.includes(jpegBytes('photo kept'))).toBe(true);
+            expect(readdirSync(IMAGES_DIR)).toEqual(['kept.jpg']);
+        }
+    );
+
+    it('keeps the file of an image that came back meanwhile under the same name', async () => {
+        await insertImageRow('label', 'label.jpg');
+        writeFileSync(imagePath('label.jpg'), jpegBytes('label'));
+
+        const writing = archived.backup();
+        await deleteImages(['label'], false);
+        await insertImageRow('back', 'label.jpg');
+        await writing;
+
+        expect(readdirSync(IMAGES_DIR)).toEqual(['label.jpg']);
     });
 });
 

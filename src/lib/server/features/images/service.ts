@@ -1,11 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-    constants as fsConstants,
-    createReadStream,
-    existsSync,
-    renameSync,
-    type Stats
-} from 'node:fs';
+import { constants as fsConstants, createReadStream, existsSync, type Stats } from 'node:fs';
 import { lstat, mkdir, mkdtemp, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -30,6 +24,7 @@ import {
 import { storeImage, writeZip } from '#lib/server/write-zip.js';
 import { extractZip, InvalidZipError, writeZipUpload } from '#lib/server/zip.js';
 import { MAX_WINE_IMAGE_BYTES } from '#lib/shared/images.js';
+import { keepingImageFiles, removeImageFile, renameImageFile } from './files';
 import {
     addOtherPhoto,
     deleteImageRows,
@@ -207,7 +202,7 @@ export async function renameImage(imageId: string, newFilename: string) {
     const updated = db.transaction((tx) => {
         const row = renameImageRow(imageId, newFilename, tx);
         if (!row) throw new NotFoundError('Image not found');
-        renameSync(oldPath, newPath);
+        renameImageFile(image.filename, oldPath, newPath);
         return row;
     });
     await tidyThumbnails();
@@ -263,18 +258,10 @@ export function dropUnusedImages(imageIds: string[], tx: Tx): WineImage[] {
 
 /**
  * Removes the files of images whose rows are gone. Files go last, as they cannot be restored:
- * once the rows are gone the images are deleted for the app, so a file that cannot be removed is
- * only logged. A stored name that is not a plain file name cannot designate one of our files.
+ * once the rows are gone the images are deleted for the app.
  */
 export async function removeImageFiles(images: WineImage[]): Promise<void> {
-    for (const image of images) {
-        const filePath = resolveInDir(IMAGES_DIR, image.filename);
-        if (filePath) {
-            await rm(filePath, { force: true }).catch((error) =>
-                console.error(`Error deleting image file ${image.filename}:`, error)
-            );
-        }
-    }
+    for (const image of images) await removeImageFile(image.filename);
     if (images.length > 0) await tidyThumbnails();
 }
 
@@ -521,13 +508,8 @@ interface ZipFile {
     stats: Stats;
 }
 
-/**
- * A zip of the files of these images, in the order of `imageIds`. Like a backup, it is written to
- * a temporary file, then streamed from it: the images of a cellar can weigh more than the memory
- * of a NAS, and a file that cannot be read fails the request before anything is sent. Missing
- * files are left out.
- */
-export async function zipImages(imageIds: string[]) {
+/** Writes the files of these images to a temporary zip, and returns its path and size. */
+async function writeImagesZip(imageIds: string[]) {
     const byId = new Map(getImages(imageIds).map((image) => [image.id, image]));
     const images = imageIds.flatMap((id) => byId.get(id) ?? []);
     if (images.length === 0) throw new NotFoundError('No images found for the provided IDs');
@@ -551,7 +533,6 @@ export async function zipImages(imageIds: string[]) {
     if (files.length === 0) throw new NotFoundError('No valid image files found on disk');
 
     const zipPath = path.join(DATA_DIR, `temp-images-${randomUUID()}.zip`);
-    let size: number;
     try {
         await writeZip(zipPath, (archive) => {
             // Giving archiver the stats keeps the order of the requested images.
@@ -560,7 +541,7 @@ export async function zipImages(imageIds: string[]) {
                 archive.file(path, options);
             }
         });
-        ({ size } = await stat(zipPath));
+        return { zipPath, size: (await stat(zipPath)).size };
     } catch (error) {
         console.error('Could not write the zip of images:', error);
         await rm(zipPath, { force: true });
@@ -572,6 +553,16 @@ export async function zipImages(imageIds: string[]) {
             { filename: unreadable.name }
         );
     }
+}
+
+/**
+ * A zip of the files of these images, in the order of `imageIds`. Like a backup, it is written to
+ * a temporary file, then streamed from it: the images of a cellar can weigh more than the memory
+ * of a NAS, and a file that cannot be read fails the request before anything is sent. Missing
+ * files are left out.
+ */
+export async function zipImages(imageIds: string[]) {
+    const { zipPath, size } = await keepingImageFiles(() => writeImagesZip(imageIds));
     const zip = createReadStream(zipPath);
     // Once sent, or once the client hung up
     zip.on('close', () => {

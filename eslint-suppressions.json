@@ -27,14 +27,6 @@
       "count": 1
     }
   },
-  "src/lib/server/features/csv-import/review.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/lib/server/features/mcp/server.ts": {
     "max-lines": {
       "count": 1

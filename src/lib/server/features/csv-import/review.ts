@@ -202,6 +202,22 @@ export interface Attempts {
 
 export type Settled = Outcome | { ignored: string };
 
+/** A row that the review settles, with what the answers have made of it so far. */
+interface RowInReview {
+    table: TableName;
+    at: RowOfFile;
+    /** The row as the file gives it. */
+    line: CsvRecord;
+    /** The row with the texts that the answers changed. */
+    record: CsvRecord;
+    /** The issues whose answers the row has. */
+    applied: IssueFound[];
+    attempts: Attempts;
+}
+
+/** A row to create for a reference, as the answer to its issue says. */
+type ToCreate = { naming: Naming; answer: Answer & { action: 'create' } };
+
 /**
  * The review of an import: applies the answers of the user to the rows, and lists the problems that
  * rows share, settled or not, for the user to answer.
@@ -319,108 +335,128 @@ export class Review {
         attempts: Attempts
     ): Settled {
         if (line instanceof UnevenLine) return this.settleRow(table, at, unevenRow(line));
-        // The answers that the texts of the row have, gathered before any is applied: an ignore
-        // among them leaves the row out before anything is created for it. A row left out later,
-        // by the answer to every issue left or to a full case, keeps the rows that its answers
-        // asked to create.
-        const applied: IssueFound[] = [];
-        const creates: { naming: Naming; answer: Answer & { action: 'create' } }[] = [];
-        let record = line;
-        for (const naming of NAMINGS.get(table)!) {
-            const value = record[naming.column] ?? '';
-            const parent = naming.parentColumn ? record[naming.parentColumn] : undefined;
-            const key = referenceKey(naming.target, value, parent);
-            const answer = this.answers[key];
-            if (!answer) continue;
-            applied.push(this.referenceIssue(key, table, naming, value, parent));
-            if (answer.action !== 'set' && answer.action !== 'create') continue;
-            if (answer.action === 'create' && naming.creatable) creates.push({ naming, answer });
-            record = { ...record, [naming.column]: answer.value };
-            if (naming.parentColumn && answer.parent !== undefined) {
-                record[naming.parentColumn] = answer.parent;
-            }
-        }
-        for (const [column, value] of Object.entries(line)) {
-            const key = cellKey(table, column, value);
-            const answer = this.answers[key];
-            if (!answer) continue;
-            applied.push(this.cellIssue(key, table, column, value));
-            if (answer.action === 'set') record = { ...record, [column]: answer.value };
-        }
-        const rowAnswer = this.answers[rowKey(at)];
-        const choice: RowChoice = {};
-        if (table === 'wineBottles') {
-            const key = attempts.wineKey(record);
-            // A bottle of twins that one of them has is already in the cellar, whatever the
-            // answer to the wine of the others, unless it is imported anyway.
-            const given = this.answers[key];
-            const inCellar =
-                given && rowAnswer?.action !== 'import' && attempts.twinInCellar(record);
-            const answer = inCellar ? undefined : given;
-            const wine = answer?.action === 'wine' ? attempts.wine(answer.wine) : undefined;
-            if (answer?.action === 'ignore' || wine) {
-                applied.push(this.wineIssue(key, table, record, attempts));
-                choice.wine = wine;
-            }
-        }
-        const ignoring = applied.find((issue) => this.answers[issue.key].action === 'ignore');
-        if (ignoring || rowAnswer?.action === 'ignore') {
-            for (const issue of applied) this.note(issue, at, line, false);
-            return { ignored: ignoring?.key ?? rowKey(at) };
+        const row: RowInReview = { table, at, line, record: line, applied: [], attempts };
+        // Every answer that the texts of the row have is known before anything is created: an ignore
+        // among them leaves the row out first. A row left out later, by the answer to every issue
+        // left or to a full case, keeps the rows that its answers asked to create.
+        const creates = this.renameReferences(row);
+        this.changeCells(row);
+        const rowAction = this.answers[rowKey(at)]?.action;
+        const choice = this.chooseWine(row, rowAction);
+        const ignoring = row.applied.find(({ key }) => this.answers[key].action === 'ignore');
+        if (ignoring || rowAction === 'ignore') {
+            return this.ignored(row, ignoring?.key ?? rowKey(at));
         }
 
-        for (const { naming, answer } of creates) {
-            const problems = attempts.create(naming.target, answer.value, answer.parent);
-            if (!problems) continue;
-            // A name that cannot be created is the problem of the issue it was the answer to.
-            const owner = applied.find((issue) => issue.column === naming.column)!;
-            return this.failed(applied, at, line, problems, table, record, attempts, owner);
-        }
-        let outcome = attempts.attempt(record, choice);
-        if ('skipped' in outcome && table === 'wineBottles' && rowAnswer?.action === 'import') {
-            const kept = outcome.skipped;
-            outcome = attempts.attempt(record, { ...choice, keep: true });
-            if ('imported' in outcome) outcome = { ...outcome, kept };
-        }
-        // A bottle that its case cannot hold goes where the answer to its case says.
-        const full = 'failed' in outcome ? outcome.failed.find(isCaseFull) : undefined;
-        const fullAnswer = full && this.answers[fullKey(record)];
-        if (full && fullAnswer) {
-            applied.push({ ...this.fullIssue(table, record, attempts), problem: full });
-            if (fullAnswer.action === 'ignore') {
-                for (const issue of applied) this.note(issue, at, line, false);
-                return { ignored: fullKey(record) };
-            }
-            if (fullAnswer.action === 'set') {
-                record = {
-                    ...record,
-                    storageCaseName: fullAnswer.value,
-                    containerName: fullAnswer.parent ?? record.containerName
-                };
-                outcome = attempts.attempt(record, choice);
-            }
-        }
-        if ('failed' in outcome) {
-            return this.failed(applied, at, line, outcome.failed, table, record, attempts);
-        }
-        for (const issue of applied) {
+        const notCreated = this.createNamed(row, creates);
+        if (notCreated) return notCreated;
+        const tried = this.attempt(row, choice, rowAction);
+        const outcome = this.changeFullCase(row, choice, tried);
+        if ('ignored' in outcome) return outcome;
+        if ('failed' in outcome) return this.failed(row, outcome.failed);
+        for (const issue of row.applied) {
             this.note(issue, at, line, false);
             this.used.add(issue.key);
         }
         return outcome;
     }
 
-    /** Notes the problems of a row that the answers did not settle. */
-    private failed(
-        applied: IssueFound[],
-        at: RowOfFile,
-        line: CsvRecord,
-        problems: RowProblem[],
-        table: TableName,
-        record: CsvRecord,
-        attempts: Attempts,
-        owner?: IssueFound
-    ): Settled {
+    /** Applies the answers to the references of the row; returns the rows that they create. */
+    private renameReferences(row: RowInReview): ToCreate[] {
+        const creates: ToCreate[] = [];
+        for (const naming of NAMINGS.get(row.table)!) {
+            const value = row.record[naming.column] ?? '';
+            const parent = naming.parentColumn ? row.record[naming.parentColumn] : undefined;
+            const key = referenceKey(naming.target, value, parent);
+            const answer = this.answers[key];
+            if (!answer) continue;
+            row.applied.push(this.referenceIssue(key, row.table, naming, value, parent));
+            if (answer.action !== 'set' && answer.action !== 'create') continue;
+            if (answer.action === 'create' && naming.creatable) creates.push({ naming, answer });
+            row.record = { ...row.record, [naming.column]: answer.value };
+            if (naming.parentColumn && answer.parent !== undefined) {
+                row.record[naming.parentColumn] = answer.parent;
+            }
+        }
+        return creates;
+    }
+
+    /** Applies the answers to the cells of the row, by the texts that the file gives. */
+    private changeCells(row: RowInReview): void {
+        for (const [column, value] of Object.entries(row.line)) {
+            const key = cellKey(row.table, column, value);
+            const answer = this.answers[key];
+            if (!answer) continue;
+            row.applied.push(this.cellIssue(key, row.table, column, value));
+            if (answer.action === 'set') row.record = { ...row.record, [column]: answer.value };
+        }
+    }
+
+    /** Applies the answer to the wine of a bottle, if any; returns the wine that it chooses. */
+    private chooseWine(row: RowInReview, rowAction?: Answer['action']): RowChoice {
+        const { table, record, attempts } = row;
+        if (table !== 'wineBottles') return {};
+        const key = attempts.wineKey(record);
+        const answer = this.answers[key];
+        if (!answer) return {};
+        // A bottle of twins that one of them has is already in the cellar, whatever the answer to
+        // the wine of the others, unless it is imported anyway.
+        if (rowAction !== 'import' && attempts.twinInCellar(record)) return {};
+        const wine = answer.action === 'wine' ? attempts.wine(answer.wine) : undefined;
+        if (!wine && answer.action !== 'ignore') return {};
+        row.applied.push(this.wineIssue(key, table, record, attempts));
+        return { wine };
+    }
+
+    /** Creates the rows that the answers ask for; returns the outcome of the row if one cannot be. */
+    private createNamed(row: RowInReview, creates: ToCreate[]): Settled | undefined {
+        for (const { naming, answer } of creates) {
+            const problems = row.attempts.create(naming.target, answer.value, answer.parent);
+            if (!problems) continue;
+            // A name that cannot be created is the problem of the issue it was the answer to.
+            const owner = row.applied.find((issue) => issue.column === naming.column)!;
+            return this.failed(row, problems, owner);
+        }
+        return undefined;
+    }
+
+    /** Tries the row, again to keep a bottle that the cellar has when it is imported anyway. */
+    private attempt(row: RowInReview, choice: RowChoice, rowAction?: Answer['action']): Outcome {
+        const { table, record, attempts } = row;
+        const outcome = attempts.attempt(record, choice);
+        if (!('skipped' in outcome) || table !== 'wineBottles' || rowAction !== 'import') {
+            return outcome;
+        }
+        const kept = attempts.attempt(record, { ...choice, keep: true });
+        return 'imported' in kept ? { ...kept, kept: outcome.skipped } : kept;
+    }
+
+    /** Puts a bottle that its case cannot hold where the answer to its case says. */
+    private changeFullCase(row: RowInReview, choice: RowChoice, outcome: Outcome): Settled {
+        const { table, record, attempts } = row;
+        const full = 'failed' in outcome ? outcome.failed.find(isCaseFull) : undefined;
+        const answer = full && this.answers[fullKey(record)];
+        if (!answer) return outcome;
+        row.applied.push({ ...this.fullIssue(table, record, attempts), problem: full });
+        if (answer.action === 'ignore') return this.ignored(row, fullKey(record));
+        if (answer.action !== 'set') return outcome;
+        row.record = {
+            ...record,
+            storageCaseName: answer.value,
+            containerName: answer.parent ?? record.containerName
+        };
+        return attempts.attempt(row.record, choice);
+    }
+
+    /** Leaves the row out, as the answer to the issue `key` says. */
+    private ignored(row: RowInReview, key: string): Settled {
+        for (const issue of row.applied) this.note(issue, row.at, row.line, false);
+        return { ignored: key };
+    }
+
+    /** Notes the problems of a row that the answers did not settle, those of `owner` if given. */
+    private failed(row: RowInReview, problems: RowProblem[], owner?: IssueFound): Settled {
+        const { table, at, line, record, applied, attempts } = row;
         // A problem in a column that an answer changed, or of a case that an answer chose, stays
         // that answer's issue, open, for the user to answer it again on the same card.
         const answeredFor = (problem: RowProblem) =>

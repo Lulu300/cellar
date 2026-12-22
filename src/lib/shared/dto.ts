@@ -36,6 +36,7 @@ import type {
 import type { listWishes } from '#lib/server/features/wishlist/service.js';
 import type {
     createDefinition,
+    listDefinitionNames,
     listDefinitions,
     listWines,
     wineList
@@ -125,6 +126,9 @@ export type BottleToDrinkDTO = ReturnType<typeof listBottlesToDrink>[number];
 
 /** GET /api/definitions */
 export type DefinitionDTO = ReturnType<typeof listDefinitions>[number];
+
+/** GET /api/definition-names */
+export type DefinitionNameDTO = ReturnType<typeof listDefinitionNames>[number];
 
 /** GET /api/wishes, and POST and PUT /api/wishes/{id}: a wish with its wine or its photo. */
 export type WishDTO = ReturnType<typeof listWishes>[number];

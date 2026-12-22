@@ -434,6 +434,27 @@
         }
       }
     },
+    "/api/definition-names": {
+      "get": {
+        "tags": [
+          "Wines"
+        ],
+        "summary": "Every wine with only its id, name, producer, color and appellation",
+        "operationId": "getDefinitionNames",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/definitions": {
       "get": {
         "tags": [

@@ -1,8 +1,7 @@
-import type { DefinitionDTO } from '#lib/shared/dto.js';
+import type { DefinitionNameDTO } from '#lib/shared/dto.js';
 import { folded } from '#lib/shared/names.js';
 import { containerLabel } from '#lib/shared/storage.js';
 
-type Wine = Pick<DefinitionDTO, 'id' | 'name' | 'producer' | 'color' | 'appellationName'>;
 type Named = { id: string; name: string };
 
 const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ');
@@ -30,7 +29,7 @@ function distinguish<T extends Named>(rows: T[], detail: (row: T) => string) {
     });
 }
 
-export function wineOptions(rows: Wine[]) {
+export function wineOptions(rows: DefinitionNameDTO[]) {
     const wines = rows.map(({ id, name, producer, color, appellationName }) => ({
         id,
         name: producer ? `${name} - ${producer}` : name,

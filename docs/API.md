@@ -233,6 +233,7 @@ request needs one.
 | POST   | `/api/countries`                         | yes                      |
 | DELETE | `/api/countries/{id}`                    | yes                      |
 | PUT    | `/api/countries/{id}`                    | yes                      |
+| GET    | `/api/definition-names`                  | no                       |
 | GET    | `/api/definitions`                       | no                       |
 | POST   | `/api/definitions`                       | yes                      |
 | DELETE | `/api/definitions/{id}`                  | yes                      |
@@ -589,6 +590,29 @@ Lists every wine, without its bottles.
     "country": "France",
     "createdAt": "2026-10-17T15:07:30.000Z",
     "updatedAt": "2026-10-17T15:07:30.000Z"
+  }
+]
+```
+
+### `GET /api/definition-names`
+
+Lists every wine with only what names it, a much shorter answer than
+[`GET /api/definitions`](#get-apidefinitions). The wine selector of the bottle form reads it.
+
+- **Session:** not needed.
+- **Body:** none.
+- **Response:** `200` with an array of wines, in no particular order. Each has its `id`, `name`,
+  `producer` (the name of its producer, `null` when none), `color` and `appellationName`.
+- **Errors:** none besides the common ones.
+
+```json
+[
+  {
+    "id": "margaux",
+    "name": "Château Margaux",
+    "producer": null,
+    "color": "Red",
+    "appellationName": "Margaux"
   }
 ]
 ```

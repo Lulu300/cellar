@@ -16,8 +16,7 @@
     import { BottleAvailability } from '#lib/shared/bottle-availability.js';
     import type {
         BottleDTO,
-        DefinitionDTO,
-        Jsonified,
+        DefinitionNameDTO,
         NextBarcodeDTO,
         WineLocationsDTO,
         ReferencesDTO
@@ -114,7 +113,7 @@
 
     async function loadWines() {
         try {
-            const rows = await request<Jsonified<DefinitionDTO>[]>('/api/definitions');
+            const rows = await request<DefinitionNameDTO[]>('/api/definition-names');
             wines = wineOptions(rows);
         } catch {
             toasts.add(m['toast.failed_to_load_wine_definitions'](), 'error', 5000);

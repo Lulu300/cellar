@@ -59,15 +59,19 @@ export function listDefinitionsWithLocation(): WineWithLocation[] {
     return definitionsWithLocation().all().map(withLocation);
 }
 
-/** Every wine with only its id, name and producer name, for suggestion lists. */
+/** Every wine with only what names it, for the lists that choose or suggest a wine. */
 export function listDefinitionNames() {
     return db
         .select({
             id: wineDefinitions.id,
             name: wineDefinitions.name,
-            producer: producers.name
+            producer: producers.name,
+            color: wineColors.color,
+            appellationName: appellations.name
         })
         .from(wineDefinitions)
+        .innerJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
+        .innerJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
         .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
         .all();
 }

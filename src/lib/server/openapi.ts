@@ -170,6 +170,11 @@ const operations: Record<string, Operation> = {
         summary: 'Where the bottles of a wine are',
         answers: ok
     },
+    'GET /api/definition-names': {
+        tag: 'wines',
+        summary: 'Every wine with only its id, name, producer, color and appellation',
+        answers: ok
+    },
     'GET /api/definitions': { tag: 'wines', summary: 'The wines', answers: ok },
     'POST /api/definitions': {
         tag: 'wines',

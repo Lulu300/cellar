@@ -11,7 +11,9 @@ export const load: PageServerLoad = ({ depends, locals }) => {
         wishes: listWishes(),
         // The wines that the field suggests, by their name: the field needs a session
         wines: locals.session
-            ? listDefinitionNames().sort((a, b) => compareText(a.name, b.name))
+            ? listDefinitionNames()
+                  .map(({ id, name, producer }) => ({ id, name, producer }))
+                  .sort((a, b) => compareText(a.name, b.name))
             : []
     };
 };

@@ -3,7 +3,11 @@ import { eq, inArray } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
 import { wineBottles } from '#lib/server/db/schema.js';
 import { setAppSetting } from '#lib/server/features/settings/repository.js';
-import { createContainer, updateContainer } from '#lib/server/features/storage/service.js';
+import {
+    createContainer,
+    occupancy,
+    updateContainer
+} from '#lib/server/features/storage/service.js';
 import { fakeEvent } from '../../../test/event';
 import { failWrites } from '../../../test/failing-write';
 import { insertWineDefinition } from '../../../test/wine';
@@ -39,6 +43,24 @@ describe('POST /api/bottles', () => {
         expect(Object.keys(answer)).toEqual(['bottles', 'count']);
         expect(answer.count).toBe(2);
         expect(answer.bottles).toHaveLength(2);
+    });
+
+    // A bottle form reads the occupancy when it opens, and saves later.
+    it('refuses a case filled by a move since its occupancy was read', async () => {
+        const { cases } = createContainer({ name: 'Moves', cases: ['1'], caseCapacities: [1] });
+        const [caseId] = cases.map(({ id }) => id);
+        const added = await (await post({ definitionId, formatId: 'bottle' })).json();
+        expect(occupancy()[caseId]).toBeUndefined();
+
+        const ids = added.bottles.map(({ id }: { id: string }) => id);
+        expect((await patch({ ids, changes: { storageCaseId: caseId } })).status).toBe(200);
+        const before = await db.select().from(wineBottles);
+        const refused = await post({ definitionId, formatId: 'bottle', storageCaseId: caseId });
+
+        expect(refused.status).toBe(409);
+        expect((await refused.json()).error.code).toBe('case_full');
+        expect(await db.select().from(wineBottles)).toEqual(before);
+        expect(occupancy()[caseId]).toBe(1);
     });
 
     it('rolls back a whole split purchase and its barcode sequence if the second case shrinks or disappears', async () => {

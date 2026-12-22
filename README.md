@@ -77,7 +77,7 @@ Cellar runs from its published image, `ghcr.io/lulu300/cellar`, with Docker and 
 
 ## Tracking work
 
-See [issues, project views and scheduled audits](docs/workflow.md).
+See [issues, project views, review and scheduled audits](docs/workflow.md).
 
 ## Development
 
@@ -116,6 +116,6 @@ Start the built server with `ORIGIN=http://localhost:3000 BODY_SIZE_LIMIT=512M n
 
 ### Delivery
 
-Give a fresh read-only review agent only the task, acceptance criteria and diff. Address each finding or explain its rejection. Repeat review after behavior changes. Follow [Verification](#verification) and report the branch, changes, acceptance evidence, checks, review and open points.
+Give a fresh read-only review agent only the task, acceptance criteria and diff. Address each finding or explain its rejection. Repeat review after behavior changes. For automated PRs, the [two-review limit](docs/workflow.md#maintainer-review) applies. Follow [Verification](#verification) and report the branch, changes, acceptance evidence, checks, review and open points.
 
-Only merge when the maintainer delegates it. For roadmap tasks, mark the task done with `node docs/roadmap/status.mjs <id> done "<commit range>"` in a final docs commit. Merge into `develop` with `--ff-only`, then remove the task worktree and branch. Push only `develop` after an authorized merge. The only task-branch exception is the [single automated review correction](docs/workflow.md#maintainer-review). Watch CI and fix failures first. Keep `main` for [releases](RELEASING.md).
+Only merge when the maintainer delegates it. For roadmap tasks, mark the task done with `node docs/roadmap/status.mjs <id> done "<commit range>"` in a final docs commit. Merge into `develop` with `--ff-only`, then remove the task worktree and branch. Push only `develop` after an authorized merge. A maintainer opens the initial PR. The only task-branch exception for agents is the [single automated review correction](docs/workflow.md#maintainer-review). Watch CI and fix failures first. Keep `main` for [releases](RELEASING.md).

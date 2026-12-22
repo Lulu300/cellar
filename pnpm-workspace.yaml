@@ -12,3 +12,11 @@ allowBuilds:
   core-js: false
 # Refuse a Node.js that "engines" in package.json does not accept
 engineStrict: true
+
+overrides:
+  # The published Drizzle Kit CLI uses tsx and its own esbuild, not this deprecated
+  # loader. Remove only the unused edge that pulls in esbuild 0.18 (GHSA-67mh-4wv8-2f99).
+  'drizzle-kit@0.31.11>@esbuild-kit/esm-loader': '-'
+  # Same published JS as 3.0.0, now targeting Node >=20 and patched minimatch 11.
+  # Recheck both scoped overrides when upgrading the parents (issue #7).
+  'archiver@8.0.0>readdir-glob': 4.0.0

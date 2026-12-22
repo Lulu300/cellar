@@ -4,10 +4,16 @@ import { code128Bars, code128ModuleWidth } from '#lib/shared/barcode.js';
 import { codeHeight, codeValueSpace, labelGrid, PAGE_SIZES, TEXT_GAP } from '#lib/shared/labels.js';
 import type { LabelSheet } from '#lib/shared/schemas/label.js';
 import { labelPrefix, requestedBarcodeRange } from '#lib/server/features/barcode/service.js';
+import { runInTurns } from '#lib/server/turns.js';
 import { assertPrintable } from './service';
 
-/** A PDF of the labels that `options` asks for. */
-export function generateLabelsPdf(options: LabelSheet): { filename: string; pdf: Buffer } {
+/** A PDF of the labels that `options` asks for, drawn in turns with the requests that wait. */
+export function generateLabelsPdf(options: LabelSheet): Promise<{ filename: string; pdf: Buffer }> {
+    return runInTurns(labelsPdf(options));
+}
+
+/** Draws the PDF, yielding after each label. */
+function* labelsPdf(options: LabelSheet): Generator<void, { filename: string; pdf: Buffer }> {
     const prefix = labelPrefix(options.prefix);
     const barcodes = requestedBarcodeRange(prefix, options.startNumber, options.count);
     assertPrintable(options);
@@ -19,7 +25,10 @@ export function generateLabelsPdf(options: LabelSheet): { filename: string; pdf:
         orientation: 'portrait',
         unit: 'mm',
         format: [pageSize.width, pageSize.height],
-        compress: true
+        compress: true,
+        // In points, far finer than a printer: jsPDF compresses the whole file at once, without a
+        // pause, which its 16 decimals by default make over a third longer.
+        floatPrecision: 4
     });
 
     for (const [i, barcode] of barcodes.entries()) {
@@ -34,6 +43,7 @@ export function generateLabelsPdf(options: LabelSheet): { filename: string; pdf:
             options.marginTop +
             Math.floor(labelIndex / columns) * (options.labelHeight + options.verticalSpacing);
         addLabelToPDF(pdf, barcode, x, y, options);
+        yield;
     }
 
     const filename = `labels_${prefix}_${options.startNumber}_${options.count}_${Date.now()}.pdf`;

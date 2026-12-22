@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '#lib/server/db/index.js';
 import { seed } from '#lib/server/db/seed.js';
 import type { LabelPreset } from '#lib/server/db/schema.js';
+import { formatBarcode } from '#lib/shared/barcode.js';
+import { labelPrefix } from '#lib/server/features/barcode/service.js';
 import { checkLabelLayout, labelGrid } from '#lib/shared/labels.js';
 import { labelSheetSchema, type LabelSheet } from '#lib/shared/schemas/label.js';
 import { pdfContent } from '../../../../test/pdf';
@@ -16,7 +18,7 @@ function fullPage(preset: LabelPreset): LabelSheet {
     return { ...sheet, count: columns * rows };
 }
 
-const pdfText = (sheet: LabelSheet) => pdfContent(generateLabelsPdf(sheet).pdf);
+const pdfText = async (sheet: LabelSheet) => pdfContent((await generateLabelsPdf(sheet)).pdf);
 
 const pageCount = (pdf: string) => pdf.match(/\/Type \/Page\b(?!s)/g)?.length ?? 0;
 
@@ -45,22 +47,24 @@ describe('the shipped label presets', () => {
         expect(presets).toHaveLength(rows.length - 1);
     });
 
-    it('each print a full page of labels', () => {
+    it('each print a full page of labels', async () => {
         const pages = Object.fromEntries(
-            presets.map((preset) => {
-                try {
-                    return [preset.name, pageCount(pdfText(fullPage(preset)))];
-                } catch (error) {
-                    return [preset.name, String(error)];
-                }
-            })
+            await Promise.all(
+                presets.map(async (preset) => {
+                    try {
+                        return [preset.name, pageCount(await pdfText(fullPage(preset)))];
+                    } catch (error) {
+                        return [preset.name, String(error)];
+                    }
+                })
+            )
         );
         expect(pages).toEqual(Object.fromEntries(presets.map((preset) => [preset.name, 1])));
     });
 
     // The bars of the narrowest preset are as high as the page checks them: 17 mm, less the
     // padding and the code value under them.
-    it('draws the bars of Brother DK-11204 at the height that the page checks', () => {
+    it('draws the bars of Brother DK-11204 at the height that the page checks', async () => {
         const sheet = { ...fullPage(shipped('Brother DK-11204')), count: 1 };
 
         expect(checkLabelLayout(sheet)).toContainEqual({
@@ -68,17 +72,21 @@ describe('the shipped label presets', () => {
             blocking: false,
             values: { actual: 10, limit: 25 }
         });
-        const heights = new Set(rectHeights(pdfText(sheet)).map((height) => height.toFixed(3)));
+        const heights = new Set(
+            rectHeights(await pdfText(sheet)).map((height) => height.toFixed(3))
+        );
         expect([...heights]).toEqual(['10.000']);
     });
 
     // Bars used to stop at 30% of the label width, under the height that the page checked.
-    it('draws the bars of a wide label as high as the label allows', () => {
+    it('draws the bars of a wide label as high as the label allows', async () => {
         const sheet = { ...fullPage(shipped('Brother DK-11202')), count: 1 };
 
         // 62 mm, less 2 × 1 mm of padding and 5 mm for the code value
         expect(checkLabelLayout(sheet)).toEqual([]);
-        const heights = new Set(rectHeights(pdfText(sheet)).map((height) => height.toFixed(3)));
+        const heights = new Set(
+            rectHeights(await pdfText(sheet)).map((height) => height.toFixed(3))
+        );
         expect([...heights]).toEqual(['55.000']);
     });
 
@@ -90,11 +98,11 @@ describe('the shipped label presets', () => {
         ['Avery 5163', 2, 5],
         ['Avery 5164', 2, 3],
         ['Avery 8160', 3, 10]
-    ])('fill every label of an %s sheet: %i × %i', (name, columns, rows) => {
+    ])('fill every label of an %s sheet: %i × %i', async (name, columns, rows) => {
         const sheet = fullPage(shipped(name));
 
         expect(labelGrid(sheet)).toEqual({ columns, rows });
-        expect(pageCount(pdfText({ ...sheet, count: columns * rows + 1 }))).toBe(2);
+        expect(pageCount(await pdfText({ ...sheet, count: columns * rows + 1 }))).toBe(2);
     });
 
     // The label outlines of Avery's templates (avery.com/templates/<part>), in pt: the left edge of
@@ -106,8 +114,8 @@ describe('the shipped label presets', () => {
         ['Avery 5162', [11.2, 312.7], 288, 59.95, 96, 7]
     ])(
         'print %s labels on the die cuts of its template',
-        (name, lefts, width, top, pitch, rows) => {
-            const pdf = pdfText({ ...fullPage(shipped(name)), showBorder: true });
+        async (name, lefts, width, top, pitch, rows) => {
+            const pdf = await pdfText({ ...fullPage(shipped(name)), showBorder: true });
 
             // The border draws the top and the bottom edge of each label as a line, in pt from the
             // bottom of the page: "x1 y m x2 y l S".
@@ -146,4 +154,39 @@ describe('the shipped label presets', () => {
             ).toEqual(onCuts);
         }
     );
+});
+
+describe('a large sheet of labels', () => {
+    const sheet = labelSheetSchema.parse({
+        pageFormat: 'A4',
+        labelWidth: 60,
+        labelHeight: 25,
+        marginTop: 10,
+        marginLeft: 5,
+        marginBottom: 10,
+        marginRight: 5,
+        labelPadding: 1,
+        codeType: 'qrcode',
+        startNumber: 1,
+        count: 500,
+        prefix: 'B'
+    });
+
+    it('is drawn while other requests are served, each label once and in order', async () => {
+        let served = 0;
+        let drawing = true;
+        const serve = () => {
+            served += 1;
+            if (drawing) setImmediate(serve);
+        };
+        setImmediate(serve);
+        const pdf = await pdfText(sheet);
+        drawing = false;
+
+        expect(served).toBeGreaterThan(5);
+        const values = [...pdf.matchAll(/\((\w+)\) Tj/g)].map(([, value]) => value);
+        // With automatic barcodes on, which the seeding turns on, their prefix is used.
+        const prefix = labelPrefix('B');
+        expect(values).toEqual(Array.from({ length: 500 }, (_, i) => formatBarcode(prefix, i + 1)));
+    });
 });

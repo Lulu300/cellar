@@ -6,6 +6,6 @@ import { labelSheetSchema } from '#lib/shared/schemas/label.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = apiHandler(async ({ request }) => {
-    const { filename, pdf } = generateLabelsPdf(await parseBody(request, labelSheetSchema));
+    const { filename, pdf } = await generateLabelsPdf(await parseBody(request, labelSheetSchema));
     return attachmentResponse(new Uint8Array(pdf), filename, 'application/pdf');
 });

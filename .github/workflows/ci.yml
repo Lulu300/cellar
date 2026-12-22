@@ -138,6 +138,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Check the weight of the main pages
+        run: node scripts/check-page-weight.mjs
+
       - name: Check the origin and framing headers of the built server
         run: node scripts/check-origin.mjs
 

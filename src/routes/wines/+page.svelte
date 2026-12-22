@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { onDestroy } from 'svelte';
     import { pageTitle } from '#lib/components/layout/navigation.js';
     import WineListView from '#lib/components/wines/WineListView.svelte';
     import WineDefinitionDialog from '#lib/components/wines/WineDefinitionDialog.svelte';
@@ -9,20 +10,25 @@
     import { askToLogIn } from '#lib/components/layout/login-prompt.js';
     import { Grape, ArrowRight } from '@lucide/svelte';
     import { m } from '#lib/paraglide/messages.js';
-    import type { SavedDefinitionDTO, WineGroupDTO } from '#lib/shared/dto.js';
+    import type { SavedDefinitionDTO, WineListGroupDTO } from '#lib/shared/dto.js';
+    import type { WineFormSource } from '#lib/components/forms/form-sources.js';
+    import { loadWinePage } from '#lib/components/wines/wine-page-data.js';
+    import { toasts } from '#lib/stores/toast.svelte.js';
     import { invalidate } from '$app/navigation';
     import { CELLAR } from '#lib/shared/dependencies.js';
     import type { PageData } from './$types';
 
-    type Wine = WineGroupDTO['definition'];
+    type WineDialog = {
+        mode: 'add' | 'edit' | 'duplicate';
+        /** The wine to edit or duplicate; null while it loads. */
+        wine: WineFormSource | null;
+        imageUrl?: string;
+    };
 
     let { data }: { data: PageData } = $props();
 
     /** What the wine dialog does: add a wine, or edit or duplicate `wine`. */
-    let wineDialog = $state.raw<{ mode: 'add' | 'edit' | 'duplicate'; wine: Wine | null }>({
-        mode: 'add',
-        wine: null
-    });
+    let wineDialog = $state.raw<WineDialog>({ mode: 'add', wine: null });
     let showWineDialog = $state(false);
     let firstBottle = $state(false);
 
@@ -30,14 +36,51 @@
     let bottleWineId = $state<string>();
     let showBottleDialog = $state(false);
 
-    function openWineDialog(
-        mode: 'add' | 'edit' | 'duplicate',
-        wine: Wine | null = null,
-        startWithBottle = false
-    ) {
+    function openWineDialog(dialog: WineDialog, startWithBottle = false) {
         firstBottle = startWithBottle;
-        wineDialog = { mode, wine };
+        wineDialog = dialog;
         showWineDialog = true;
+    }
+
+    // The form asked for last, until it opens. Clicking anything else, or leaving the page, gives
+    // it up: a wine that arrives late must not open its form over something else.
+    let asked: object | undefined;
+    const giveUp = () => (asked = undefined);
+    onDestroy(giveUp);
+
+    /**
+     * Runs before the click reaches a button. A mouse released on an item of a menu that it opened
+     * by pressing also clicks what is around both: only another control gives the form up. The
+     * dialog of a slow answer waits for it, clicked or not.
+     */
+    function clicked({ target }: MouseEvent) {
+        const control = (target as Element).closest('a, button, [role="menuitem"]');
+        if (control && !showWineDialog) giveUp();
+    }
+
+    /** The list holds only what it shows of a wine: the form needs all of it, as it is now. */
+    async function openWineForm(
+        mode: 'edit' | 'duplicate',
+        { id }: WineListGroupDTO['definition']
+    ) {
+        const request = (asked = {});
+        const loading: WineDialog = { mode, wine: null };
+        const loaded = loadWinePage(id);
+        // Most answers come at once: the dialog then opens on its form, with the focus in its
+        // first field. Only a slow one shows the dialog without it.
+        const slow = setTimeout(() => asked === request && openWineDialog(loading), 200);
+        const page = await loaded;
+        clearTimeout(slow);
+        const closed = wineDialog === loading && !showWineDialog;
+        if (asked !== request || closed) return;
+        if (!page) {
+            showWineDialog = false;
+            toasts.add(m['wine_form.wine_not_loaded'](), 'error');
+            return;
+        }
+        const { wineDefinition: wine, photos } = page;
+        const imageUrl = photos.find(({ imageId }) => imageId === wine.imageId)?.url;
+        openWineDialog({ mode, wine, imageUrl });
     }
 
     function openBottleDialog(wineId?: string) {
@@ -47,20 +90,22 @@
 
     function requestEditor(action: 'wine' | 'bottle') {
         function start() {
-            if (action === 'wine') openWineDialog('add');
-            else if (data.wines.length === 0) openWineDialog('add', null, true);
+            if (action === 'wine') openWineDialog({ mode: 'add', wine: null });
+            else if (data.wines.length === 0) openWineDialog({ mode: 'add', wine: null }, true);
             else openBottleDialog();
         }
         if (auth.isAuthenticated) start();
         else askToLogIn(start);
     }
 
-    // Reloads the list, the image URLs for a new image, and the shortage count of the navigation.
+    // Reloads the list and the shortage count of the navigation.
     async function wineSaved(wine: SavedDefinitionDTO, addBottle: boolean) {
         await invalidate(CELLAR);
         if (addBottle) openBottleDialog(wine.id);
     }
 </script>
+
+<svelte:window onclickcapture={clicked} />
 
 <svelte:head>
     <title>{pageTitle(m['navigation.my_wines']())}</title>
@@ -113,9 +158,8 @@
 {:else}
     <WineListView
         wineList={data.wines}
-        imageUrls={data.imageUrls}
-        onEditWine={(wine) => openWineDialog('edit', wine)}
-        onDuplicateWine={(wine) => openWineDialog('duplicate', wine)}
+        onEditWine={(wine) => openWineForm('edit', wine)}
+        onDuplicateWine={(wine) => openWineForm('duplicate', wine)}
         onAddBottle={(wine) => openBottleDialog(wine.id)}
     />
 {/if}
@@ -125,7 +169,8 @@
     bind:open={showWineDialog}
     editDefinition={wineDialog.wine}
     duplicateMode={wineDialog.mode === 'duplicate'}
-    imageUrl={wineDialog.wine?.imageId ? data.imageUrls.get(wineDialog.wine.imageId) : undefined}
+    loading={wineDialog.mode !== 'add' && !wineDialog.wine}
+    imageUrl={wineDialog.imageUrl}
     onSaved={wineSaved}
 />
 

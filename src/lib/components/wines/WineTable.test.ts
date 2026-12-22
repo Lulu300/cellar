@@ -26,7 +26,7 @@ const wine = {
         colorHex: '#7b1e2b',
         classification: null,
         rating: null,
-        imageId: 'i1'
+        imageUrl: '/uploads/wines/label.jpg'
     },
     bottles: [{ availability: 'available' }, { availability: 'available' }]
 } as unknown as WineListGroupDTO;

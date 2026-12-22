@@ -13,6 +13,7 @@ import {
 test('log in, add a wine and two bottles from the wine list, and buy a wine of the wishlist', async ({
     page
 }) => {
+    test.setTimeout(60_000);
     await logIn(page);
     // Back to a ?login page while logged in: the page asks the server, and still shows the session.
     // Once hydrated, so that the link and Back are navigations within the page. Not /wines, whose
@@ -399,6 +400,123 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(page.getByRole('link', { name: 'Château Cancelled', exact: true })).toHaveCount(0);
     await scan(labelCode);
     await expect(tagged.getByRole('checkbox')).toBeChecked();
+
+    // The list holds only the start of a long description: the forms load the whole wine, say so
+    // when they cannot, and never save the text as the list cuts it.
+    await page.keyboard.press('Escape');
+    const text = 'Cèdre et violette. '.repeat(40).trim();
+    const created = await page.request.post('/api/definitions', {
+        headers,
+        data: { name: 'Clos Bavard', appellationId, typeId, colorId, description: text }
+    });
+    await expect(created).toBeOK();
+    const { id: wordyId } = await created.json();
+    const wordy = async () =>
+        (await (await page.request.get('/api/definitions')).json()).filter(
+            ({ name }: { name: string }) => name.startsWith('Clos Bavard')
+        );
+    const wordyData = `**/wines/${wordyId}/**`;
+    await page.goto('/wines?search=Bavard&view=cards', { waitUntil: 'networkidle' });
+    await expect(page.getByText(/^Cèdre et violette\..*…$/)).toBeVisible();
+    const editWine = page.getByRole('button', { name: 'Edit wine', exact: true });
+    const wineForm = page.getByRole('dialog', { name: 'Edit wine' });
+    await page.route(wordyData, (route) => route.abort(), { times: 1 });
+    await editWine.click();
+    await expect(page.getByText('This wine could not be loaded')).toBeVisible();
+    await expect(wineForm).toHaveCount(0);
+
+    // Closing the dialog of a slow answer, or going elsewhere before it, opens no form later.
+    const hold = async () => {
+        const held = Promise.withResolvers<void>();
+        await page.route(
+            wordyData,
+            async (route) => {
+                await held.promise;
+                await route.continue();
+            },
+            { times: 1 }
+        );
+        const answered = page.waitForResponse(wordyData);
+        return async () => {
+            held.resolve();
+            await (await answered).finished();
+            await page.waitForLoadState('networkidle');
+        };
+    };
+    let answer = await hold();
+    await editWine.click();
+    await expect(wineForm).toContainText('Loading');
+    await page.keyboard.press('Escape');
+    await answer();
+    await expect(wineForm).toHaveCount(0);
+    answer = await hold();
+    // In one go: after 200 ms, the dialog of the slow answer would cover the other button.
+    await page.evaluate(() => {
+        const click = (label: string) =>
+            document.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!.click();
+        click('Edit wine');
+        click('Add bottle of this wine');
+    });
+    await expect(page.getByRole('dialog', { name: 'Add wine bottle' })).toBeVisible();
+    await answer();
+    await expect(wineForm).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // Nor does a failed answer say so on the page the user went to.
+    const failed = Promise.withResolvers<void>();
+    await page.route(
+        wordyData,
+        async (route) => {
+            await failed.promise;
+            await route.abort();
+        },
+        { times: 1 }
+    );
+    await page.evaluate(() => {
+        document.querySelector<HTMLElement>('button[aria-label="Edit wine"]')!.click();
+        document.querySelector<HTMLElement>('nav a[href="/statistics"]')!.click();
+    });
+    await expect(page).toHaveURL(/\/statistics$/);
+    const refused = page.waitForEvent('requestfailed');
+    failed.resolve();
+    await refused;
+    await page.goBack();
+    await expect(editWine).toBeVisible();
+    await expect(page.getByText('This wine could not be loaded')).toHaveCount(0);
+    await expect(wineForm).toHaveCount(0);
+
+    // A double click, before any answer
+    await editWine.evaluate((button: HTMLElement) => {
+        button.click();
+        button.click();
+    });
+    await expect(wineForm).toHaveCount(1);
+    await expect(wineForm.getByLabel('Description')).toHaveValue(text);
+    await expect(wineForm.getByLabel('Wine name')).toBeFocused();
+    await wineForm.getByLabel('Wine name').fill('Clos Bavard Renamed');
+    await wineForm.getByRole('button', { name: 'Update wine' }).click();
+    await expect(wineForm).toBeHidden();
+    expect(await wordy()).toMatchObject([{ name: 'Clos Bavard Renamed', description: text }]);
+
+    await page.goto('/wines?search=Bavard&view=list', { waitUntil: 'networkidle' });
+    // In one press: down on the button, up on the item
+    await page.getByRole('button', { name: 'More actions' }).hover();
+    await page.mouse.down();
+    await page.getByRole('menuitem', { name: 'Edit wine' }).hover();
+    await page.mouse.up();
+    await expect(wineForm.getByLabel('Wine name')).toHaveValue('Clos Bavard Renamed');
+    await page.keyboard.press('Escape');
+    await expect(wineForm).toHaveCount(0);
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Duplicate wine' }).click();
+    const copy = page.getByRole('dialog', { name: 'Duplicate wine' });
+    await copy.getByLabel('Wine name').fill('Clos Bavard Copy');
+    await copy.getByRole('button', { name: 'Duplicate wine' }).click();
+    await expect(copy).toBeHidden();
+    expect((await wordy()).map((w: { description: string }) => w.description)).toEqual([
+        text,
+        text
+    ]);
 
     // A visitor can retry a failed lookup. Closing a slow one and scanning another wine
     // must not let the late response replace the second wine's bottles.

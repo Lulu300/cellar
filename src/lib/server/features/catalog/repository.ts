@@ -1,4 +1,4 @@
-import { count, eq } from 'drizzle-orm';
+import { count, eq, sql } from 'drizzle-orm';
 import type { Tx } from '#lib/server/db/connection.js';
 import { db } from '#lib/server/db/index.js';
 import { namingMissingReferences } from '#lib/server/db-errors.js';
@@ -11,6 +11,7 @@ import {
     wineClassifications,
     wineColors,
     wineDefinitions,
+    wineImages,
     wineTypes,
     type WineDefinition
 } from '#lib/server/db/schema.js';
@@ -57,6 +58,51 @@ export type WineWithLocation = ReturnType<typeof withLocation>;
 
 export function listDefinitionsWithLocation(): WineWithLocation[] {
     return definitionsWithLocation().all().map(withLocation);
+}
+
+/** More than the two lines that a card shows of a description, however wide it is. */
+const CARD_DESCRIPTION_LENGTH = 300;
+
+/** Every wine with only what the wine list shows, searches, filters and sorts by. */
+export function wineListDefinitions() {
+    const { description } = wineDefinitions;
+    return db
+        .select({
+            id: wineDefinitions.id,
+            name: wineDefinitions.name,
+            producerId: wineDefinitions.producerId,
+            producer: producers.name,
+            typeId: wineDefinitions.typeId,
+            type: wineTypes.type,
+            colorId: wineDefinitions.colorId,
+            color: wineColors.color,
+            colorHex: wineColors.hex,
+            classification: wineClassifications.name,
+            appellationName: appellations.name,
+            regionId: appellations.regionId,
+            region: regions.name,
+            countryId: regions.countryId,
+            country: countries.name,
+            rating: wineDefinitions.rating,
+            description: sql<string | null>`iif(length(${description}) > ${CARD_DESCRIPTION_LENGTH},
+                substr(${description}, 1, ${CARD_DESCRIPTION_LENGTH}) || '…', ${description})`,
+            image: {
+                path: wineImages.path,
+                filename: wineImages.filename,
+                createdAt: wineImages.createdAt,
+                updatedAt: wineImages.updatedAt
+            }
+        })
+        .from(wineDefinitions)
+        .innerJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
+        .innerJoin(regions, eq(appellations.regionId, regions.id))
+        .innerJoin(countries, eq(regions.countryId, countries.id))
+        .innerJoin(wineTypes, eq(wineDefinitions.typeId, wineTypes.id))
+        .innerJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
+        .leftJoin(wineClassifications, eq(wineDefinitions.classificationId, wineClassifications.id))
+        .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
+        .leftJoin(wineImages, eq(wineDefinitions.imageId, wineImages.id))
+        .all();
 }
 
 /** Every wine with only what names it, for the lists that choose or suggest a wine. */

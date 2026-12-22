@@ -26,6 +26,7 @@
         draft,
         duplicateMode = false,
         firstBottle = false,
+        loading = false,
         imageUrl,
         onSaved
     }: {
@@ -34,6 +35,8 @@
         draft?: WineDraft;
         duplicateMode?: boolean;
         firstBottle?: boolean;
+        /** The wine to edit or duplicate is on its way: the form waits for it. */
+        loading?: boolean;
         /** The URL of the image of `editDefinition` or `draft`, for its preview. */
         imageUrl?: string;
         /** Called once the dialog has closed on the wine saved, with whether to add a bottle to it. */
@@ -73,7 +76,7 @@
             <DialogTitle>
                 {#if duplicateMode}
                     {m['forms.duplicate_wine']()}
-                {:else if editDefinition}
+                {:else if editDefinition || loading}
                     {m['forms.edit_wine']()}
                 {:else}
                     {m['forms.add_wine']()}
@@ -81,7 +84,9 @@
             </DialogTitle>
         </DialogHeader>
         <!-- Mounted at each opening: the form starts from the wine as it is then. -->
-        {#if Form}
+        {#if loading}
+            <p role="status">{m['admin.loading']()}</p>
+        {:else if Form}
             <Form
                 wine={editDefinition}
                 {draft}

@@ -5,7 +5,6 @@ import {
     wineList,
     replaceDefinition
 } from '#lib/server/features/catalog/service.js';
-import { imageUrlsForIds } from '#lib/server/features/images/service.js';
 import { MAX_JSON_BYTES, parseFormData, parseWith } from '#lib/server/http/body.js';
 import { formAction } from '#lib/server/http/handler.js';
 import { CELLAR } from '#lib/shared/dependencies.js';
@@ -23,11 +22,7 @@ import type { Actions, PageServerLoad } from './$types';
 // history grows.
 export const load: PageServerLoad = ({ depends }) => {
     depends(CELLAR);
-    const list = wineList();
-    return {
-        ...list,
-        imageUrls: imageUrlsForIds(list.wines.map(({ definition }) => definition.imageId))
-    };
+    return wineList();
 };
 
 /** The form of a request; its text fields stay far below the limit of a JSON body. */

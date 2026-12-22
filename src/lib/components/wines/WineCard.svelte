@@ -93,7 +93,7 @@
                     alt={wine.name}
                     class="h-35 w-25 shrink-0 rounded-md object-cover"
                 />
-            {:else if wine.imageId}
+            {:else if wine.imageUrl}
                 <div class="h-35 w-25 shrink-0 rounded-md bg-muted" aria-hidden="true"></div>
             {:else}
                 <div

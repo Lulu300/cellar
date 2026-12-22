@@ -11,7 +11,7 @@ import {
 const owned = (vintage: number | null, originId = 'cellar-shop') => ({
     availability: 'available',
     vintage,
-    origin: { id: originId }
+    originId
 });
 const consumed = (vintage: number | null, originId = 'cellar-shop') => ({
     ...owned(vintage, originId),
@@ -112,7 +112,8 @@ describe('filterWines', () => {
             appellationName: 'Somewhere',
             typeId: 'still',
             colorId: 'red',
-            appellation: { regionId, region: { countryId } },
+            regionId,
+            countryId,
             ...fields
         },
         bottles: [owned(2015)]

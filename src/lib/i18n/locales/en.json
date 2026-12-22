@@ -1226,6 +1226,7 @@
   "wine_form.new_image": "New image, sent when you save",
   "wine_form.remove_image": "Remove the image",
   "wine_form.no_images": "No image stored yet.",
+  "wine_form.wine_not_loaded": "This wine could not be loaded. Please try again.",
   "wine_form.appellations_not_loaded": "The appellations could not be loaded. Close the form and open it again.",
   "wine_form.search_images": "Search images by file or wine name",
   "wine_form.current_image": "Current image",

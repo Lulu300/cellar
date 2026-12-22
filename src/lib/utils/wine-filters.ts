@@ -10,7 +10,7 @@ interface FilterBottle {
     vintage?: number | null;
     purchasePrice?: number | null;
     currentValue?: number | null;
-    origin?: { id: string } | null;
+    originId?: string | null;
 }
 
 // Like the card, which counts, dates and prices only the bottles still owned, each filter reads
@@ -137,7 +137,8 @@ interface FilterWine {
         appellationName: string;
         typeId: string;
         colorId: string;
-        appellation: { regionId: string; region: { countryId: string } | null } | null;
+        regionId: string;
+        countryId: string;
     };
     bottles: FilterBottle[];
 }
@@ -161,7 +162,7 @@ export function matchingBottles<B extends FilterBottle>(
         return null;
 
     return ownedBottles(bottles).filter(
-        ({ origin, vintage, availability, purchasePrice, currentValue }) => {
+        ({ originId, vintage, availability, purchasePrice, currentValue }) => {
             if (
                 query.valuation === 'missing' &&
                 (availability !== BottleAvailability.AVAILABLE ||
@@ -169,7 +170,7 @@ export function matchingBottles<B extends FilterBottle>(
                     currentValue != null)
             )
                 return false;
-            if (query.origin && origin?.id !== query.origin) return false;
+            if (query.origin && originId !== query.origin) return false;
             if (query.vintage === 'no_vintage') return vintage == null;
             return (
                 (from === null || (vintage != null && vintage >= from)) &&
@@ -189,8 +190,8 @@ export function filterWines<W extends FilterWine>(wines: W[], query: WineFilters
             !anyHolds([wine.name, wine.producer, wine.appellationName], query.search) ||
             (query.type && wine.typeId !== query.type) ||
             (query.color && wine.colorId !== query.color) ||
-            (query.region && wine.appellation?.regionId !== query.region) ||
-            (query.country && wine.appellation?.region?.countryId !== query.country) ||
+            (query.region && wine.regionId !== query.region) ||
+            (query.country && wine.countryId !== query.country) ||
             (query.bottles && !matchesBottleCount(bottles, query.bottles, count))
         )
             return [];

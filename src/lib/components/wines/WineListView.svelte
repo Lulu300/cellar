@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte';
-    import { invalidate, preloadData } from '$app/navigation';
+    import { invalidate } from '$app/navigation';
     import { page } from '$app/state';
     import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
     import BottleDetailsDialog from '#lib/components/bottles/BottleDetailsDialog.svelte';
@@ -27,20 +27,18 @@
         type WineListView
     } from '#lib/utils/wine-filters.js';
     import { sortWineGroups } from '#lib/utils/wine-group-sort.js';
+    import { loadWinePage } from './wine-page-data.js';
 
     type Wine = WineListGroupDTO['definition'];
 
     let {
         wineList,
-        imageUrls,
         onEditWine,
         onDuplicateWine,
         onAddBottle
     }: {
         /** The wines with their bottles still owned, from the load function. */
         wineList: WineListGroupDTO[];
-        /** The URL of each image by its id. */
-        imageUrls: Map<string, string>;
         onEditWine: (wine: Wine) => void;
         onDuplicateWine: (wine: Wine) => void;
         onAddBottle: (wine: Wine) => void;
@@ -122,7 +120,7 @@
     const view = $derived(query.view || preferredView);
 
     const imageUrl = (wine: Wine) =>
-        imagesReady && showImages && wine.imageId ? imageUrls.get(wine.imageId) : undefined;
+        imagesReady && showImages ? (wine.imageUrl ?? undefined) : undefined;
 
     // The code in the barcode field: it stays while the bottles that it found are shown.
     let barcode = $state('');
@@ -140,7 +138,6 @@
     );
     let loadedBottles = $state.raw<ListedBottleDTO[] | null>(null);
     let failed = $state(false);
-    let request = 0;
     $effect(() => {
         if (!showBottleDetails) return;
         const wine = detailsWine;
@@ -148,21 +145,13 @@
         failed = !wine;
         if (!wine) return;
 
-        // Reuse the public wine page. Ignore a late response after closing or changing wines.
+        // Ignore a late response after closing or changing wines.
         let active = true;
-        // SvelteKit otherwise reuses the last preload, even if another tab changed the bottle.
-        preloadData(`/wines/${encodeURIComponent(wine.id)}?details=${++request}`)
-            .then((result) => {
-                if (!active) return;
-                if (result.type === 'loaded' && result.data.wineDefinition?.id === wine.id) {
-                    loadedBottles = result.data.bottles;
-                } else {
-                    failed = true;
-                }
-            })
-            .catch(() => {
-                if (active) failed = true;
-            });
+        void loadWinePage(wine.id).then((loaded) => {
+            if (!active) return;
+            if (loaded) loadedBottles = loaded.bottles;
+            else failed = true;
+        });
         return () => {
             active = false;
         };

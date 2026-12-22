@@ -1226,6 +1226,7 @@
   "wine_form.new_image": "Nouvelle image, envoyée à l’enregistrement",
   "wine_form.remove_image": "Retirer l’image",
   "wine_form.no_images": "Aucune image enregistrée.",
+  "wine_form.wine_not_loaded": "Ce vin n’a pas pu être chargé. Veuillez réessayer.",
   "wine_form.appellations_not_loaded": "Les appellations n’ont pas pu être chargées. Fermez le formulaire et ouvrez-le à nouveau.",
   "wine_form.search_images": "Chercher une image par nom de fichier ou de vin",
   "wine_form.current_image": "Image actuelle",

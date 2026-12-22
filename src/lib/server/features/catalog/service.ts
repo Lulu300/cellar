@@ -21,6 +21,7 @@ import { followMainPhotoChange } from '#lib/server/features/images/service.js';
 import { producerIdOf } from '#lib/server/features/producers/service.js';
 import { createLookupCrud } from '#lib/server/features/shared/lookup-crud.js';
 import { ConflictError, NotFoundError } from '#lib/server/http/errors.js';
+import { imageUrl } from '#lib/server/paths.js';
 import { namedSchema, wineColorBodySchema } from '#lib/shared/schemas/reference.js';
 import { startingHex } from '#lib/shared/wine-colors.js';
 import type { WineDefinitionInput } from '#lib/shared/schemas/wine.js';
@@ -34,6 +35,7 @@ import {
     listDefinitionsWithLocation,
     producerName,
     updateDefinition,
+    wineListDefinitions,
     type StoredDefinition,
     type WineWithLocation
 } from './repository';
@@ -173,7 +175,7 @@ export function deleteDefinitionAndBottles(id: string, withBottles: boolean): vo
 
 /** Every wine, in `definition`, with its bottles in `bottles`, which do not repeat the wine. */
 export function listWines() {
-    return wineGroups(listBottlesWithoutDefinitions());
+    return wineGroups(wholeWines(), listBottlesWithoutDefinitions());
 }
 
 /**
@@ -181,33 +183,39 @@ export function listWines() {
  * and vintage alone.
  */
 export function listWineStock() {
-    return wineGroups(ownedBottleStock());
+    return wineGroups(wholeWines(), ownedBottleStock());
 }
 
-/** The shape of a wine stays the same when the list loads fewer bottle fields than the API. */
-function wineGroups<B extends { definitionId: string }>(bottles: B[]) {
+const wholeWines = () =>
+    listDefinitionsWithLocation().map((wine) => ({
+        ...wine,
+        ...flatLocation(wine),
+        classification: wine.classification || undefined,
+        website: wine.website || undefined,
+        description: wine.description || undefined
+    }));
+
+function wineGroups<W extends { id: string }, B extends { definitionId: string }>(
+    wines: W[],
+    bottles: B[]
+) {
     const bottlesByWine = Map.groupBy(bottles, (bottle) => bottle.definitionId);
-    return listDefinitionsWithLocation().map((wine) => ({
-        definition: {
-            ...wine,
-            ...flatLocation(wine),
-            classification: wine.classification || undefined,
-            website: wine.website || undefined,
-            description: wine.description || undefined
-        },
-        bottles: bottlesByWine.get(wine.id) ?? []
+    return wines.map((definition) => ({
+        definition,
+        bottles: bottlesByWine.get(definition.id) ?? []
     }));
 }
 
-/** Keep the whole cellar searchable locally. SvelteKit sends shared objects only once. */
+/**
+ * The wines of /wines with their bottles still owned. The browser searches, filters and sorts the
+ * whole cellar, so every field here is sent once per wine or per bottle: the dialogs load what
+ * only they need. SvelteKit sends an object shared by several wines or bottles only once.
+ */
 export function wineList() {
-    const groups = wineGroups(wineListBottles());
+    const groups = wineGroups(wineListDefinitions(), wineListBottles());
     const locations = barcodeLocations();
-    const appellations = new Map(
-        groups.map(({ definition }) => [definition.appellationId, definition.appellation])
-    );
-    const wines = groups.map(({ definition, bottles }) => ({
-        definition: { ...definition, appellation: appellations.get(definition.appellationId)! },
+    const wines = groups.map(({ definition: { image, ...wine }, bottles }) => ({
+        definition: { ...wine, imageUrl: image && imageUrl(image) },
         bottles: bottles.map(
             ({
                 id,
@@ -224,7 +232,7 @@ export function wineList() {
                 availability,
                 purchasePrice,
                 currentValue,
-                origin: originId ? { id: originId } : null,
+                originId,
                 barcode,
                 storageCase:
                     barcode && storageCaseId ? (locations.get(storageCaseId) ?? null) : null

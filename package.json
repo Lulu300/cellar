@@ -9,7 +9,7 @@
   },
   "scripts": {
     "verify:commit": "node scripts/check-toolchain.mjs && node scripts/check-index.mjs && pnpm lint:duplicates && pnpm check && pnpm lint",
-    "verify:quality": "pnpm run verify:commit && node scripts/check-migrations.mjs && node docs/roadmap/build.mjs --check && pnpm test && pnpm i18n:check && knip",
+    "verify:quality": "pnpm run verify:commit && node scripts/check-migrations.mjs && node docs/roadmap/build.mjs --check && pnpm i18n:check && knip && pnpm test",
     "verify:server": "pnpm run verify:quality && pnpm build && node scripts/check-origin.mjs",
     "verify": "pnpm run verify:server && pnpm test:e2e",
     "dev": "vite dev",

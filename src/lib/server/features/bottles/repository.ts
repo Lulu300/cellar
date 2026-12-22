@@ -528,6 +528,27 @@ export function listBottlesNotConsumed() {
     );
 }
 
+/**
+ * The columns of a bottle that the API of the admin and the CSV export both give, in the order of
+ * the CSV files, with the names of its origin and format, whose tables the query joins.
+ */
+export const bottleColumns = {
+    vintage: wineBottles.vintage,
+    optimum: wineBottles.optimum,
+    drinkFrom: wineBottles.drinkFrom,
+    drinkBefore: wineBottles.drinkBefore,
+    originId: wineBottles.originId,
+    originName: origins.name,
+    formatId: wineBottles.formatId,
+    formatName: wineFormats.name,
+    barcode: wineBottles.barcode,
+    purchasePrice: wineBottles.purchasePrice,
+    purchaseDate: wineBottles.purchaseDate,
+    currentValue: wineBottles.currentValue,
+    currentValueDate: wineBottles.currentValueDate,
+    storageCaseId: wineBottles.storageCaseId
+};
+
 /** Every bottle with the names of its wine, place and references, for the API of the admin. */
 export function listBottlesForAdmin() {
     return db
@@ -541,20 +562,7 @@ export function listBottlesForAdmin() {
             countryName: countries.name,
             typeName: wineTypes.type,
             colorName: wineColors.color,
-            vintage: wineBottles.vintage,
-            optimum: wineBottles.optimum,
-            drinkFrom: wineBottles.drinkFrom,
-            drinkBefore: wineBottles.drinkBefore,
-            originId: wineBottles.originId,
-            originName: origins.name,
-            formatId: wineBottles.formatId,
-            formatName: wineFormats.name,
-            barcode: wineBottles.barcode,
-            purchasePrice: wineBottles.purchasePrice,
-            purchaseDate: wineBottles.purchaseDate,
-            currentValue: wineBottles.currentValue,
-            currentValueDate: wineBottles.currentValueDate,
-            storageCaseId: wineBottles.storageCaseId,
+            ...bottleColumns,
             storageCaseName: storageCases.name,
             notes: wineBottles.notes,
             availability: wineBottles.availability,

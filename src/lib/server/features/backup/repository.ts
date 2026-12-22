@@ -19,6 +19,7 @@ import {
     wineTypes,
     wineColors
 } from '#lib/server/db/schema.js';
+import { bottleColumns } from '#lib/server/features/bottles/repository.js';
 import {
     appellationsWithRegion,
     regionsWithCountry
@@ -176,20 +177,7 @@ export function csvExportRows(name: ExportTableName): Record<string, unknown>[] 
                     classificationName: wineClassifications.name,
                     typeName: wineTypes.type,
                     colorName: wineColors.color,
-                    vintage: wineBottles.vintage,
-                    optimum: wineBottles.optimum,
-                    drinkFrom: wineBottles.drinkFrom,
-                    drinkBefore: wineBottles.drinkBefore,
-                    originId: wineBottles.originId,
-                    originName: origins.name,
-                    formatId: wineBottles.formatId,
-                    formatName: wineFormats.name,
-                    barcode: wineBottles.barcode,
-                    purchasePrice: wineBottles.purchasePrice,
-                    purchaseDate: wineBottles.purchaseDate,
-                    currentValue: wineBottles.currentValue,
-                    currentValueDate: wineBottles.currentValueDate,
-                    storageCaseId: wineBottles.storageCaseId,
+                    ...bottleColumns,
                     // A case is named within its container.
                     containerName: storageContainers.name,
                     storageCaseName: storageCases.name,

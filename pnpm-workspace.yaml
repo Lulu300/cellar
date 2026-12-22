@@ -8,8 +8,6 @@ minimumReleaseAge: 10080
 allowBuilds:
   # Checks its native binary, which the build and the tests use
   esbuild: true
-  # jsPDF's optional polyfills, which the server never loads: the script only prints a message
-  core-js: false
 # Refuse a Node.js that "engines" in package.json does not accept
 engineStrict: true
 
@@ -20,3 +18,10 @@ overrides:
   # Same published JS as 3.0.0, now targeting Node >=20 and patched minimatch 11.
   # Recheck both scoped overrides when upgrading the parents (issue #7).
   'archiver@8.0.0>readdir-glob': 4.0.0
+  # jsPDF's helpers for HTML and SVG in the browser: only the server makes PDFs, and never loads
+  # them. The Docker image cannot leave them out with --no-optional, which would also leave out the
+  # native binaries of sharp.
+  'jspdf>canvg': '-'
+  'jspdf>core-js': '-'
+  'jspdf>dompurify': '-'
+  'jspdf>html2canvas': '-'

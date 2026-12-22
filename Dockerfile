@@ -52,19 +52,23 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm fetch --prod
 
 COPY --from=manifest /app/package.json ./
-# adapter-node bundles the devDependencies into build/, so the runtime only needs the others. The
-# optional ones, which the server never loads, are jsPDF's helpers for HTML and SVG in the browser
-# and drizzle-orm's optional peers (kysely, @types/better-sqlite3).
+# adapter-node bundles the devDependencies into build/, so the runtime only needs the others. Not
+# --no-optional: the native binaries of sharp, one per platform, are optional dependencies.
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --prod --no-optional --frozen-lockfile --offline --ignore-scripts
+    pnpm install --prod --frozen-lockfile --offline --ignore-scripts
 
 # Strip files the server never loads from production node_modules:
+# - the optional peers of drizzle-orm and sharp: kysely, OpenTelemetry and type declarations.
 # - better-sqlite3: keep only prebuilds/linuxmusl-<arch>.node; stop the build if missing.
 # - jspdf: keep only package.json, LICENSE* and dist/jspdf.node.min.js (browser bundles and
 #   sourcemaps are unused on the server); stop the build if dist/jspdf.node.min.js is missing.
 # - TypeScript declarations and sourcemaps across production node_modules.
-# Finish by generating a PDF with jspdf so any future jspdf packaging change fails the build here.
-RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 && \
+# Finish by generating a PDF with jspdf and a thumbnail with sharp, so that any future packaging
+# change of theirs, or a missing binary, fails the build here.
+RUN rm -rf node_modules/.pnpm/kysely@* node_modules/.pnpm/@opentelemetry+* \
+        node_modules/.pnpm/@types+* node_modules/.pnpm/undici-types@* && \
+    find node_modules -type l ! -exec test -e {} \; -delete && \
+    cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 && \
     test -f "prebuilds/linuxmusl-$(node -p process.arch).node" && \
     rm -r deps src && \
     find prebuilds -type f ! -name "linuxmusl-$(node -p process.arch).node" -delete && \
@@ -74,7 +78,8 @@ RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 && \
     find dist -mindepth 1 ! -name jspdf.node.min.js -delete && \
     find /app/node_modules -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete && \
     cd /app && \
-    node -e "import('jspdf').then(({ jsPDF }) => { if (!new jsPDF().output('arraybuffer').byteLength) process.exit(1); })"
+    node -e "import('jspdf').then(({ jsPDF }) => { if (!new jsPDF().output('arraybuffer').byteLength) process.exit(1); })" && \
+    node -e "import('sharp').then(({ default: sharp }) => sharp({ create: { width: 9, height: 9, channels: 3, background: '#833' } }).webp().toBuffer())"
 
 # Production stage
 FROM ${NODE_IMAGE} AS production

@@ -9,7 +9,7 @@ Use [Cellar](https://github.com/users/Lulu300/projects/5) for all milestones. Th
 
 ## Dependency audit
 
-Once on the default branch, the read-only workflow checks the released lockfile on the default branch on Mondays at 06:23 UTC. Dispatch it manually on `develop` to check upcoming changes. Read both JSON logs even on green runs for moderate alerts. Reproduce both checks with pinned pnpm using `node scripts/audit.mjs --prod --no-optional` and `node scripts/audit.mjs`. Investigate high or critical alerts and registry failures immediately. Track lower-severity findings in an issue until a compatible fix satisfies the seven-day rule.
+Once on the default branch, the read-only workflow checks the released lockfile on the default branch on Mondays at 06:23 UTC. Dispatch it manually on `develop` to check upcoming changes. Read both JSON logs even on green runs for moderate alerts. Reproduce both checks with pinned pnpm using `node scripts/audit.mjs --prod` and `node scripts/audit.mjs`. Investigate high or critical alerts and registry failures immediately. Track lower-severity findings in an issue until a compatible fix satisfies the seven-day rule.
 
 ## Maintainer review
 

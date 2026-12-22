@@ -22,7 +22,7 @@ jobs:
       - name: Install pinned pnpm
         run: npm install -g --ignore-scripts "$(node -p "require('./package.json').packageManager")"
       - name: Runtime dependencies
-        run: node scripts/audit.mjs --prod --no-optional
+        run: node scripts/audit.mjs --prod
       - name: All dependencies
         if: ${{ !cancelled() }}
         run: node scripts/audit.mjs

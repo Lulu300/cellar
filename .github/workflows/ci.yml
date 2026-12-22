@@ -56,16 +56,17 @@ jobs:
             ${{ runner.os }}-pnpm-
 
       # Install scripts run, unlike in release.yml: esbuild's postinstall checks the native binary
-      # that the build and the tests use. allowBuilds in pnpm-workspace.yaml says which packages
+      # that drizzle-kit, run by check-migrations.mjs, uses. allowBuilds in pnpm-workspace.yaml says which packages
       # may run them.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify the project and the built server
+      # The built server is checked by the e2e job, which builds it anyway.
+      - name: Verify the project
         env:
           # Tag pushes call this workflow from release.yml. Their before value can be all zeros.
           MIGRATION_BASE: ${{ github.event.pull_request.base.sha || (github.ref_type == 'branch' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || 'HEAD^' }}
-        run: pnpm run verify:server
+        run: pnpm run verify:quality
 
   # Same check as release.yml runs before it pushes an image, so that a Dockerfile that builds an
   # image that does not start fails the pull request rather than the release.
@@ -128,13 +129,17 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-
 
-      # Skip install scripts: pnpm build below compiles Paraglide and syncs SvelteKit.
+      # Skip install scripts: pnpm build below compiles Paraglide and syncs SvelteKit, and no
+      # dependency needs one to run the server (better-sqlite3 ships prebuilt binaries).
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      # The journeys run against the built server (playwright.config.ts).
+      # The origin check and the journeys run against the built server (playwright.config.ts).
       - name: Build
         run: pnpm build
+
+      - name: Check the origin and framing headers of the built server
+        run: node scripts/check-origin.mjs
 
       - name: Cache Playwright Chromium headless shell
         id: playwright-cache

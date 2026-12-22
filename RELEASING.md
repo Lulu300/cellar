@@ -2,7 +2,7 @@
 
 Versions follow SemVer and start at 1.0.0, the first public release: a patch version never needs a manual action, a major version is only for an action that concerns every user and without which Cellar does not work, and a conditional action (for your own scripts, for the cron backup mode…) goes in a minor version. In practice, the version after a final release is at least its next minor version (see [Version of develop](#version-of-develop)); a patch version only fixes a release whose images are already published, before `develop` moves on (see [When the workflow fails](#when-the-workflow-fails)).
 
-A release is a git tag. Pushing it runs `.github/workflows/release.yml`. It first runs `.github/workflows/ci.yml` on the tagged commit, its `verify` job (migrations matching `schema.ts`, type-check, lint, tests, translation check, knip, build, and the `ORIGIN` check of the built server), its `image` job (the Docker image must become healthy) and its `e2e` job (the end-to-end journeys), then checks the release, builds the Docker image for amd64 and arm64, each on a runner of that platform, starts each one and waits until it is healthy before pushing it, tags the two as one multi-platform image, and creates the GitHub release. Pushes without a tag publish nothing. `ci.yml` also runs on every pull request and every push to `develop`, without publishing anything.
+A release is a git tag. Pushing it runs `.github/workflows/release.yml`. It first runs `.github/workflows/ci.yml` on the tagged commit, its `verify` job (migrations matching `schema.ts`, type-check, lint, tests, translation check and knip), its `image` job (the Docker image must become healthy) and its `e2e` job (build, the `ORIGIN` and framing-header check of the built server, and the end-to-end journeys), then checks the release, builds the Docker image for amd64 and arm64, each on a runner of that platform, starts each one and waits until it is healthy before pushing it, tags the two as one multi-platform image, and creates the GitHub release. Pushes without a tag publish nothing. `ci.yml` also runs on every pull request and every push to `develop`, without publishing anything.
 
 | Tag           | Tagged on | Docker tags              | GitHub release |
 | ------------- | --------- | ------------------------ | -------------- |
@@ -54,7 +54,7 @@ There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#fin
    ```bash
    node scripts/release.mjs prepare X.Y.Z-rc.N
    ```
-3. Run `pnpm run verify:quality`, the checks CI runs before building, then commit everything as `chore(release): X.Y.Z-rc.N`. The changelog leaves out this commit; with any other message, the release check reports `CHANGELOG.md` as out of date.
+3. Run `pnpm run verify:quality`, the checks of CI's `verify` job, then commit everything as `chore(release): X.Y.Z-rc.N`. The changelog leaves out this commit; with any other message, the release check reports `CHANGELOG.md` as out of date.
 4. Push `develop` and wait for its CI run to pass, its `verify`, `image` and `e2e` jobs all. Then run the check the workflow runs, tag and push the tag:
    ```bash
    git push origin develop

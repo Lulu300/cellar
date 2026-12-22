@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { onDestroy } from 'svelte';
     import { Dialog } from '#lib/components/ui/dialog/index.js';
     import { Button } from '#lib/components/ui/button/index.js';
     import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -274,6 +275,9 @@
             checking = null;
         }
     }
+
+    // Leaving the page gives up the check too: its error would show on the next page.
+    onDestroy(() => (checking = null));
 </script>
 
 <Dialog bind:open={() => open, setOpen}>

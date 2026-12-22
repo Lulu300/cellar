@@ -600,3 +600,37 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await details.getByRole('button', { name: 'Château Cancelled', exact: true }).click();
     await expect(page).toHaveURL(`/wines/${emptyWine.definition.id}`);
 });
+
+test('leave the wine list during a check of the bulk entry, whose failure does not show on the next page', async ({
+    page
+}) => {
+    await logIn(page);
+    await addWine(page, 'Clos Quitté', 1);
+    await openFromMenu(page, 'Cellar', 'Storage');
+    // The name of a section opens its first page
+    await page
+        .getByRole('navigation', { name: 'Menu' })
+        .getByRole('link', { name: 'Cellar', exact: true })
+        .click();
+    const [{ barcode }] = await (await page.request.get('/api/bottles')).json();
+    const leaving = Promise.withResolvers<void>();
+    await page.route('**/api/bottles?barcode=*', async (route) => {
+        await leaving.promise;
+        await route.abort();
+    });
+    const bulk = page.getByRole('dialog', { name: 'Bulk entry' });
+    await page.getByRole('button', { name: 'Bulk entry' }).click();
+    await bulk.getByRole('textbox').fill(barcode);
+    await bulk.getByRole('button', { name: 'Check' }).click();
+    await expect(bulk.getByRole('textbox')).toBeDisabled();
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Storage management' })).toBeVisible();
+    await expect(bulk).toHaveCount(0);
+
+    const failed = page.waitForEvent('requestfailed');
+    leaving.resolve();
+    await failed;
+    // Time for a message to show, not to go: it stays for 5 seconds
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+    expect(await page.getByText('The server could not be reached').count()).toBe(0);
+});

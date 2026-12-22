@@ -2,7 +2,6 @@
     import { onDestroy, untrack } from 'svelte';
     import { enhance } from '$app/forms';
     import { page } from '$app/state';
-    import { errorMessage } from '#lib/api/client.js';
     import { m } from '#lib/paraglide/messages.js';
     import { Button } from '#lib/components/ui/button/index.js';
     import { DialogFooter } from '#lib/components/ui/dialog/index.js';
@@ -12,10 +11,9 @@
     import LongTextarea from '#lib/components/forms/LongTextarea.svelte';
     import SearchableSelect from '#lib/components/forms/SearchableSelect.svelte';
     import { FormAction } from '#lib/components/forms/form-action.svelte.js';
-    import { ImageUploads } from '#lib/components/forms/image-uploads.js';
-    import type { ProducerDTO, ReferencesDTO, UploadedImageDTO } from '#lib/shared/dto.js';
+    import { FormImage } from '#lib/components/forms/form-image.svelte.js';
+    import type { ProducerDTO, ReferencesDTO } from '#lib/shared/dto.js';
     import { producerFromForm, producerSchema } from '#lib/shared/schemas/producer.js';
-    import { toasts } from '#lib/stores/toast.svelte.js';
 
     type Producer = Pick<
         ProducerDTO,
@@ -42,9 +40,6 @@
 
     let countryId = $state(initial?.countryId ?? '');
     let regionId = $state(initial?.regionId ?? '');
-    let imageId = $state(initial?.imageId ?? '');
-    let imageFile = $state<File | null>(null);
-    let previewUrl = $state(untrack(() => (initial?.imageId && imageUrl) || ''));
 
     // The regions of the country chosen; a region chosen first gives its country.
     const regions = $derived(
@@ -60,36 +55,23 @@
         if (regionId && !regions.some((region) => region.id === regionId)) regionId = '';
     });
 
-    const uploads = new ImageUploads();
-    onDestroy(() => uploads.close());
+    const image = new FormImage(
+        initial?.imageId,
+        untrack(() => imageUrl)
+    );
+    onDestroy(() => image.close());
 
     const save = new FormAction<{ producer: ProducerDTO }>({
         read: producerFromForm,
         schema: () => producerSchema,
-        beforeSend: uploadImage,
+        beforeSend: image.upload,
         onSaved: ({ producer }) => {
-            uploads.saved(producer.imageId);
+            image.saved(producer.imageId);
             onSaved(producer);
         },
-        onSettled: () => uploads.endSave()
+        onSettled: () => image.endSave()
     });
     const errors = $derived(save.errors);
-
-    /** Uploads the new photo, whose id the form then sends; false once the server refused it. */
-    async function uploadImage(form: FormData): Promise<boolean> {
-        uploads.startSave();
-        if (!imageFile) return true;
-        let uploaded: UploadedImageDTO;
-        try {
-            uploaded = await uploads.upload(imageFile);
-        } catch (error) {
-            toasts.add(errorMessage(error), 'error', 5000);
-            return false;
-        }
-        [imageId, previewUrl, imageFile] = [uploaded.imageId, uploaded.url, null];
-        form.set('imageId', uploaded.imageId);
-        return true;
-    }
 </script>
 
 <form
@@ -171,9 +153,9 @@
 
     <ImagePicker
         label={m['producers.photo']()}
-        bind:imageId
-        bind:file={imageFile}
-        bind:previewUrl
+        bind:imageId={image.id}
+        bind:file={image.file}
+        bind:previewUrl={image.previewUrl}
     />
 </form>
 

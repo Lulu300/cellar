@@ -1,6 +1,5 @@
 <script lang="ts">
     import { onDestroy, untrack } from 'svelte';
-    import { errorMessage } from '#lib/api/client.js';
     import { enhance } from '$app/forms';
     import { page } from '$app/state';
     import { m } from '#lib/paraglide/messages.js';
@@ -8,12 +7,11 @@
     import { DialogFooter } from '#lib/components/ui/dialog/index.js';
     import { Input } from '#lib/components/ui/input/index.js';
     import SearchableSelect from '#lib/components/forms/SearchableSelect.svelte';
-    import type { ReferencesDTO, SavedDefinitionDTO, UploadedImageDTO } from '#lib/shared/dto.js';
+    import type { ReferencesDTO, SavedDefinitionDTO } from '#lib/shared/dto.js';
     import { wineDefinitionSchema, wineFromForm } from '#lib/shared/schemas/wine.js';
-    import { toasts } from '#lib/stores/toast.svelte.js';
     import { formatInputNumber } from '#lib/utils/format.js';
     import { FormAction } from './form-action.svelte.js';
-    import { ImageUploads } from './image-uploads.js';
+    import { FormImage } from './form-image.svelte.js';
     import FormField from './FormField.svelte';
     import LongTextarea from './LongTextarea.svelte';
     import ImagePicker from './ImagePicker.svelte';
@@ -58,45 +56,27 @@
     let typeId = $state(initial?.typeId ?? '');
     let colorId = $state(initial?.colorId ?? '');
     let classificationId = $state(initial?.classificationId ?? '');
-    let imageId = $state(initial?.imageId ?? '');
-    let imageFile = $state<File | null>(null);
-    let previewUrl = $state(untrack(() => (initial?.imageId && imageUrl) || ''));
 
-    const uploads = new ImageUploads();
-    onDestroy(() => uploads.close());
+    const image = new FormImage(
+        initial?.imageId,
+        untrack(() => imageUrl)
+    );
+    onDestroy(() => image.close());
 
     const save = new FormAction<{ definition: SavedDefinitionDTO }>({
         read: wineFromForm,
         schema: () => wineDefinitionSchema,
-        beforeSend: uploadImage,
+        beforeSend: image.upload,
         onSaved: ({ definition }, submitter) => {
-            uploads.saved(definition.imageId);
+            image.saved(definition.imageId);
             onSaved(
                 definition,
                 firstBottle || (submitter as HTMLButtonElement | null)?.value === 'addBottle'
             );
         },
-        onSettled: () => uploads.endSave()
+        onSettled: () => image.endSave()
     });
     const errors = $derived(save.errors);
-
-    /** Uploads the new image, whose id the form then sends; false once the server refused it. */
-    async function uploadImage(form: FormData): Promise<boolean> {
-        // FormAction runs this once a save starts, and onSettled once it has ended, sent or not
-        uploads.startSave();
-        if (!imageFile) return true;
-        let uploaded: UploadedImageDTO;
-        try {
-            uploaded = await uploads.upload(imageFile);
-        } catch (error) {
-            toasts.add(errorMessage(error), 'error', 5000);
-            return false;
-        }
-        // Stored now: a save that the server refuses sends it again without another upload.
-        [imageId, previewUrl, imageFile] = [uploaded.imageId, uploaded.url, null];
-        form.set('imageId', uploaded.imageId);
-        return true;
-    }
 
     const createProducer = (name: string) => createReference('/api/producers', { name });
     const createType = (name: string) => createReference('/api/wine-types', { name });
@@ -232,7 +212,11 @@
         />
     </FormField>
 
-    <ImagePicker bind:imageId bind:file={imageFile} bind:previewUrl />
+    <ImagePicker
+        bind:imageId={image.id}
+        bind:file={image.file}
+        bind:previewUrl={image.previewUrl}
+    />
 </form>
 
 <DialogFooter class="gap-2">

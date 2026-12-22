@@ -1056,6 +1056,34 @@
         "summary": "The bottles, with their wine",
         "operationId": "getBottles",
         "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "description": "Only the bottles with these ids, and those that `barcode` names.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "barcode",
+            "in": "query",
+            "required": false,
+            "description": "Only the bottles with these full barcodes, capitals included, and those that `id` names.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -4218,6 +4246,37 @@
         ],
         "summary": "The bottles a case holds",
         "operationId": "getStorageCasesIdBottles",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/storage-cases/{id}/inventory": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "The bottles a case holds and the other labels, to count the case",
+        "operationId": "getStorageCasesIdInventory",
         "security": [],
         "parameters": [
           {

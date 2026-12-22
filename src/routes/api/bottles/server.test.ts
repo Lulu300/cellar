@@ -11,6 +11,7 @@ import {
 import { fakeEvent } from '../../../test/event';
 import { failWrites } from '../../../test/failing-write';
 import { insertWineDefinition } from '../../../test/wine';
+import { MAX_BOTTLES_PER_LOOKUP } from '#lib/shared/bottle-lookup.js';
 import { formatBarcodeRange } from '#lib/shared/barcode.js';
 import { GET, PATCH, POST } from './+server';
 
@@ -635,5 +636,48 @@ describe('GET /api/bottles', () => {
             origin: null,
             definition: { id: definitionId, name: 'Château Margaux', type: 'Still', color: 'Red' }
         });
+    });
+
+    const list = (query = '') =>
+        GET(fakeEvent<Event>({ path: `/api/bottles${query}`, routeId: '/api/bottles' }));
+
+    it('gives only the bottles named by id or barcode, a consumed one too, as the whole list does', async () => {
+        const { bottles } = await (
+            await post({ definitionId, formatId: 'bottle', quantity: 3 })
+        ).json();
+        const [first, drunk] = bottles.map(({ id }: { id: string }) => id);
+        await patch({ ids: [drunk], changes: { availability: 'consumed', barcode: 'Old & 1' } });
+
+        const all: { id: string }[] = await (await list()).json();
+        const named = await (
+            await list(
+                `?id=${first}&barcode=Old%20%26%201&barcode=old%20%26%201&id=gone&id=${first}`
+            )
+        ).json();
+
+        expect(all.length).toBeGreaterThan(2);
+        expect(named).toHaveLength(2);
+        expect(named).toEqual(
+            expect.arrayContaining(all.filter(({ id }) => id === first || id === drunk))
+        );
+        expect(await (await list('?id=gone')).json()).toEqual([]);
+    });
+
+    it('refuses an empty or too long value, and more values than the limit', async () => {
+        const many = (key: string, count: number) =>
+            '?' + Array.from({ length: count }, () => `${key}=a`).join('&');
+        for (const query of [
+            '?id=',
+            '?barcode=%20',
+            `?id=${'a'.repeat(101)}`,
+            `?barcode=${'a'.repeat(1001)}`,
+            many('id', MAX_BOTTLES_PER_LOOKUP + 1),
+            many('barcode', MAX_BOTTLES_PER_LOOKUP + 1)
+        ]) {
+            const response = await list(query);
+            expect(response.status).toBe(422);
+            expect((await response.json()).error.code).toBe('invalid_body');
+        }
+        expect((await list(many('id', MAX_BOTTLES_PER_LOOKUP))).status).toBe(200);
     });
 });

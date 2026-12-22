@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import { storedBarcode } from '#lib/shared/barcode.js';
+import { MAX_BOTTLES_PER_LOOKUP } from '#lib/shared/bottle-lookup.js';
 import { id, longText, optionalDate, optionalId } from './common.js';
 import { formNumbers, formTexts } from './form.js';
 
@@ -110,6 +111,12 @@ export const bulkBottleChangesSchema = z
 
 /** The body of a PATCH of several bottles, as the client sends it. */
 export type BulkBottleChangesBody = z.input<typeof bulkBottleChangesSchema>;
+
+/** The query of GET /api/bottles, which names the bottles to give by their id or full barcode. */
+export const bottleLookupQuery = z.object({
+    id: z.array(id).max(MAX_BOTTLES_PER_LOOKUP),
+    barcode: z.array(z.string().trim().min(1).max(BARCODE_MAX_LENGTH)).max(MAX_BOTTLES_PER_LOOKUP)
+});
 
 /** The largest number of bottles one request creates, each with its own row and barcode. */
 const MAX_BOTTLES_PER_REQUEST = 100;

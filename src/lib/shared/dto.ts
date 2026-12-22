@@ -30,6 +30,7 @@ import type {
     getWineShortages,
     listBottlesNotConsumed,
     listBottlesToDrink,
+    caseInventory,
     listBottlesWithDefinitions,
     WineBottleWithFormat
 } from '#lib/server/features/bottles/service.js';
@@ -120,6 +121,9 @@ export type ListedBottleDTO = WineGroupDTO['bottles'][number];
 
 /** GET /api/bottles: a bottle with its wine, format, case and origin. */
 export type BottleWithDefinitionDTO = ReturnType<typeof listBottlesWithDefinitions>[number];
+
+/** GET /api/storage-cases/{id}/inventory: the bottles of a case and the other labels. */
+export type CaseInventoryDTO = ReturnType<typeof caseInventory>;
 
 /** The counters and preview of /wines. */
 export type DrinkSoonDTO = ReturnType<typeof drinkSoon>;

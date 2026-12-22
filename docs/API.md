@@ -267,6 +267,7 @@ request needs one.
 | DELETE | `/api/storage-cases/{id}`                | yes                      |
 | GET    | `/api/storage-cases/{id}/bottles`        | no                       |
 | GET    | `/api/storage-cases/{id}/capacity`       | no                       |
+| GET    | `/api/storage-cases/{id}/inventory`      | no                       |
 | GET    | `/api/storage-containers`                | no                       |
 | POST   | `/api/storage-containers`                | yes                      |
 | DELETE | `/api/storage-containers/{id}`           | yes                      |
@@ -911,9 +912,13 @@ A bottle in an answer has every field above, all present (`null` when empty), pl
 
 ### `GET /api/bottles`
 
-Lists every bottle, whatever its availability, with its wine, format, case and origin.
+Lists every bottle, whatever its availability, with its wine, format, case and origin, or only the
+bottles that the query names.
 
 - **Session:** not needed.
+- **Query:** `id` and `barcode` (the full code, capitals included), both optional: only the bottles
+  that have one of them. Repeat them for several bottles, 50 of each at most:
+  `?barcode=CELLAR0001&barcode=CELLAR0002`. One that no bottle has is left out of the answer.
 - **Body:** none.
 - **Response:** `200` with an array of bottles, in no particular order. Each has its
   [bottle fields](#bottle-fields), and:
@@ -924,7 +929,8 @@ Lists every bottle, whatever its availability, with its wine, format, case and o
     the names `type`, `color` and `classification`, and `colorHex` (the colour value of its color),
     but not its location;
   - `origin`: `{ "id", "name", "createdAt" }`, or `null`.
-- **Errors:** none besides the common ones.
+- **Errors:** `422 invalid_body` for an empty `id` or `barcode`, one of more than 100 or 1,000
+  characters, or more than 50 of either.
 
 ```json
 [
@@ -1817,6 +1823,40 @@ and is not listed.
   [`GET /api/bottles`](#get-apibottles) gives it, with its `definition`, `storageCase` and `origin`.
   An empty case gives `[]`.
 - **Errors:** `404 not_found` when the case does not exist.
+
+### `GET /api/storage-cases/{id}/inventory`
+
+Gives what counting the bottles of a case takes, in one answer: the bottles that the case holds, and
+the label of every other bottle, whatever its availability, to recognise any code scanned. The app
+loads it to count a case.
+
+- **Session:** not needed.
+- **Body:** none.
+- **Response:** `200` with:
+  - `bottles`: the bottles of the case, as
+    [`GET /api/storage-cases/{id}/bottles`](#get-apistorage-casesidbottles) lists them;
+  - `labels`: the other bottles that have a barcode, in no particular order. To stay small with
+    thousands of bottles, each is an array: `barcode`, the last 4 characters of its
+    `id`, `vintage` (or `null`), the position of
+    its wine in `wines`, the name of its format, the position of its case in `cases` (or `null`), and
+    its `availability`. Positions start at 0. A bottle out of the cellar or drunk gives the case it
+    keeps, even when it is the case counted. [`GET /api/bottles?barcode=…`](#get-apibottles) gives
+    the bottle in full;
+  - `wines`: the wines of these labels, each with its `name`, `producer` (or `null`) and `color`;
+  - `cases`: the cases of these labels, each with its `id` and `name`.
+- **Errors:** `404 not_found` when the case does not exist.
+
+```json
+{
+  "bottles": [],
+  "labels": [
+    ["CELLAR0001", "8522", 2015, 0, "Bottle", 0, "available"],
+    ["CELLAR0002", "6f10", null, 0, "Bottle", null, "consumed"]
+  ],
+  "wines": [{ "name": "Château Margaux", "producer": null, "color": "Red" }],
+  "cases": [{ "id": "5da8a7f8-…", "name": "A1" }]
+}
+```
 
 ### `GET /api/storage-cases/{id}/capacity`
 

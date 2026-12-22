@@ -30,6 +30,7 @@ import {
     labelRangeSchema,
     labelSheetSchema
 } from '#lib/shared/schemas/label.js';
+import { MAX_BOTTLES_PER_LOOKUP } from '#lib/shared/bottle-lookup.js';
 import { producerMergeSchema, producerSchema } from '#lib/shared/schemas/producer.js';
 import { namedSchema, wineColorBodySchema } from '#lib/shared/schemas/reference.js';
 import { containerSchema, newContainerSchema } from '#lib/shared/schemas/storage.js';
@@ -76,6 +77,8 @@ const tags = {
 interface Parameter {
     name: string;
     required?: boolean;
+    /** How many times the request may give it, once when left out. */
+    repeated?: number;
     description: string;
 }
 
@@ -217,7 +220,24 @@ const operations: Record<string, Operation> = {
         answers: ok
     },
 
-    'GET /api/bottles': { tag: 'bottles', summary: 'The bottles, with their wine', answers: ok },
+    'GET /api/bottles': {
+        tag: 'bottles',
+        summary: 'The bottles, with their wine',
+        query: [
+            {
+                name: 'id',
+                repeated: MAX_BOTTLES_PER_LOOKUP,
+                description: 'Only the bottles with these ids, and those that `barcode` names.'
+            },
+            {
+                name: 'barcode',
+                repeated: MAX_BOTTLES_PER_LOOKUP,
+                description:
+                    'Only the bottles with these full barcodes, capitals included, and those that `id` names.'
+            }
+        ],
+        answers: ok
+    },
     'POST /api/bottles': {
         tag: 'bottles',
         summary: 'Adds bottles of a wine',
@@ -372,6 +392,11 @@ const operations: Record<string, Operation> = {
     'GET /api/storage-cases/[id]/bottles': {
         tag: 'storage',
         summary: 'The bottles a case holds',
+        answers: ok
+    },
+    'GET /api/storage-cases/[id]/inventory': {
+        tag: 'storage',
+        summary: 'The bottles a case holds and the other labels, to count the case',
         answers: ok
     },
     'GET /api/storage-cases/[id]/capacity': {
@@ -681,13 +706,17 @@ function operationObject(method: string, routeId: string, operation: Operation) 
         required: true,
         schema: { type: 'string' }
     }));
-    const queryParameters = (operation.query ?? []).map(({ name, required, description }) => ({
-        name,
-        in: 'query',
-        required: required ?? false,
-        description,
-        schema: { type: 'string' }
-    }));
+    const queryParameters = (operation.query ?? []).map(
+        ({ name, required, repeated, description }) => ({
+            name,
+            in: 'query',
+            required: required ?? false,
+            description,
+            schema: repeated
+                ? { type: 'array', items: { type: 'string' }, maxItems: repeated }
+                : { type: 'string' }
+        })
+    );
     const parameters = [...pathParameters, ...queryParameters];
     const body = operation.body && Object.entries(operation.body);
     return {

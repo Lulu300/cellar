@@ -308,10 +308,16 @@ test('add a container on the storage page, put bottles in its cases, move three 
 
     // Read a label from the neighbouring case without assuming the next automatic number.
     const inRack1 = async () => {
-        const list: { barcode: string; storageCase: { name: string } | null }[] = await (
-            await page.request.get('/api/bottles')
-        ).json();
-        return list.filter((b) => b.storageCase?.name === 'Rack1');
+        const list: {
+            id: string;
+            barcode: string;
+            availability: string;
+            storageCase: { name: string } | null;
+        }[] = await (await page.request.get('/api/bottles')).json();
+        // A consumed bottle keeps its case without being there.
+        return list.filter(
+            (b) => b.storageCase?.name === 'Rack1' && b.availability === 'available'
+        );
     };
     const [{ barcode }] = await inRack1();
     await rack2.getByRole('button', { name: 'Count this case' }).click();
@@ -337,4 +343,48 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await expect(count).toContainText('Expected bottles found · 2/5');
     await expect(count).toContainText('Unknown codes (1)');
     expect(await inRack1()).toHaveLength(4);
+
+    // Another person drinks a bottle between its scan and its move: the count says so, moves
+    // nothing and keeps its readings.
+    const [drunk] = await inRack1();
+    await reader.fill(drunk.barcode);
+    await reader.press('Enter');
+    await expect(correct).toBeVisible();
+    const elsewhere = await page.request.patch('/api/bottles', {
+        headers: { origin: new URL(page.url()).origin },
+        data: { ids: [drunk.id], changes: { availability: 'consumed' } }
+    });
+    expect(elsewhere.ok()).toBe(true);
+    await correct.click();
+    await expect(count.getByRole('alert')).toContainText('This bottle changed');
+    await expect(caseMove).toBeHidden();
+    await expect(count).toContainText('Unexpected bottles (1)');
+    await expect(correct).toBeHidden();
+    await expect(count).toContainText('Expected bottles found · 2/5');
+    await expect(count).toContainText('Unknown codes (1)');
+
+    // Another person deletes the case being counted: its count closes and says why.
+    await page.keyboard.press('Escape');
+    await expect(count).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(rack2).toBeHidden();
+    await page.getByRole('button', { name: 'Rack3: 0 of 2 bottles' }).click();
+    const rack3 = page.getByRole('dialog', { name: 'Rack3', exact: true });
+    await rack3.getByRole('button', { name: 'Count this case' }).click();
+    const emptyCount = page.getByRole('dialog', { name: 'Inventory · Rack3' });
+    const [neighbour] = await inRack1();
+    await emptyCount.getByRole('textbox', { name: 'Barcode' }).fill(neighbour.barcode);
+    await page.keyboard.press('Enter');
+    const cases: { id: string; name: string }[] = await (
+        await page.request.get('/api/storage-cases')
+    ).json();
+    const deleted = await page.request.delete(
+        `/api/storage-cases/${cases.find((c) => c.name === 'Rack3')!.id}`,
+        { headers: { origin: new URL(page.url()).origin } }
+    );
+    expect(deleted.ok()).toBe(true);
+    await emptyCount.getByRole('button', { name: 'Move to Rack3…' }).click();
+    await expect(page.getByText('This case was deleted, the count was closed.')).toBeVisible();
+    await expect(emptyCount).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Rack3/ })).toBeHidden();
 });

@@ -207,6 +207,14 @@ export function listBottlesWithDefinitions(definitionId?: string) {
         .map(toBottleWithDefinition);
 }
 
+/** The bottles with one of these ids or exact barcodes, consumed ones too, found by the indexes. */
+export function findBottlesWithDefinitions(ids: string[], barcodes: string[]) {
+    return bottlesWithDefinitions()
+        .where(or(inArray(wineBottles.id, ids), inArray(wineBottles.barcode, barcodes)))
+        .all()
+        .map(toBottleWithDefinition);
+}
+
 const heldInCase = (caseId: string) =>
     and(
         eq(wineBottles.storageCaseId, caseId),
@@ -219,6 +227,44 @@ const heldInCase = (caseId: string) =>
  */
 export function listBottlesInCase(caseId: string) {
     return bottlesWithDefinitions().where(heldInCase(caseId)).all().map(toBottleWithDefinition);
+}
+
+/**
+ * What a count of the case shows of the labelled bottles that it does not hold, drunk ones
+ * included: listBottlesInCase gives those it holds.
+ */
+export function listLabelsOutsideCase(caseId: string) {
+    return db
+        .select({
+            id: wineBottles.id,
+            barcode: sql<string>`${wineBottles.barcode}`,
+            vintage: wineBottles.vintage,
+            availability: wineBottles.availability,
+            storageCaseId: wineBottles.storageCaseId,
+            caseName: storageCases.name,
+            format: wineFormats.name,
+            definitionId: wineBottles.definitionId,
+            wine: wineDefinitions.name,
+            producer: producers.name,
+            color: wineColors.color
+        })
+        .from(wineBottles)
+        .innerJoin(wineFormats, eq(wineBottles.formatId, wineFormats.id))
+        .innerJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
+        .innerJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
+        .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
+        .leftJoin(storageCases, eq(wineBottles.storageCaseId, storageCases.id))
+        .where(
+            and(
+                isNotNull(wineBottles.barcode),
+                or(
+                    isNull(wineBottles.storageCaseId),
+                    ne(wineBottles.storageCaseId, caseId),
+                    ne(wineBottles.availability, BottleAvailability.AVAILABLE)
+                )
+            )
+        )
+        .all();
 }
 
 /**

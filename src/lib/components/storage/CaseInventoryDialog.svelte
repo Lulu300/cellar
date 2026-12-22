@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount, tick, untrack } from 'svelte';
     import { Camera, X } from '@lucide/svelte';
-    import { request } from '#lib/api/client.js';
+    import { ApiError, request } from '#lib/api/client.js';
     import QrScannerDialog from '#lib/components/barcode/QrScannerDialog.svelte';
     import { availabilityLabel } from '#lib/components/bottles/availability.js';
     import { whenLoggedIn } from '#lib/components/bottles/bottle-dialogs.svelte.js';
@@ -14,10 +14,8 @@
     import { Label } from '#lib/components/ui/label/index.js';
     import { m } from '#lib/paraglide/messages.js';
     import { BottleAvailability } from '#lib/shared/bottle-availability.js';
-    import type { BottleWithDefinitionDTO, Jsonified } from '#lib/shared/dto.js';
-    import { CaseInventory } from './case-inventory.svelte.js';
-
-    type Bottle = Jsonified<BottleWithDefinitionDTO>;
+    import { toasts } from '#lib/stores/toast.svelte.js';
+    import { CaseInventory, type CountedBottle } from './case-inventory.svelte.js';
 
     let {
         storageCase,
@@ -33,7 +31,10 @@
 
     const id = $props.id();
     const name = $derived(caseNames.get(storageCase.id) ?? storageCase.name);
-    const inventory = new CaseInventory<Bottle>(untrack(() => storageCase.id));
+    const inventory = new CaseInventory(
+        untrack(() => storageCase.id),
+        request
+    );
     const results = $derived(inventory.results);
     const progress = $derived(
         m['storage.inventory_progress']({
@@ -48,23 +49,29 @@
     let code = $state('');
     let input = $state<HTMLInputElement | null>(null);
     let scanning = $state(false);
-    let moving = $state.raw<Bottle | null>(null);
+    let moving = $state.raw<Awaited<ReturnType<typeof inventory.recheck>>>(null);
     let last = $state('');
 
-    // Include old labels too: a consumed bottle is a known discrepancy, not an unknown code.
-    async function load() {
+    async function load(read = () => inventory.load()) {
         loading = true;
         error = '';
         changed = false;
         try {
-            inventory.refresh(await request<Bottle[]>('/api/bottles'));
-        } catch {
+            await read();
+        } catch (cause) {
             error = m['storage.failed_to_load_bottles']();
+            // The case was deleted during the count: the page then closes it.
+            if (cause instanceof ApiError && cause.code === 'not_found') {
+                toasts.add(m['storage.inventory_case_deleted'](), 'error');
+                await onChanged();
+            }
         } finally {
             loading = false;
         }
     }
-    onMount(load);
+    onMount(() => {
+        void load();
+    });
 
     function scan(value: string) {
         inventory.scan(value);
@@ -88,22 +95,16 @@
             : '';
     });
 
-    async function reviewMove(bottle: Bottle) {
-        // A second person may already have corrected the location during the count.
-        await load();
+    async function reviewMove(bottle: CountedBottle) {
+        let current: typeof moving = null;
+        await load(async () => {
+            current = await inventory.recheck(bottle);
+        });
         if (error) return;
-        const current = results.unexpected.find(({ id }) => id === bottle.id);
-        if (
-            !current ||
-            current.storageCaseId !== bottle.storageCaseId ||
-            current.availability !== bottle.availability ||
-            current.barcode !== bottle.barcode
-        ) {
-            changed = true;
-            await onChanged();
-            return;
-        }
         moving = current;
+        if (moving) return;
+        changed = true;
+        await onChanged();
     }
 
     async function reload() {
@@ -112,7 +113,7 @@
     }
 
     // A checked row changes lists. Keep keyboard focus in the list being counted.
-    async function toggle(bottles: Bottle[], index: number) {
+    async function toggle(bottles: CountedBottle[], index: number) {
         const bottle = bottles[index];
         const next = bottles[index + 1] ?? bottles[index - 1] ?? bottle;
         inventory.toggle(bottle);
@@ -121,7 +122,7 @@
         document.getElementById(id + next.id)?.focus();
     }
 
-    function location(bottle: Bottle) {
+    function location(bottle: CountedBottle) {
         if (bottle.availability !== BottleAvailability.AVAILABLE)
             return availabilityLabel(bottle.availability);
         const place = bottle.storageCase;
@@ -129,7 +130,7 @@
     }
 </script>
 
-{#snippet details(bottle: Bottle)}
+{#snippet details(bottle: CountedBottle)}
     <span class="block font-medium">{bottleName(bottle)}</span>
     <span class="block text-xs text-muted-foreground">
         {[
@@ -137,7 +138,7 @@
             bottle.definition.color,
             bottle.format,
             bottle.barcode ||
-                [m['storage.without_barcode'](), '#' + bottle.id.slice(0, 8)].join(' · ')
+                [m['storage.without_barcode'](), '#' + bottle.id?.slice(0, 8)].join(' · ')
         ]
             .filter(Boolean)
             .join(' · ')}
@@ -183,7 +184,7 @@
                 <p role="status">{m['storage.loading_bottles']()}</p>
             {:else if error}
                 <p role="alert" class="text-destructive">{error}</p>
-                <Button variant="outline" onclick={load}>{m['common.retry']()}</Button>
+                <Button variant="outline" onclick={() => load()}>{m['common.retry']()}</Button>
             {:else}
                 {#if changed}
                     <p role="alert" class="text-destructive">{m['storage.inventory_changed']()}</p>
@@ -219,7 +220,7 @@
                         <h3 class="font-semibold">
                             {m['storage.inventory_unexpected']()} ({results.unexpected.length})
                         </h3>
-                        {#each results.unexpected as bottle (bottle.id)}
+                        {#each results.unexpected as bottle (bottle.id ?? bottle.barcode)}
                             <div class="py-2 space-y-1">
                                 <div class="flex gap-2 items-center">
                                     <div class="flex-1 min-w-0">

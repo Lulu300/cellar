@@ -451,6 +451,7 @@
   "storage.inventory_keep_one": "Garder une seule lecture de {code}",
   "storage.inventory_move": "Déplacer vers {name}…",
   "storage.inventory_changed": "Cette bouteille a changé. Vérifiez le relevé actualisé avant de la déplacer.",
+  "storage.inventory_case_deleted": "Cette case a été supprimée, l’inventaire est fermé.",
   "storage.add_container": "Ajouter un conteneur",
   "storage.containers_as_rows": "Conteneurs en lignes",
   "storage.containers_as_columns": "Conteneurs en colonnes",

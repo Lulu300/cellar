@@ -44,6 +44,7 @@ import {
     deleteBottle,
     deleteBottles,
     findBottles,
+    findBottlesWithDefinitions,
     formatName,
     insertBottle,
     listAvailableBottlesWithDrinkingDates,
@@ -53,6 +54,7 @@ import {
     listBottlesWithDefinitions,
     listBottlesWithoutDefinitions,
     listCaseDrinkingDates,
+    listLabelsOutsideCase,
     updateBottle,
     winesBelowTarget
 } from './repository';
@@ -64,6 +66,7 @@ export {
     bottlesMatchingBarcode,
     countBottlesByAvailability,
     countWineShortages,
+    findBottlesWithDefinitions,
     listCaseDrinkingDates,
     listBottlesForAdmin,
     listBottlesNotConsumed,
@@ -340,6 +343,57 @@ export function listAdminBottlePage(
 export function listCaseBottles(caseId: string) {
     existingCase(caseId);
     return listBottlesInCase(caseId);
+}
+
+/** Enough of an id to notice that a barcode, which names one bottle, went to another. */
+const ID_END_LENGTH = 4;
+
+/** The rows of a table that others refer to by position, each once. */
+function sharedRows<Row>() {
+    const rows: Row[] = [];
+    const positions = new Map<string, number>();
+    return {
+        rows,
+        position(id: string, row: Row): number {
+            const known = positions.get(id);
+            if (known !== undefined) return known;
+            positions.set(id, rows.length);
+            return rows.push(row) - 1;
+        }
+    };
+}
+
+/**
+ * What counting the case takes: the bottles it holds, as listCaseBottles gives them, and every
+ * other label of the cellar, those of drunk bottles too, so that each scan is recognised without
+ * another request. There can be thousands of labels: each is a row of values, which gives its wine
+ * and its case by their position in `wines` and `cases`. Of its id, only the end: random, whole ids
+ * would be most of the compressed answer. Throws a NotFoundError for an unknown case.
+ */
+export function caseInventory(caseId: string) {
+    const bottles = listCaseBottles(caseId);
+    const wines = sharedRows<{ name: string; producer: string | null; color: string }>();
+    const cases = sharedRows<{ id: string; name: string }>();
+    const labels = listLabelsOutsideCase(caseId).map(
+        ({ id, barcode, vintage, format, availability, storageCaseId, caseName, ...bottle }) => {
+            const { definitionId, wine: name, producer, color } = bottle;
+            const wine = wines.position(definitionId, { name, producer, color });
+            const place =
+                storageCaseId === null
+                    ? null
+                    : cases.position(storageCaseId, { id: storageCaseId, name: caseName! });
+            return [
+                barcode,
+                id.slice(-ID_END_LENGTH),
+                vintage,
+                wine,
+                format,
+                place,
+                availability
+            ] as const;
+        }
+    );
+    return { bottles, wines: wines.rows, cases: cases.rows, labels };
 }
 
 /**

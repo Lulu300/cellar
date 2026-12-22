@@ -451,6 +451,7 @@
   "storage.inventory_keep_one": "Keep one reading of {code}",
   "storage.inventory_move": "Move to {name}…",
   "storage.inventory_changed": "This bottle changed. Review the updated count before moving it.",
+  "storage.inventory_case_deleted": "This case was deleted, the count was closed.",
   "storage.add_container": "Add container",
   "storage.containers_as_rows": "Containers as rows",
   "storage.containers_as_columns": "Containers as columns",

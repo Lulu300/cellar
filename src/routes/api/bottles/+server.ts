@@ -1,14 +1,30 @@
 import type { RequestHandler } from './$types';
 import {
     createBottles,
+    findBottlesWithDefinitions,
     listBottlesWithDefinitions,
     updateBottles
 } from '#lib/server/features/bottles/service.js';
-import { parseBody } from '#lib/server/http/body.js';
+import { parseBody, parseWith } from '#lib/server/http/body.js';
 import { apiHandler } from '#lib/server/http/handler.js';
-import { bulkBottleChangesSchema, newBottlesSchema } from '#lib/shared/schemas/bottle.js';
+import {
+    bottleLookupQuery,
+    bulkBottleChangesSchema,
+    newBottlesSchema
+} from '#lib/shared/schemas/bottle.js';
 
-export const GET: RequestHandler = apiHandler(() => Response.json(listBottlesWithDefinitions()));
+// Every bottle, or only those that the query names
+export const GET: RequestHandler = apiHandler(({ url }) => {
+    const { id, barcode } = parseWith(bottleLookupQuery, {
+        id: url.searchParams.getAll('id'),
+        barcode: url.searchParams.getAll('barcode')
+    });
+    return Response.json(
+        id.length + barcode.length > 0
+            ? findBottlesWithDefinitions(id, barcode)
+            : listBottlesWithDefinitions()
+    );
+});
 
 // 409 (CaseFullError) when the case has no room for them
 export const POST: RequestHandler = apiHandler(async ({ request }) => {

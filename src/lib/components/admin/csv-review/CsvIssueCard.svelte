@@ -46,6 +46,10 @@
                 return issue.wines?.some((wine) => sameWine(wine.wine, answer.wine))
                     ? 'wine'
                     : 'other-wine';
+            // A bottle already in the cellar, imported anyway: the dialog shows it as a checkbox.
+            case 'import':
+            case undefined:
+                return undefined;
         }
     }
 

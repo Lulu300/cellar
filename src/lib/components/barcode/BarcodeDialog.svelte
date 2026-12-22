@@ -46,9 +46,9 @@
         let cancelled = false;
         // A failure leaves the canvas blank: the barcode below still shows the value.
         void import('qrcode')
-            .then(({ default: QRCode }) => {
+            .then(async ({ default: QRCode }) => {
                 if (!cancelled) {
-                    return QRCode.toCanvas(canvas, value, { width: 300, margin: 2 });
+                    await QRCode.toCanvas(canvas, value, { width: 300, margin: 2 });
                 }
             })
             .catch(() => {});

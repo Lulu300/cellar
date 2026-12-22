@@ -190,21 +190,24 @@
                 {#snippet useControls()}
                     {#if issue.close && issue.close.length > 0}
                         <div class="flex flex-wrap items-center gap-1">
-                            <span class="text-xs text-muted-foreground"
-                                >{m['admin.csv_review_close_names']()}</span
-                            >
+                            <span class="text-xs text-muted-foreground">
+                                {m['admin.csv_review_close_names']()}
+                            </span>
                             {#each issue.close as close (close)}
                                 <Button
                                     size="sm"
                                     variant="outline"
                                     class="h-7"
-                                    onclick={() => useName(close)}>{close}</Button
+                                    onclick={() => useName(close)}
                                 >
+                                    {close}
+                                </Button>
                             {/each}
                         </div>
                     {/if}
-                    <label for="{uid}-use-list" class="sr-only">{m['admin.csv_review_use']()}</label
-                    >
+                    <label for="{uid}-use-list" class="sr-only">
+                        {m['admin.csv_review_use']()}
+                    </label>
                     <SearchableSelect
                         id="{uid}-use-list"
                         options={targetOptions}
@@ -223,9 +226,9 @@
                         aria-label={m['admin.csv_review_create']()}
                     />
                     {#if issue.parentTarget && parentOptions}
-                        <label for="{uid}-parent" class="block text-xs text-muted-foreground"
-                            >{PARENT_LABELS[issue.parentTarget]?.()}</label
-                        >
+                        <label for="{uid}-parent" class="block text-xs text-muted-foreground">
+                            {PARENT_LABELS[issue.parentTarget]?.()}
+                        </label>
                         <SearchableSelect
                             id="{uid}-parent"
                             options={parentOptions}
@@ -258,20 +261,20 @@
                         class="mt-1"
                     />
                     <label for={id} class="min-w-0 space-y-0.5">
-                        <span class="block font-medium [overflow-wrap:anywhere]"
-                            >{wineLabel(wine)}</span
-                        >
-                        <span class="block text-xs text-muted-foreground [overflow-wrap:anywhere]"
-                            >{wineDetails(wine)}</span
-                        >
+                        <span class="block font-medium [overflow-wrap:anywhere]">
+                            {wineLabel(wine)}
+                        </span>
+                        <span class="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                            {wineDetails(wine)}
+                        </span>
                     </label>
                 </div>
             {/each}
             {#if review.wines.length > 0}
                 {#snippet otherWineControls()}
-                    <label for="{uid}-wine-list" class="sr-only"
-                        >{m['admin.csv_review_other_wine']()}</label
-                    >
+                    <label for="{uid}-wine-list" class="sr-only">
+                        {m['admin.csv_review_other_wine']()}
+                    </label>
                     <SearchableSelect
                         id="{uid}-wine-list"
                         options={wineOptions}

@@ -157,11 +157,9 @@
                     <Label>{container ? m['storage.cases']() : m['storage.case_names']()}</Label>
                     <p class="text-sm text-muted-foreground">
                         {m['storage.case_format_note']()}
-                        <strong
-                            >{draft.name || m['storage.container']()}[{m[
-                                'storage.case_name'
-                            ]()}]</strong
-                        >
+                        <strong>
+                            {draft.name || m['storage.container']()}[{m['storage.case_name']()}]
+                        </strong>
                     </p>
                     {#if container}
                         <p class="text-sm text-muted-foreground mt-1">

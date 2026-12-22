@@ -114,14 +114,15 @@
                                 bind:checked={form.autoBackupEnabled}
                                 class="rounded border-input"
                             />
-                            <Label for="auto-backup-enabled"
-                                >{m['admin.enable_auto_backup']()}</Label
-                            >
+                            <Label for="auto-backup-enabled">
+                                {m['admin.enable_auto_backup']()}
+                            </Label>
                         </div>
 
                         <div class="space-y-2">
-                            <Label for="backup-interval">{m['admin.backup_interval_hours']()}</Label
-                            >
+                            <Label for="backup-interval">
+                                {m['admin.backup_interval_hours']()}
+                            </Label>
                             <Input
                                 id="backup-interval"
                                 type="number"
@@ -163,9 +164,9 @@
                                     disabled={!form.autoBackupEnabled}
                                     class="rounded border-input"
                                 />
-                                <Label for="auto-export-include-images"
-                                    >{m['admin.auto_export_include_images']()}</Label
-                                >
+                                <Label for="auto-export-include-images">
+                                    {m['admin.auto_export_include_images']()}
+                                </Label>
                             </div>
                             <p class="text-xs text-muted-foreground">
                                 {m['admin.auto_export_include_images_help']()}
@@ -196,8 +197,9 @@
                                     </p>
                                     <code
                                         class="block select-all break-all rounded bg-muted p-2 text-xs"
-                                        >{cronCommand}</code
                                     >
+                                        {cronCommand}
+                                    </code>
                                 {:else}
                                     <p class="text-xs">
                                         {hasBackupToken

@@ -68,9 +68,9 @@
 <div class="space-y-2">
     <Label for="page-format">{m['barcode.page_format']()}</Label>
     <Select.Root type="single" bind:value={options.layout.pageFormat}>
-        <Select.Trigger id="page-format" class="w-full h-10"
-            >{pageFormatName(options.layout.pageFormat)}</Select.Trigger
-        >
+        <Select.Trigger id="page-format" class="w-full h-10">
+            {pageFormatName(options.layout.pageFormat)}
+        </Select.Trigger>
         <Select.Content>
             {#each PAGE_FORMATS as format (format)}
                 <Select.Item value={format} label={pageFormatName(format)}>

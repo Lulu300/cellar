@@ -126,8 +126,10 @@
                                     href={websiteUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    class="text-primary-text underline">{producer.website}</a
+                                    class="text-primary-text underline"
                                 >
+                                    {producer.website}
+                                </a>
                             {:else}
                                 {producer.website}
                             {/if}
@@ -135,16 +137,17 @@
                     {/if}
                     {#if producer.contact}
                         <div>
-                            <strong>{m['common.label']({ label: m['producers.contact']() })}</strong
-                            >
+                            <strong>
+                                {m['common.label']({ label: m['producers.contact']() })}
+                            </strong>
                             <p class="mt-1 whitespace-pre-line">{producer.contact}</p>
                         </div>
                     {/if}
                     {#if producer.description}
                         <div>
-                            <strong
-                                >{m['common.label']({ label: m['common.description']() })}</strong
-                            >
+                            <strong>
+                                {m['common.label']({ label: m['common.description']() })}
+                            </strong>
                             <p class="mt-1 whitespace-pre-line">{producer.description}</p>
                         </div>
                     {/if}
@@ -173,9 +176,9 @@
                     <Table.Header>
                         <Table.Row>
                             <Table.Head class="ps-6">{m['common.wine']()}</Table.Head>
-                            <Table.Head class="hidden sm:table-cell"
-                                >{m['common.appellation']()}</Table.Head
-                            >
+                            <Table.Head class="hidden sm:table-cell">
+                                {m['common.appellation']()}
+                            </Table.Head>
                             <Table.Head class="text-end">{m['common.in_cellar']()}</Table.Head>
                             <Table.Head class="pe-6 text-end">{m['producers.drunk']()}</Table.Head>
                         </Table.Row>
@@ -204,17 +207,18 @@
                                             </div>
                                         {/if}
                                         <div class="space-y-1 [overflow-wrap:anywhere]">
-                                            <a href="/wines/{wine.id}" class={nameLink}
-                                                >{wine.name}</a
-                                            >
+                                            <a href="/wines/{wine.id}" class={nameLink}>
+                                                {wine.name}
+                                            </a>
                                             <p class="text-xs text-muted-foreground">
                                                 <WineColorBadge
                                                     name={wine.color}
                                                     hex={wine.colorHex}
                                                     class="me-1 text-xs"
                                                 />
-                                                <span class="sm:hidden">{wine.appellationName}</span
-                                                >
+                                                <span class="sm:hidden">
+                                                    {wine.appellationName}
+                                                </span>
                                             </p>
                                         </div>
                                     </div>
@@ -225,12 +229,12 @@
                                         {wine.regionName}, {wine.countryName}
                                     </p>
                                 </Table.Cell>
-                                <Table.Cell class="text-end tabular-nums"
-                                    >{wine.bottleCount}</Table.Cell
-                                >
-                                <Table.Cell class="pe-6 text-end tabular-nums"
-                                    >{wine.consumedCount}</Table.Cell
-                                >
+                                <Table.Cell class="text-end tabular-nums">
+                                    {wine.bottleCount}
+                                </Table.Cell>
+                                <Table.Cell class="pe-6 text-end tabular-nums">
+                                    {wine.consumedCount}
+                                </Table.Cell>
                             </Table.Row>
                         {/each}
                     </Table.Body>

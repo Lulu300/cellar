@@ -92,8 +92,9 @@
                         >
                             <Badge variant="outline">{action.version}</Badge>
                             {#if action.mayBeDone}
-                                <Badge variant="secondary">{m['admin.upgrade.may_be_done']()}</Badge
-                                >
+                                <Badge variant="secondary">
+                                    {m['admin.upgrade.may_be_done']()}
+                                </Badge>
                             {/if}
                             <span lang="en"><InlineMarkdown source={action.text} /></span>
                         </label>

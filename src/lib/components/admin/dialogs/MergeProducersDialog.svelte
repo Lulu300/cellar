@@ -193,8 +193,9 @@
                                         <span class="min-w-0 space-y-1">
                                             <span
                                                 class="block text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]"
-                                                >{producer.name}</span
                                             >
+                                                {producer.name}
+                                            </span>
                                             {@render shown(field, value)}
                                         </span>
                                     </label>

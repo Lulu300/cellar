@@ -241,9 +241,9 @@
                             </TableCell>
                         {:else if column === 'urgency'}
                             {@const rank = rankOf(bottle)}
-                            <TableCell
-                                >{#if rank}<DrinkingChip {rank} />{:else}-{/if}</TableCell
-                            >
+                            <TableCell>
+                                {#if rank}<DrinkingChip {rank} />{:else}-{/if}
+                            </TableCell>
                         {:else if column === 'optimum'}
                             <TableCell>{bottle.optimum ?? '-'}</TableCell>
                         {:else if column === 'drinkBefore'}

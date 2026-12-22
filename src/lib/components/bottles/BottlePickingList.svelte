@@ -51,13 +51,13 @@
                         {details}
                     </div>
                     {#if scope.hidden.has(bottle.id)}
-                        <span class="text-xs font-medium text-primary-text"
-                            >{m['drinking.hidden']()}</span
-                        >
+                        <span class="text-xs font-medium text-primary-text">
+                            {m['drinking.hidden']()}
+                        </span>
                     {:else if scope.otherPages.has(bottle.id)}
-                        <span class="text-xs text-muted-foreground"
-                            >{m['drinking.other_page']()}</span
-                        >
+                        <span class="text-xs text-muted-foreground">
+                            {m['drinking.other_page']()}
+                        </span>
                     {/if}
                 </div>
                 {#if onRemove}

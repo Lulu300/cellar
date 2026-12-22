@@ -314,9 +314,9 @@
 
             {#if cameras.length > 1}
                 <div class="w-full">
-                    <label for="camera-select" class="text-sm font-medium mb-2 block"
-                        >{m['scanner.select_camera']()}</label
-                    >
+                    <label for="camera-select" class="text-sm font-medium mb-2 block">
+                        {m['scanner.select_camera']()}
+                    </label>
                     <OptionSelect
                         id="camera-select"
                         value={selectedCameraId}

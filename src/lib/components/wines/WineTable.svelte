@@ -204,21 +204,17 @@
                                 </div>
                             </div>
                         </Table.Cell>
-                        <Table.Cell class="text-muted-foreground {wrapping}"
-                            >{facts.place}</Table.Cell
-                        >
+                        <Table.Cell class="text-muted-foreground {wrapping}">
+                            {facts.place}
+                        </Table.Cell>
                         <Table.Cell>
                             {@render colorBadge(wine, '', 'max-w-24 [overflow-wrap:break-word]')}
                         </Table.Cell>
                         <Table.Cell>{facts.vintage}</Table.Cell>
                         <Table.Cell class="whitespace-normal">{facts.price}</Table.Cell>
-                        <Table.Cell
-                            >{@render bottlesButton(
-                                wine,
-                                facts.bottleCount,
-                                matchCount
-                            )}</Table.Cell
-                        >
+                        <Table.Cell>
+                            {@render bottlesButton(wine, facts.bottleCount, matchCount)}
+                        </Table.Cell>
                         {#if wine.rating}
                             <Table.Cell>{facts.rating}</Table.Cell>
                         {:else}

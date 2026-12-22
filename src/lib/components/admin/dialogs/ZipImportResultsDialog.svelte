@@ -94,9 +94,9 @@
                                                     class="w-2 h-2 shrink-0 bg-destructive rounded-full"
                                                 ></div>
                                             {/if}
-                                            <span class="font-mono text-sm break-all"
-                                                >{item.filename}</span
-                                            >
+                                            <span class="font-mono text-sm break-all">
+                                                {item.filename}
+                                            </span>
                                         </div>
                                         <div class="text-right">
                                             <div

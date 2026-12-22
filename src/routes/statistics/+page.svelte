@@ -142,23 +142,24 @@
         <CardContent>
             <div class="space-y-4">
                 <div class="flex justify-between items-center">
-                    <span class="text-sm font-medium">{m['statistics.total_purchase_value']()}</span
-                    >
-                    <span class="font-bold text-foreground"
-                        >{formatCurrency(statsData.valueStats?.totalPurchaseValue || 0)}</span
-                    >
+                    <span class="text-sm font-medium">
+                        {m['statistics.total_purchase_value']()}
+                    </span>
+                    <span class="font-bold text-foreground">
+                        {formatCurrency(statsData.valueStats?.totalPurchaseValue || 0)}
+                    </span>
                 </div>
                 <div class="flex justify-between items-center">
                     <span class="text-sm font-medium">{m['statistics.total_current_value']()}</span>
-                    <span class="font-bold text-foreground"
-                        >{formatCurrency(statsData.valueStats?.totalCurrentValue || 0)}</span
-                    >
+                    <span class="font-bold text-foreground">
+                        {formatCurrency(statsData.valueStats?.totalCurrentValue || 0)}
+                    </span>
                 </div>
                 <div class="flex justify-between items-center">
                     <span class="text-sm font-medium">{m['statistics.hybrid_value']()}</span>
-                    <span class="font-bold text-foreground"
-                        >{formatCurrency(statsData.valueStats?.totalHybridValue || 0)}</span
-                    >
+                    <span class="font-bold text-foreground">
+                        {formatCurrency(statsData.valueStats?.totalHybridValue || 0)}
+                    </span>
                 </div>
                 <ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
                     <li>{m['statistics.current_count']({ count: values.currentValueCount })}</li>
@@ -183,15 +184,15 @@
                 <hr class="my-3" />
                 <div class="flex justify-between items-center">
                     <span class="text-sm font-medium">{m['statistics.avg_purchase_price']()}</span>
-                    <span class="font-semibold"
-                        >{formatCurrency(statsData.valueStats?.avgPurchasePrice)}</span
-                    >
+                    <span class="font-semibold">
+                        {formatCurrency(statsData.valueStats?.avgPurchasePrice)}
+                    </span>
                 </div>
                 <div class="flex justify-between items-center">
                     <span class="text-sm font-medium">{m['statistics.avg_current_value']()}</span>
-                    <span class="font-semibold"
-                        >{formatCurrency(statsData.valueStats?.avgCurrentValue)}</span
-                    >
+                    <span class="font-semibold">
+                        {formatCurrency(statsData.valueStats?.avgCurrentValue)}
+                    </span>
                 </div>
             </div>
             <p class="text-xs text-muted-foreground mt-4">
@@ -208,12 +209,12 @@
             <div class="space-y-4">
                 {#each statsData.bottlesByAvailability || [] as status (status.availability)}
                     <div class="flex justify-between items-center">
-                        <span class="text-sm font-medium"
-                            >{availabilityLabel(status.availability)}</span
-                        >
-                        <span class="font-bold"
-                            >{m['common.n_bottles']({ count: status.count })}</span
-                        >
+                        <span class="text-sm font-medium">
+                            {availabilityLabel(status.availability)}
+                        </span>
+                        <span class="font-bold">
+                            {m['common.n_bottles']({ count: status.count })}
+                        </span>
                     </div>
                 {/each}
             </div>
@@ -380,9 +381,9 @@
                                     class="w-4 h-4 rounded-sm"
                                     style="background-color: {neutralColor(index)}"
                                 ></div>
-                                <span class="text-sm font-medium"
-                                    >{m['statistics.decade']({ decade: decade.decade })}</span
-                                >
+                                <span class="text-sm font-medium">
+                                    {m['statistics.decade']({ decade: decade.decade })}
+                                </span>
                                 <span class="text-sm text-muted-foreground">({decade.count})</span>
                             </div>
                         {/each}

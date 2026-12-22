@@ -105,8 +105,10 @@
                             text-anchor="middle"
                             font-family="monospace"
                             font-size={TEXT_HEIGHT}
-                            fill="#000000">{barcodeValue}</text
+                            fill="#000000"
                         >
+                            {barcodeValue}
+                        </text>
                     </svg>
                     <Button variant="outline" size="sm" class="mt-2" onclick={downloadBarcode}>
                         {m['barcode.download_barcode']()}

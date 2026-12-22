@@ -161,9 +161,9 @@
             {/if}
         </div>
         <div class="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onclick={refresh}
-                >{m['forms.split_refresh']()}</Button
-            >
+            <Button type="button" variant="outline" size="sm" onclick={refresh}>
+                {m['forms.split_refresh']()}
+            </Button>
             <Button
                 type="button"
                 variant="ghost"
@@ -171,8 +171,10 @@
                 onclick={() => {
                     split = false;
                     onChange();
-                }}>{m['forms.single_case']()}</Button
+                }}
             >
+                {m['forms.single_case']()}
+            </Button>
         </div>
     </fieldset>
 {:else}

@@ -119,17 +119,17 @@
         </p>
         <p class="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
             {#if bottle.barcode}
-                <span
-                    ><strong>{m['common.label']({ label: m['common.barcode']() })}</strong>
-                    {bottle.barcode}</span
-                >
+                <span>
+                    <strong>{m['common.label']({ label: m['common.barcode']() })}</strong>
+                    {bottle.barcode}
+                </span>
             {/if}
             <!-- A drunk bottle keeps the case it was in, but is no longer there -->
             {#if bottle.storageCaseName && bottle.availability !== BottleAvailability.CONSUMED}
-                <span
-                    ><strong>{m['common.label']({ label: m['common.location']() })}</strong>
-                    {bottle.storageCaseName}</span
-                >
+                <span>
+                    <strong>{m['common.label']({ label: m['common.location']() })}</strong>
+                    {bottle.storageCaseName}
+                </span>
             {/if}
         </p>
     {/snippet}

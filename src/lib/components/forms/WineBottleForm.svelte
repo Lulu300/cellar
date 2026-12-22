@@ -326,9 +326,9 @@
     </FormField>
 
     <details class="space-y-4 rounded-md border p-3" bind:open={pricesOpen}>
-        <summary class="cursor-pointer text-sm font-medium"
-            >{m['forms.purchase_and_value']()}</summary
-        >
+        <summary class="cursor-pointer text-sm font-medium">
+            {m['forms.purchase_and_value']()}
+        </summary>
         <FormField label={m['forms.origin']()} error={errors.originId}>
             <SearchableSelect
                 name="originId"

@@ -110,8 +110,9 @@
                 <code
                     bind:this={tokenElement}
                     class="block flex-1 select-all break-all rounded bg-muted p-2 text-xs"
-                    >{token}</code
                 >
+                    {token}
+                </code>
                 <Button variant="outline" size="sm" onclick={copyToken}>
                     <Copy class="h-4 w-4" />
                     {m['admin.copy_token']()}

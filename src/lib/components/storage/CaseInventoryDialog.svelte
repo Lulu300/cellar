@@ -224,9 +224,9 @@
                                 <div class="flex gap-2 items-center">
                                     <div class="flex-1 min-w-0">
                                         {@render details(bottle)}
-                                        <span class="font-medium text-primary-text"
-                                            >{location(bottle)}</span
-                                        >
+                                        <span class="font-medium text-primary-text">
+                                            {location(bottle)}
+                                        </span>
                                     </div>
                                     {@render remove(
                                         m['storage.inventory_remove']({

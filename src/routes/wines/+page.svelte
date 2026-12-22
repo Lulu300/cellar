@@ -105,9 +105,9 @@
             <ArrowRight class="size-4 shrink-0" aria-hidden="true" />
         </Button>
         {#if auth.isAuthenticated}
-            <a class="text-sm text-primary-text underline underline-offset-4" href="/admin/backups"
-                >{m['wines.import_existing']()}</a
-            >
+            <a class="text-sm text-primary-text underline underline-offset-4" href="/admin/backups">
+                {m['wines.import_existing']()}
+            </a>
         {/if}
     </section>
 {:else}

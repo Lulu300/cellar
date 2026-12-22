@@ -20,8 +20,9 @@
     <a
         href="/producers/{producerId}"
         class="pointer-events-auto relative z-10 underline-offset-2 transition-colors hover:text-primary-text hover:underline {className}"
-        >{name}</a
     >
+        {name}
+    </a>
 {:else}
     {name}
 {/if}

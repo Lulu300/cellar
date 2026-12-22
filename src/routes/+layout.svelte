@@ -155,9 +155,9 @@
                         <span class="sr-only">{m['navigation.menu']()}</span>
                         <!-- Not next to the top bar of a touch laptop, whose Purchases shows it -->
                         {#if signal && !menuOpen}
-                            <span class="md:pointer-fine:hidden"
-                                ><NavCount count={signal} badge /></span
-                            >
+                            <span class="md:pointer-fine:hidden">
+                                <NavCount count={signal} badge />
+                            </span>
                         {/if}
                     </Button>
                 </div>

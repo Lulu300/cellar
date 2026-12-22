@@ -205,8 +205,9 @@
                 </Select.Trigger>
                 <Select.Content>
                     {#each vintageModes as mode (mode.value)}
-                        <Select.Item value={mode.value} label={mode.label}>{mode.label}</Select.Item
-                        >
+                        <Select.Item value={mode.value} label={mode.label}>
+                            {mode.label}
+                        </Select.Item>
                     {/each}
                 </Select.Content>
             </Select.Root>
@@ -256,9 +257,9 @@
                     </Select.Trigger>
                     <Select.Content>
                         {#each countModes as mode (mode.value)}
-                            <Select.Item value={mode.value} label={mode.label}
-                                >{mode.label}</Select.Item
-                            >
+                            <Select.Item value={mode.value} label={mode.label}>
+                                {mode.label}
+                            </Select.Item>
                         {/each}
                     </Select.Content>
                 </Select.Root>

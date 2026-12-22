@@ -151,9 +151,9 @@
                     {#if scannedBottle}
                         <p class="rounded-md bg-accent px-3 py-2 text-sm [overflow-wrap:anywhere]">
                             {#if partialBarcode}
-                                <strong class="block text-warning"
-                                    >{m['wines.partial_barcode']()}</strong
-                                >
+                                <strong class="block text-warning">
+                                    {m['wines.partial_barcode']()}
+                                </strong>
                             {/if}
                             {scannedBottle.vintage ?? m['wines.no_vintage']()} ·
                             {bottleLocation(scannedBottle.storageCase)} ·

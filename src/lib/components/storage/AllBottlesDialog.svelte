@@ -161,9 +161,9 @@
 
                 <!-- Barcode filter -->
                 <div class="flex items-center gap-2">
-                    <Label for="barcode-filter" class="text-sm font-medium"
-                        >{m['storage.barcode_filter']()}</Label
-                    >
+                    <Label for="barcode-filter" class="text-sm font-medium">
+                        {m['storage.barcode_filter']()}
+                    </Label>
                     <Select.Root
                         type="single"
                         bind:value={barcodeFilter}
@@ -179,26 +179,26 @@
                             {/if}
                         </Select.Trigger>
                         <Select.Content>
-                            <Select.Item value="all" label={m['storage.all_bottles']()}
-                                >{m['storage.all_bottles']()}</Select.Item
-                            >
-                            <Select.Item value="with" label={m['storage.with_barcode']()}
-                                >{m['storage.with_barcode']()}</Select.Item
-                            >
-                            <Select.Item value="without" label={m['storage.without_barcode']()}
-                                >{m['storage.without_barcode']()}</Select.Item
-                            >
+                            <Select.Item value="all" label={m['storage.all_bottles']()}>
+                                {m['storage.all_bottles']()}
+                            </Select.Item>
+                            <Select.Item value="with" label={m['storage.with_barcode']()}>
+                                {m['storage.with_barcode']()}
+                            </Select.Item>
+                            <Select.Item value="without" label={m['storage.without_barcode']()}>
+                                {m['storage.without_barcode']()}
+                            </Select.Item>
                         </Select.Content>
                     </Select.Root>
                 </div>
 
                 <!-- Storage case filter -->
                 <div class="flex items-center gap-2">
-                    <Label for="case-filter" class="text-sm font-medium"
-                        >{m['common.label']({
+                    <Label for="case-filter" class="text-sm font-medium">
+                        {m['common.label']({
                             label: m['storage.storage_case_filter']()
-                        })}</Label
-                    >
+                        })}
+                    </Label>
                     <Select.Root
                         type="single"
                         bind:value={storageCaseFilter}
@@ -218,12 +218,12 @@
                             {/if}
                         </Select.Trigger>
                         <Select.Content>
-                            <Select.Item value="all" label={m['storage.all_cases']()}
-                                >{m['storage.all_cases']()}</Select.Item
-                            >
-                            <Select.Item value="none" label={m['storage.no_storage_case']()}
-                                >{m['storage.no_storage_case']()}</Select.Item
-                            >
+                            <Select.Item value="all" label={m['storage.all_cases']()}>
+                                {m['storage.all_cases']()}
+                            </Select.Item>
+                            <Select.Item value="none" label={m['storage.no_storage_case']()}>
+                                {m['storage.no_storage_case']()}
+                            </Select.Item>
                             {#each storageCases as storageCase (storageCase.id)}
                                 <Select.Item value={storageCase.id} label={storageCase.name}>
                                     {storageCase.name}

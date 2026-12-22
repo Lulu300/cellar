@@ -164,9 +164,9 @@
                                 <div class="flex items-center gap-3">
                                     {@render thumbnail(producer)}
                                     <div class="[overflow-wrap:anywhere]">
-                                        <a href="/producers/{producer.id}" class={nameLink}
-                                            >{producer.name}</a
-                                        >
+                                        <a href="/producers/{producer.id}" class={nameLink}>
+                                            {producer.name}
+                                        </a>
                                         {#if place(producer)}
                                             <p class="mt-0.5 text-xs text-muted-foreground">
                                                 {place(producer)}
@@ -193,9 +193,9 @@
                     >
                         {@render thumbnail(producer)}
                         <div class="flex min-w-0 grow flex-col gap-0.5">
-                            <a href="/producers/{producer.id}" class="text-base/snug {nameLink}"
-                                >{producer.name}</a
-                            >
+                            <a href="/producers/{producer.id}" class="text-base/snug {nameLink}">
+                                {producer.name}
+                            </a>
                             {#if place(producer)}
                                 <p class="text-xs text-muted-foreground">{place(producer)}</p>
                             {/if}

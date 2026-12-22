@@ -89,9 +89,9 @@
                     </p>
                     <div class="space-y-4">
                         <div class="space-y-2">
-                            <Label for="current-access-code"
-                                >{m['admin.current_access_code']()}</Label
-                            >
+                            <Label for="current-access-code">
+                                {m['admin.current_access_code']()}
+                            </Label>
                             <Input
                                 id="current-access-code"
                                 type="password"
@@ -111,9 +111,9 @@
                             />
                         </div>
                         <div class="space-y-2">
-                            <Label for="confirm-access-code"
-                                >{m['auth.confirm_access_code']()}</Label
-                            >
+                            <Label for="confirm-access-code">
+                                {m['auth.confirm_access_code']()}
+                            </Label>
                             <Input
                                 id="confirm-access-code"
                                 type="password"

@@ -85,9 +85,9 @@
     <ScrollingDialogContent title={m['admin.csv_import']()} class="max-w-2xl">
         <div class="space-y-6 py-3">
             <div class="space-y-3">
-                <Label class="text-base font-medium"
-                    >{m['admin.select_csv_files_to_import']()}</Label
-                >
+                <Label class="text-base font-medium">
+                    {m['admin.select_csv_files_to_import']()}
+                </Label>
                 <div class="border-2 border-dashed border-muted rounded-lg p-6 text-center">
                     <Button onclick={triggerCsvFileInput} variant="outline">
                         <FileUp class="h-4 w-4 mr-2" />
@@ -109,11 +109,11 @@
 
             {#if csvImportFiles.length > 0}
                 <div class="space-y-2">
-                    <Label class="text-sm font-medium"
-                        >{m['admin.csv_selected_files_count']({
+                    <Label class="text-sm font-medium">
+                        {m['admin.csv_selected_files_count']({
                             count: csvImportFiles.length
-                        })}</Label
-                    >
+                        })}
+                    </Label>
                     <div class="border rounded-md p-3 max-h-40 overflow-y-auto space-y-1">
                         {#each csvImportFiles as file, index (file)}
                             <div
@@ -178,22 +178,23 @@
                                     <div class="space-y-1">
                                         <p class="text-xs font-medium text-muted-foreground">
                                             {m['admin.csv_filename_must_contain']()}
-                                            <code class="bg-muted px-1 rounded">{config.table}</code
-                                            >
+                                            <code class="bg-muted px-1 rounded">
+                                                {config.table}
+                                            </code>
                                             {m['admin.csv_anywhere_in_name']()}
                                         </p>
                                         <p class="text-xs text-muted-foreground">
                                             {m['admin.csv_examples']()}
-                                            <code class="bg-muted px-1 rounded"
-                                                >{`${config.table}.csv`}</code
-                                            >,
-                                            <code class="bg-muted px-1 rounded"
-                                                >{`2024-${config.table}.csv`}</code
-                                            >
+                                            <code class="bg-muted px-1 rounded">
+                                                {`${config.table}.csv`}
+                                            </code>,
+                                            <code class="bg-muted px-1 rounded">
+                                                {`2024-${config.table}.csv`}
+                                            </code>
                                         </p>
                                         <div class="text-xs">
-                                            <span class="font-medium text-muted-foreground"
-                                                >{m['admin.csv_columns']()}
+                                            <span class="font-medium text-muted-foreground">
+                                                {m['admin.csv_columns']()}
                                             </span>
                                             <div class="flex flex-wrap gap-1 mt-1">
                                                 {#each config.columns as column (column.name)}

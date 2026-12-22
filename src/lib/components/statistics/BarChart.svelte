@@ -60,9 +60,9 @@
             <!-- Two lines high for every bar, the second one for a detail, which keeps the bars
                  aligned whatever their names. -->
             <span class="h-8 w-full text-center text-xs leading-tight">
-                <span class="block truncate font-medium group-aria-pressed:underline"
-                    >{bar.short ?? bar.name}</span
-                >
+                <span class="block truncate font-medium group-aria-pressed:underline">
+                    {bar.short ?? bar.name}
+                </span>
                 {#if bar.detail}
                     <span class="block truncate text-muted-foreground">{bar.detail}</span>
                 {/if}

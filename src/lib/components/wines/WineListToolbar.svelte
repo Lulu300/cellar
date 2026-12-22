@@ -90,9 +90,9 @@
                     </Select.Trigger>
                     <Select.Content>
                         {#each sortOptions as option (option.value)}
-                            <Select.Item value={option.value} label={option.label}
-                                >{option.label}</Select.Item
-                            >
+                            <Select.Item value={option.value} label={option.label}>
+                                {option.label}
+                            </Select.Item>
                         {/each}
                     </Select.Content>
                 </Select.Root>

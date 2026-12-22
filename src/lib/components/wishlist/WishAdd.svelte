@@ -165,9 +165,9 @@
                                             <span>
                                                 {wine.name}
                                                 {#if wine.producer}
-                                                    <span class="text-muted-foreground"
-                                                        >· {wine.producer}</span
-                                                    >
+                                                    <span class="text-muted-foreground">
+                                                        · {wine.producer}
+                                                    </span>
                                                 {/if}
                                             </span>
                                             <span class="shrink-0 text-xs text-muted-foreground">

@@ -92,9 +92,9 @@
         <div class="space-y-6 py-3">
             <div class="space-y-3">
                 <div class="flex items-center justify-between">
-                    <Label class="text-base font-medium"
-                        >{m['admin.select_tables_to_export']()}</Label
-                    >
+                    <Label class="text-base font-medium">
+                        {m['admin.select_tables_to_export']()}
+                    </Label>
                     <div class="flex gap-2">
                         <Button size="sm" variant="outline" onclick={selectAllCsvTables}>
                             {m['common.select_all']()}

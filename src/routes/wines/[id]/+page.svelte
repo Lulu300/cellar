@@ -167,11 +167,11 @@
                         </h2>
                         <div class="space-y-2 text-sm">
                             <div>
-                                <strong
-                                    >{m['common.label']({
+                                <strong>
+                                    {m['common.label']({
                                         label: m['common.producer']()
-                                    })}</strong
-                                >
+                                    })}
+                                </strong>
                                 <ProducerLink
                                     producerId={wineDefinition.producerId}
                                     name={wineDefinition.producer ?? ''}
@@ -180,66 +180,66 @@
                             </div>
                             {#if vintages}
                                 <div>
-                                    <strong
-                                        >{m['common.label']({
+                                    <strong>
+                                        {m['common.label']({
                                             label: m['common.vintage']()
-                                        })}</strong
-                                    >
+                                        })}
+                                    </strong>
                                     {formatVintageRange(vintages)}
                                 </div>
                             {/if}
                             <div>
-                                <strong
-                                    >{m['common.label']({
+                                <strong>
+                                    {m['common.label']({
                                         label: m['common.region']()
-                                    })}</strong
-                                >
+                                    })}
+                                </strong>
                                 {wineDefinition.appellation.region.name}
                             </div>
                             <div>
-                                <strong
-                                    >{m['common.label']({
+                                <strong>
+                                    {m['common.label']({
                                         label: m['common.appellation']()
-                                    })}</strong
-                                >
+                                    })}
+                                </strong>
                                 {wineDefinition.appellation.name}
                             </div>
                             <div>
-                                <strong
-                                    >{m['common.label']({
+                                <strong>
+                                    {m['common.label']({
                                         label: m['common.country']()
-                                    })}</strong
-                                >
+                                    })}
+                                </strong>
                                 {wineDefinition.appellation.region.country.name}
                             </div>
                             {#if wineDefinition.rating}
                                 <div>
-                                    <strong
-                                        >{m['common.label']({
+                                    <strong>
+                                        {m['common.label']({
                                             label: m['wine_details.rating']()
-                                        })}</strong
-                                    >
+                                        })}
+                                    </strong>
                                     {formatRating(wineDefinition.rating)}
                                 </div>
                             {/if}
                             {#if wineDefinition.classification}
                                 <div>
-                                    <strong
-                                        >{m['common.label']({
+                                    <strong>
+                                        {m['common.label']({
                                             label: m['common.classification']()
-                                        })}</strong
-                                    >
+                                        })}
+                                    </strong>
                                     {wineDefinition.classification}
                                 </div>
                             {/if}
                             {#if wineDefinition.targetQuantity !== null}
                                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                                     <span>
-                                        <strong
-                                            >{m['common.label']({
+                                        <strong>
+                                            {m['common.label']({
                                                 label: m['forms.target_quantity']()
-                                            })}</strong
-                                        >
+                                            })}
+                                        </strong>
                                         {m['common.n_bottles']({
                                             count: wineDefinition.targetQuantity
                                         })}
@@ -256,19 +256,20 @@
                             {#if wineDefinition.website}
                                 {@const websiteUrl = safeUrl(wineDefinition.website)}
                                 <div>
-                                    <strong
-                                        >{m['common.label']({
+                                    <strong>
+                                        {m['common.label']({
                                             label: m['common.website']()
-                                        })}</strong
-                                    >
+                                        })}
+                                    </strong>
                                     {#if websiteUrl}
                                         <a
                                             href={websiteUrl}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             class="text-foreground underline underline-offset-4 hover:text-primary-text"
-                                            >{wineDefinition.website}</a
                                         >
+                                            {wineDefinition.website}
+                                        </a>
                                     {:else}
                                         <span>{wineDefinition.website}</span>
                                     {/if}

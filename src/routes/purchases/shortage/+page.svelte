@@ -155,15 +155,16 @@
                                             <p class="text-sm text-muted-foreground">
                                                 <span class="inline-flex items-center gap-1">
                                                     {#if wine.color}
-                                                        <span class="font-medium">{wine.color}</span
-                                                        >
+                                                        <span class="font-medium">
+                                                            {wine.color}
+                                                        </span>
                                                     {/if}
                                                     {#if wine.type}
                                                         {#if wine.color}
                                                             •
-                                                        {/if}<span class="font-medium"
-                                                            >{wine.type}</span
-                                                        >
+                                                        {/if}<span class="font-medium">
+                                                            {wine.type}
+                                                        </span>
                                                     {/if}
                                                 </span>
                                             </p>
@@ -186,50 +187,48 @@
                                         <!-- Current vs Target -->
                                         <div class="space-y-2">
                                             <div class="flex items-center justify-between text-sm">
-                                                <span class="text-muted-foreground"
-                                                    >{m['wine_shortage.current']()}</span
-                                                >
-                                                <span class="font-medium"
-                                                    >{m['common.n_bottles']({
+                                                <span class="text-muted-foreground">
+                                                    {m['wine_shortage.current']()}
+                                                </span>
+                                                <span class="font-medium">
+                                                    {m['common.n_bottles']({
                                                         count: wine.currentCount
-                                                    })}</span
-                                                >
+                                                    })}
+                                                </span>
                                             </div>
                                             <div class="flex items-center justify-between text-sm">
-                                                <span class="text-muted-foreground"
-                                                    >{m['wine_shortage.target']()}</span
-                                                >
-                                                <span class="font-medium"
-                                                    >{m['common.n_bottles']({
+                                                <span class="text-muted-foreground">
+                                                    {m['wine_shortage.target']()}
+                                                </span>
+                                                <span class="font-medium">
+                                                    {m['common.n_bottles']({
                                                         count: wine.targetQuantity
-                                                    })}</span
-                                                >
+                                                    })}
+                                                </span>
                                             </div>
                                             <div
                                                 class="flex items-center justify-between text-sm border-t pt-2"
                                             >
-                                                <span class="text-muted-foreground"
-                                                    >{m['wine_shortage.need']()}</span
-                                                >
-                                                <span class="font-bold text-destructive"
-                                                    >+{m['common.n_bottles']({
+                                                <span class="text-muted-foreground">
+                                                    {m['wine_shortage.need']()}
+                                                </span>
+                                                <span class="font-bold text-destructive">
+                                                    +{m['common.n_bottles']({
                                                         count: wine.shortage
-                                                    })}</span
-                                                >
+                                                    })}
+                                                </span>
                                             </div>
                                         </div>
 
                                         <!-- Progress Bar -->
                                         <div class="space-y-2">
                                             <div class="flex items-center justify-between text-sm">
-                                                <span class="text-muted-foreground"
-                                                    >{m['wine_shortage.progress']()}</span
-                                                >
-                                                <span class="font-medium"
-                                                    >{formatPercent(
-                                                        wine.fulfillmentPercentage
-                                                    )}</span
-                                                >
+                                                <span class="text-muted-foreground">
+                                                    {m['wine_shortage.progress']()}
+                                                </span>
+                                                <span class="font-medium">
+                                                    {formatPercent(wine.fulfillmentPercentage)}
+                                                </span>
                                             </div>
                                             <!-- Red to orange, like the urgency scale: how short the wine is -->
                                             <div class="w-full bg-muted rounded-full h-2">

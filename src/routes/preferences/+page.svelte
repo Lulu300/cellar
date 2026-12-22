@@ -88,11 +88,11 @@
                 {#if preferences.themeMode === 'system'}
                     <p class="text-xs text-muted-foreground mt-1">
                         {m['preferences.currently_following_system']()}
-                        <span class="font-medium"
-                            >{preferences.isDark
+                        <span class="font-medium">
+                            {preferences.isDark
                                 ? m['preferences.dark']()
-                                : m['preferences.light']()}</span
-                        >
+                                : m['preferences.light']()}
+                        </span>
                     </p>
                 {/if}
             </ChoiceGroup>
@@ -160,8 +160,9 @@
                 <div class="mt-2 space-y-2">
                     <div class="flex flex-wrap gap-2 items-center">
                         <Button size="sm">{m['preferences.primary_button']()}</Button>
-                        <Button variant="secondary" size="sm">{m['preferences.secondary']()}</Button
-                        >
+                        <Button variant="secondary" size="sm">
+                            {m['preferences.secondary']()}
+                        </Button>
                         <Button variant="outline" size="sm">{m['preferences.outline']()}</Button>
                     </div>
                     <div class="flex flex-wrap gap-2">

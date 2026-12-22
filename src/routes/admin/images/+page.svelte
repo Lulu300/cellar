@@ -191,9 +191,9 @@
                 {/if}
             </Button>
             {#if selection.ids.length > 0}
-                <Badge variant="secondary"
-                    >{m['common.selected_count']({ count: selection.ids.length })}</Badge
-                >
+                <Badge variant="secondary">
+                    {m['common.selected_count']({ count: selection.ids.length })}
+                </Badge>
                 <Button size="sm" onclick={exportSelected} disabled={jobs.running !== null}>
                     {#if jobs.running === 'export-selected'}
                         <LoaderCircle class="h-4 w-4 mr-1 animate-spin" />

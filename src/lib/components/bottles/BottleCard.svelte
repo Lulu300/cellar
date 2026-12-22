@@ -169,9 +169,9 @@
         {#if drinkingWindow}
             <Badge variant="secondary" class="text-xs">
                 <CalendarRange size={14} class="mr-1" aria-hidden="true" />
-                <span class="sr-only"
-                    >{m['common.label']({ label: m['drinking.window_column']() })}</span
-                >
+                <span class="sr-only">
+                    {m['common.label']({ label: m['drinking.window_column']() })}
+                </span>
                 {drinkingWindow}
             </Badge>
         {/if}

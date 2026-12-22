@@ -46,9 +46,9 @@
             <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
                 <!-- Filter Selector -->
                 <div class="flex items-center space-x-2">
-                    <label for="history-filter" class="text-sm text-muted-foreground"
-                        >{m['history.filter']()}</label
-                    >
+                    <label for="history-filter" class="text-sm text-muted-foreground">
+                        {m['history.filter']()}
+                    </label>
                     <Select.Root type="single" value={data.filter} onValueChange={changeFilter}>
                         <Select.Trigger id="history-filter" class="w-32 h-9">
                             {#if data.filter === 'all'}
@@ -60,15 +60,15 @@
                             {/if}
                         </Select.Trigger>
                         <Select.Content>
-                            <Select.Item value="all" label={m['history.all_wines']()}
-                                >{m['history.all_wines']()}</Select.Item
-                            >
-                            <Select.Item value="in_cave" label={m['common.in_cellar']()}
-                                >{m['common.in_cellar']()}</Select.Item
-                            >
-                            <Select.Item value="consumed" label={m['availability.consumed']()}
-                                >{m['availability.consumed']()}</Select.Item
-                            >
+                            <Select.Item value="all" label={m['history.all_wines']()}>
+                                {m['history.all_wines']()}
+                            </Select.Item>
+                            <Select.Item value="in_cave" label={m['common.in_cellar']()}>
+                                {m['common.in_cellar']()}
+                            </Select.Item>
+                            <Select.Item value="consumed" label={m['availability.consumed']()}>
+                                {m['availability.consumed']()}
+                            </Select.Item>
                         </Select.Content>
                     </Select.Root>
                 </div>

@@ -64,9 +64,9 @@
             {m['common.label']({ label: title })}
             {storageCase.name}
             {#if change > 0}
-                <span class="font-normal text-muted-foreground"
-                    >({m['bottles.incoming']({ count: change })})</span
-                >
+                <span class="font-normal text-muted-foreground">
+                    ({m['bottles.incoming']({ count: change })})
+                </span>
             {/if}
         </p>
         <div class="flex items-center gap-2">

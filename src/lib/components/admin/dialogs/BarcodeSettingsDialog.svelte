@@ -80,16 +80,16 @@
                                 bind:checked={form.autoGeneration}
                                 class="rounded border-input"
                             />
-                            <Label for="barcode-auto"
-                                >{m['admin.barcode_enable_automatic_generation']()}</Label
-                            >
+                            <Label for="barcode-auto">
+                                {m['admin.barcode_enable_automatic_generation']()}
+                            </Label>
                         </div>
 
                         {#if form.autoGeneration}
                             <div class="space-y-2">
-                                <Label for="barcode-prefix"
-                                    >{m['admin.barcode_prefix_max_chars']()}</Label
-                                >
+                                <Label for="barcode-prefix">
+                                    {m['admin.barcode_prefix_max_chars']()}
+                                </Label>
                                 <Input
                                     id="barcode-prefix"
                                     type="text"

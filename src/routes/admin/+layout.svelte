@@ -30,8 +30,10 @@
             href={API_DOC}
             target="_blank"
             rel="noopener noreferrer"
-            class="underline underline-offset-2 hover:text-foreground">{m['admin.api_doc']()}</a
+            class="underline underline-offset-2 hover:text-foreground"
         >
+            {m['admin.api_doc']()}
+        </a>
     </p>
 </div>
 

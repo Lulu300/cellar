@@ -277,9 +277,9 @@
                 />
                 <div class="flex justify-between gap-2 text-sm text-muted-foreground">
                     <span>{m['bulk.codes_hint']()}</span>
-                    <span id={countId} class="whitespace-nowrap"
-                        >{m['bulk.codes_count']({ count: codes.length })}</span
-                    >
+                    <span id={countId} class="whitespace-nowrap">
+                        {m['bulk.codes_count']({ count: codes.length })}
+                    </span>
                 </div>
             </div>
         {:else}
@@ -320,9 +320,9 @@
                             <span class="font-mono w-28 shrink-0 break-all">{row.code}</span>
                             <div class="flex-1 min-w-0 space-y-1">
                                 {#if row.state === 'not_found'}
-                                    <span class="text-destructive font-medium"
-                                        >{m['bulk.not_found']()}</span
-                                    >
+                                    <span class="text-destructive font-medium">
+                                        {m['bulk.not_found']()}
+                                    </span>
                                 {/if}
 
                                 {#if row.matches.length > 1}
@@ -346,35 +346,35 @@
                                 {#if row.bottle}
                                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                                         <span class="font-medium">{bottleName(row.bottle)}</span>
-                                        <span class="text-muted-foreground"
-                                            >{row.bottle.definition?.producer || ''}</span
-                                        >
+                                        <span class="text-muted-foreground">
+                                            {row.bottle.definition?.producer || ''}
+                                        </span>
                                         {#if row.bottle.barcode !== row.code}
-                                            <span class="font-mono text-muted-foreground"
-                                                >{row.bottle.barcode}</span
-                                            >
+                                            <span class="font-mono text-muted-foreground">
+                                                {row.bottle.barcode}
+                                            </span>
                                         {/if}
-                                        <span class="text-muted-foreground"
-                                            >· {row.bottle.storageCase?.name ||
-                                                m['bulk.no_location']()}</span
-                                        >
+                                        <span class="text-muted-foreground">
+                                            · {row.bottle.storageCase?.name ||
+                                                m['bulk.no_location']()}
+                                        </span>
                                         <AvailabilityBadge availability={row.bottle.availability} />
                                     </div>
                                 {/if}
 
                                 {#if row.state === 'duplicate'}
-                                    <span class="text-muted-foreground italic"
-                                        >{m['bulk.duplicate']()}</span
-                                    >
+                                    <span class="text-muted-foreground italic">
+                                        {m['bulk.duplicate']()}
+                                    </span>
                                 {:else if row.state === 'found' && action}
                                     {#if row.locationIgnored}
-                                        <span class="text-muted-foreground italic"
-                                            >{m['bulk.consumed_cannot_move']()}</span
-                                        >
+                                        <span class="text-muted-foreground italic">
+                                            {m['bulk.consumed_cannot_move']()}
+                                        </span>
                                     {:else if !row.willChange}
-                                        <span class="text-muted-foreground italic"
-                                            >{m['bulk.no_change']()}</span
-                                        >
+                                        <span class="text-muted-foreground italic">
+                                            {m['bulk.no_change']()}
+                                        </span>
                                     {/if}
                                 {/if}
                             </div>

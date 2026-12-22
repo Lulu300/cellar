@@ -93,8 +93,9 @@
             </FormField>
         </form>
         <DialogFooter class="gap-2">
-            <Button type="button" variant="outline" onclick={onClose}>{m['common.cancel']()}</Button
-            >
+            <Button type="button" variant="outline" onclick={onClose}>
+                {m['common.cancel']()}
+            </Button>
             <Button type="submit" form={formId} disabled={saving}>
                 {saving ? m['forms.saving']() : m['common.save']()}
             </Button>

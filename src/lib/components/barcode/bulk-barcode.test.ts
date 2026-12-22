@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     barcodedBottles,
+    checkCodes,
     computeRows,
     movedBottles,
     type BulkBottle,
@@ -23,6 +24,36 @@ const line = (checked: BulkBottle): Line<BulkBottle> => ({
 });
 
 const byId = (...bottles: BulkBottle[]) => new Map(bottles.map((b) => [b.id, b]));
+
+describe('checkCodes', () => {
+    // The wine list, loaded before the bottles changed
+    const labelled = ['CEL0001', 'CEL0002', 'CEL0011', 'CEL0003'].map((barcode) => ({ barcode }));
+    const now = [
+        { ...bottle({ id: 'one' }), barcode: 'CEL0001' },
+        { ...bottle({ id: 'eleven', availability: 'out_of_cellar' }), barcode: 'CEL0011' },
+        { ...bottle({ id: 'drunk', availability: 'consumed' }), barcode: 'CEL0003' }
+    ];
+    const lookUp = async (barcodes: string[]) =>
+        now.filter((found) => barcodes.includes(found.barcode));
+    const ids = (lines: Line<BulkBottle>[]) => lines.map((l) => l.matches.map(({ id }) => id));
+
+    it('reads the labelled bottles once each, and chooses the only match of a code', async () => {
+        const asked: string[][] = [];
+        const lines = await checkCodes(['cel0011', '1', 'none', '0011'], labelled, (barcodes) => {
+            asked.push(barcodes);
+            return lookUp(barcodes);
+        });
+
+        expect(asked).toEqual([['CEL0011', 'CEL0001']]);
+        expect(ids(lines)).toEqual([['eleven'], ['one', 'eleven'], [], ['eleven']]);
+        expect(lines.map(({ chosenId }) => chosenId)).toEqual(['eleven', '', '', 'eleven']);
+        expect(lines.every(({ included }) => included)).toBe(true);
+    });
+
+    it('does not find a bottle drunk or relabelled since the list was loaded', async () => {
+        expect(ids(await checkCodes(['CEL0002', 'CEL0003'], labelled, lookUp))).toEqual([[], []]);
+    });
+});
 
 describe('computeRows', () => {
     it('does not change again a bottle that already has the target status since a reload', () => {

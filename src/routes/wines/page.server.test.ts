@@ -117,7 +117,17 @@ describe('the load of /wines', () => {
 
         const { wines, toDrink } = await loadWines();
         expect(wines[0].bottles).toHaveLength(4);
-        expect(JSON.stringify(wines)).not.toContain('notes');
+        // The id of a bottle hardly compresses: a barcode names the bottle too.
+        for (const bottle of wines[0].bottles)
+            expect(Object.keys(bottle).sort()).toEqual([
+                'availability',
+                'barcode',
+                'currentValue',
+                'originId',
+                'purchasePrice',
+                'storageCase',
+                'vintage'
+            ]);
         expect(toDrink.bottles).toMatchObject([{ barcode: 'SOON', notes: 'For the banner' }]);
         const query = readWineListQuery(
             new URLSearchParams('origin=gift&from=2021&vintage=range&valuation=missing')

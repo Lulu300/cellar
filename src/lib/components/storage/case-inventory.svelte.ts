@@ -1,7 +1,7 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
-import { MAX_BOTTLES_PER_LOOKUP } from '#lib/shared/bottle-lookup.js';
-import type { BottleWithDefinitionDTO, CaseInventoryDTO, Jsonified } from '#lib/shared/dto.js';
+import { findBottles, type FoundBottle } from '#lib/api/bottle-lookup.js';
+import type { CaseInventoryDTO, Jsonified } from '#lib/shared/dto.js';
 
 /** What the count shows of a bottle, or decides on. */
 export interface CountedBottle {
@@ -17,8 +17,6 @@ export interface CountedBottle {
     storageCase: { id: string; name: string } | null;
     definition: { name: string; producer: string | null; color: string };
 }
-
-type Bottle = Jsonified<BottleWithDefinitionDTO>;
 
 /** The labels of the answer, each as the bottle it is on. */
 function labelledBottles({ labels, wines, cases }: Jsonified<CaseInventoryDTO>): CountedBottle[] {
@@ -63,7 +61,7 @@ export class CaseInventory {
         // A bottle ticked earlier may have left the case during the count.
         const inCase = answer.bottles.map(({ id }) => id);
         const gone = [...this.#manual].filter((id) => !inCase.includes(id));
-        const moved = await this.#find('id', gone);
+        const moved = await findBottles('id', gone, this.get);
         // Last, the bottles read in full: they take the place of their label alone.
         const bottles = [...labelledBottles(answer), ...answer.bottles, ...moved];
 
@@ -79,12 +77,12 @@ export class CaseInventory {
      * Loads the count again and gives the bottle to move, or null when it was deleted or no longer
      * is what the count showed: a second person may have moved, drunk or relabelled it since.
      */
-    async recheck(bottle: CountedBottle): Promise<Bottle | null> {
+    async recheck(bottle: CountedBottle): Promise<FoundBottle | null> {
         await this.load();
         // Read last, so that a change made while the count loaded is seen too.
         const [current] = bottle.id
-            ? await this.#find('id', [bottle.id])
-            : await this.#find('barcode', [bottle.barcode!]);
+            ? await findBottles('id', [bottle.id], this.get)
+            : await findBottles('barcode', [bottle.barcode!], this.get);
         const same =
             current?.id.endsWith(bottle.idEnd ?? '') &&
             current.storageCaseId === bottle.storageCaseId &&
@@ -94,16 +92,6 @@ export class CaseInventory {
         // It may have changed since the load above: the count shows it as it is now.
         await this.load();
         return null;
-    }
-
-    async #find(key: 'id' | 'barcode', values: string[]) {
-        const found: Bottle[] = [];
-        for (let i = 0; i < values.length; i += MAX_BOTTLES_PER_LOOKUP) {
-            const chunk = values.slice(i, i + MAX_BOTTLES_PER_LOOKUP);
-            const query = chunk.map((value) => `${key}=${encodeURIComponent(value)}`).join('&');
-            found.push(...(await this.get<Bottle[]>(`/api/bottles?${query}`)));
-        }
-        return found;
     }
 
     #ticked(bottle: CountedBottle) {

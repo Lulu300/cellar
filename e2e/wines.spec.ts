@@ -518,6 +518,47 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
         text
     ]);
 
+    // The bulk entry finds a bottle of any wine, whatever the search. Without a network, the
+    // check says so and keeps the codes, which cannot change while it runs.
+    const bulk = page.getByRole('dialog', { name: 'Bulk entry' });
+    const typed = `${barcode}\n${barcode}\nNO-SUCH-CODE`;
+    const lookup = '**/api/bottles?barcode=*';
+    const offline = Promise.withResolvers<void>();
+    await page.route(
+        lookup,
+        async (route) => {
+            await offline.promise;
+            await route.abort();
+        },
+        { times: 1 }
+    );
+    await page.getByRole('button', { name: 'Bulk entry' }).click();
+    await bulk.getByRole('textbox').fill(typed);
+    await bulk.getByRole('button', { name: 'Check' }).click();
+    await expect(bulk.getByRole('textbox')).toBeDisabled();
+    // Closing gives up a check without an answer: the codes are there to check again.
+    await page.keyboard.press('Escape');
+    await expect(bulk).toHaveCount(0);
+    await page.getByRole('button', { name: 'Bulk entry' }).click();
+    await expect(bulk.getByRole('textbox')).toBeEnabled();
+    const gone = page.waitForEvent('requestfailed');
+    offline.resolve();
+    await gone;
+    await page.route(lookup, (route) => route.abort(), { times: 1 });
+    await bulk.getByRole('button', { name: 'Check' }).click();
+    // Only this one: the failure of the check given up is not shown.
+    await expect(page.getByText('The server could not be reached')).toHaveCount(1);
+    await expect(bulk.getByRole('textbox')).toHaveValue(typed);
+    await bulk.getByRole('button', { name: 'Check' }).click();
+    await expect(bulk).toContainText('Château Journey');
+    await expect(bulk).toContainText('Not found');
+    await expect(bulk).toContainText('Already in the list');
+    await bulk.getByRole('button', { name: /^Take out of cellar/ }).click();
+    await bulk.getByRole('button', { name: /^Take 1 bottle/ }).click();
+    await expect(bulk).toBeHidden();
+    const [taken] = await (await page.request.get(`/api/bottles?barcode=${barcode}`)).json();
+    expect(taken.availability).toBe('out_of_cellar');
+
     // A visitor can retry a failed lookup. Closing a slow one and scanning another wine
     // must not let the late response replace the second wine's bottles.
     await page.context().clearCookies();

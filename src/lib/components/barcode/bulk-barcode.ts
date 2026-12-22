@@ -1,4 +1,5 @@
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
+import { findBarcodeMatches } from '#lib/shared/barcode.js';
 import type { WineListGroupDTO } from '#lib/shared/dto.js';
 import type { MovedBottle } from '#lib/components/bottles/case-move.js';
 
@@ -46,6 +47,34 @@ export function barcodedBottles<D, B extends { barcode: string | null }>(
             bottle.barcode ? [{ ...bottle, barcode: bottle.barcode, definition }] : []
         )
     );
+}
+
+/**
+ * The checked codes. Each finds its bottles by their labels in `labelled`, the wine list, which
+ * lacks their ids: `lookUp` reads those bottles by their full barcodes. A bottle drunk or
+ * relabelled since the list was loaded is not found any more.
+ */
+export async function checkCodes<B extends BulkBottle & { barcode: string | null }>(
+    codes: string[],
+    labelled: { barcode: string }[],
+    lookUp: (barcodes: string[]) => Promise<B[]>
+): Promise<Line<B>[]> {
+    const found = codes.map((code) => findBarcodeMatches(labelled, code).map((b) => b.barcode));
+    const bottles = await lookUp([...new Set(found.flat())]);
+    const byBarcode = new Map(
+        bottles
+            .filter(({ availability }) => availability !== BottleAvailability.CONSUMED)
+            .map((bottle) => [bottle.barcode, bottle])
+    );
+    return codes.map((code, i) => {
+        const matches = found[i].flatMap((barcode) => byBarcode.get(barcode) ?? []);
+        return {
+            code,
+            matches,
+            chosenId: matches.length === 1 ? matches[0].id : '',
+            included: true
+        };
+    });
 }
 
 export function currentCaseId(bottle: BulkBottle): string | null {

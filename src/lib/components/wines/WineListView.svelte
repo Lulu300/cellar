@@ -125,9 +125,9 @@
     // The code in the barcode field: it stays while the bottles that it found are shown.
     let barcode = $state('');
 
-    // The wine whose bottles the dialog shows, and the bottle to select in it
+    // The wine whose bottles the dialog shows, and the code of the bottle to select in it
     let detailsWineId = $state('');
-    let scan = $state.raw<Pick<ListedBottleDTO, 'id' | 'barcode'> | null>(null);
+    let scan = $state.raw<Pick<ListedBottleDTO, 'barcode'> | null>(null);
     let partialBarcode = $state(false);
     let showBottleDetails = $state(false);
     // A CELLAR invalidation clears SvelteKit's preload and gives us a fresh wine object.

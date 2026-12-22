@@ -135,7 +135,7 @@
                     {m['wines.multiple_results_found']({ count: results.length })}
                 </p>
                 <div class="space-y-1 max-h-48 overflow-y-auto">
-                    {#each results as bottle (bottle.id)}
+                    {#each results as bottle (bottle.barcode)}
                         <button
                             type="button"
                             class="w-full text-left px-3 py-2 rounded-md text-sm flex flex-wrap justify-between items-center gap-x-2 [overflow-wrap:anywhere] {quietButton}"

@@ -34,8 +34,8 @@
         wineDefinition?: Pick<DefinitionDTO, 'id' | 'name' | 'producer'> | null;
         bottles: Bottle[] | null;
         failed: boolean;
-        /** The bottle to select when the dialog opens, such as the one a barcode found. */
-        scan: Pick<Bottle, 'id' | 'barcode'> | null;
+        /** The code of the bottle to select when the dialog opens, once found by the search. */
+        scan: Pick<Bottle, 'barcode'> | null;
         partialBarcode?: boolean;
         unpricedOnly?: boolean;
         /** Called after a change to the bottles, for the parent to reload them. */
@@ -56,10 +56,7 @@
 
     const sortedBottles = $derived(sortBottles(ownedBottles(bottles ?? []), sort));
     // A code can change in another tab between loading the list and opening the details.
-    const match = $derived(
-        scan &&
-            sortedBottles.find((bottle) => bottle.id === scan.id && bottle.barcode === scan.barcode)
-    );
+    const match = $derived(scan && sortedBottles.find((bottle) => bottle.barcode === scan.barcode));
     let appliedScan = false;
     $effect(() => {
         if (!open) {

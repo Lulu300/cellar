@@ -209,7 +209,8 @@ function wineGroups<W extends { id: string }, B extends { definitionId: string }
 /**
  * The wines of /wines with their bottles still owned. The browser searches, filters and sorts the
  * whole cellar, so every field here is sent once per wine or per bottle: the dialogs load what
- * only they need. SvelteKit sends an object shared by several wines or bottles only once.
+ * only they need. A barcode names one bottle, so the random ids, which hardly compress, stay out.
+ * SvelteKit sends the case that several bottles share only once.
  */
 export function wineList() {
     const groups = wineGroups(wineListDefinitions(), wineListBottles());
@@ -218,7 +219,6 @@ export function wineList() {
         definition: { ...wine, imageUrl: image && imageUrl(image) },
         bottles: bottles.map(
             ({
-                id,
                 vintage,
                 availability,
                 purchasePrice,
@@ -227,7 +227,6 @@ export function wineList() {
                 barcode,
                 storageCaseId
             }) => ({
-                id,
                 vintage,
                 availability,
                 purchasePrice,

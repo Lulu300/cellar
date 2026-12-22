@@ -9,7 +9,8 @@
     import ScrollingDialogContent from '#lib/components/layout/ScrollingDialogContent.svelte';
     import ScrollRegion from '#lib/components/layout/ScrollRegion.svelte';
     import { ArrowRightLeft, Camera, LogIn, LogOut, Wine } from '@lucide/svelte';
-    import { findBarcodeMatches } from '#lib/shared/barcode.js';
+    import { findBottles, type FoundBottle } from '#lib/api/bottle-lookup.js';
+    import { errorMessage } from '#lib/api/client.js';
     import { BottleAvailability } from '#lib/shared/bottle-availability.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
@@ -26,6 +27,7 @@
     import CaseTargetPicker from '#lib/components/bottles/CaseTargetPicker.svelte';
     import ConsumptionFields from '#lib/components/bottles/ConsumptionFields.svelte';
     import {
+        checkCodes,
         computeRows,
         currentCaseId,
         movedBottles,
@@ -70,12 +72,12 @@
     };
 
     // computeRows finds a row only with its bottle.
-    type FoundRow = Row<BarcodedBottle> & { bottle: BarcodedBottle };
+    type FoundRow = Row<FoundBottle> & { bottle: FoundBottle };
 
     let step = $state<'input' | 'review'>('input');
     let codesText = $state('');
     let showScanner = $state(false);
-    let lines = $state<Line<BarcodedBottle>[]>([]);
+    let lines = $state<Line<FoundBottle>[]>([]);
 
     // Action state
     let action = $state<BulkAction | ''>('');
@@ -84,8 +86,10 @@
     let consumedNote = $state('');
     let selectedCaseId = $state('');
 
-    // The bottles as last loaded: the rows read them, not the copies taken when checking codes.
-    const bottlesById = $derived(new Map(bottles.map((bottle) => [bottle.id, bottle])));
+    // The check on its way, which closing gives up
+    let checking = $state.raw<object | null>(null);
+    // Loaded again after a refused change: the rows read them, not the copies of the check.
+    let bottlesById = $state.raw(new Map<string, FoundBottle>());
     const codes = $derived(parseCodes(codesText));
 
     const actionOptions = $derived([
@@ -148,17 +152,28 @@
             .filter(Boolean);
     }
 
-    function checkCodes() {
-        lines = codes.map((code) => {
-            const matches = findBarcodeMatches(bottles, code);
-            return {
-                code,
-                matches,
-                chosenId: matches.length === 1 ? matches[0].id : '',
-                included: true
-            };
-        });
-        step = 'review';
+    async function check() {
+        const current = (checking = {});
+        try {
+            const found = await checkCodes(codes, bottles, (barcodes) =>
+                findBottles('barcode', barcodes)
+            );
+            if (checking !== current) return;
+            lines = found;
+            bottlesById = new Map();
+            step = 'review';
+        } catch (error) {
+            if (checking === current) toasts.add(errorMessage(error), 'error');
+        } finally {
+            if (checking === current) checking = null;
+        }
+    }
+
+    /** Without an answer, the rows keep the bottles they have: the server checks each change. */
+    async function reloadBottles() {
+        const ids = new Set(lines.flatMap(({ matches }) => matches.map(({ id }) => id)));
+        const found = await findBottles('id', [...ids]).catch(() => null);
+        if (found) bottlesById = new Map(found.map((bottle) => [bottle.id, bottle]));
     }
 
     function backToInput() {
@@ -169,7 +184,7 @@
         lines[index].included = !lines[index].included;
     }
 
-    const matchLabel = (match: BarcodedBottle) =>
+    const matchLabel = (match: FoundBottle) =>
         `${match.barcode} · ${bottleName(match)} · ${availabilityLabel(match.availability)}`;
 
     function chooseBottle(index: number, bottleId: string) {
@@ -222,7 +237,7 @@
         // The other lines stay, to be applied again.
         onMissing: async (ids) => {
             lines = lines.filter((line) => !ids.includes(line.chosenId));
-            await onBottlesChanged();
+            await Promise.all([onBottlesChanged(), reloadBottles()]);
         }
     });
 
@@ -256,6 +271,7 @@
         if (!isOpen) {
             step = 'input';
             showScanner = false;
+            checking = null;
         }
     }
 </script>
@@ -272,6 +288,7 @@
                 <Textarea
                     id="bulk-codes"
                     bind:value={codesText}
+                    disabled={checking !== null}
                     placeholder={m['bulk.codes_placeholder']()}
                     class="w-full min-h-[220px] font-mono"
                 />
@@ -465,16 +482,20 @@
         {#snippet footer()}
             <div class="flex flex-1 flex-wrap justify-between gap-2">
                 {#if step === 'input'}
-                    <Button variant="outline" onclick={() => (showScanner = true)}>
+                    <Button
+                        variant="outline"
+                        onclick={() => (showScanner = true)}
+                        disabled={checking !== null}
+                    >
                         <Camera class="h-4 w-4 mr-2" />
                         {m['bulk.scan']()}
                     </Button>
                     <Button
-                        onclick={checkCodes}
-                        disabled={codes.length === 0}
+                        onclick={check}
+                        disabled={codes.length === 0 || checking !== null}
                         aria-describedby={codes.length === 0 ? countId : undefined}
                     >
-                        {m['bulk.check']()}
+                        {checking ? m['admin.loading']() : m['bulk.check']()}
                     </Button>
                 {:else}
                     <Button variant="outline" onclick={backToInput} disabled={changes.sending}>

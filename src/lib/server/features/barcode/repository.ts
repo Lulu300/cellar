@@ -93,6 +93,9 @@ export function getLastBarcodeNumbers(tx: Tx = db): Map<string, number> {
  * too, so that new labels do not reuse their numbers. With a prefix of digits only, the default
  * empty one included, such a code looks like an EAN-13: it then counts only when its number fits
  * the current format, so that an EAN can skip numbers at worst, never use up the prefix.
+ *
+ * The range only lets SQLite read, in the barcode index, the codes that start with the prefix.
+ * Every generated code is in it: a digit follows its prefix, and ':' is the character after '9'.
  */
 function generatedBarcodes(prefix: string): { condition: SQL; number: SQL } {
     const barcode = wineBottles.barcode;
@@ -101,22 +104,26 @@ function generatedBarcodes(prefix: string): { condition: SQL; number: SQL } {
     const oldCodeCounts = /^\d*$/.test(prefix)
         ? sql`${number} <= ${maxBarcodeNumber(prefix)}`
         : sql`1`;
-    const condition = sql`substr(${barcode}, 1, ${prefix.length}) = ${prefix}
+    const condition = sql`${barcode} >= ${prefix} AND ${barcode} < ${`${prefix}:`}
+        AND substr(${barcode}, 1, ${prefix.length}) = ${prefix}
         AND ${digits} NOT GLOB '*[^0-9]*'
         AND (length(${barcode}) = ${BARCODE_LENGTH}
             OR (length(${barcode}) = ${LEGACY_BARCODE_LENGTH} AND ${oldCodeCounts}))`;
     return { condition, number };
 }
 
-/** The highest number of the codes of `prefix` that the app generated, 0 when there is none. */
-export function highestGeneratedBarcodeNumber(prefix: string, tx: Tx = db): number {
+/** Query behind highestGeneratedBarcodeNumber, exposed for query-plan verification in tests. */
+export function highestGeneratedBarcodeQuery(prefix: string, tx: Tx = db) {
     const { condition, number } = generatedBarcodes(prefix);
-    const row = tx
+    return tx
         .select({ highest: sql<number | null>`max(${number})` })
         .from(wineBottles)
-        .where(condition)
-        .get();
-    return row?.highest ?? 0;
+        .where(condition);
+}
+
+/** The highest number of the codes of `prefix` that the app generated, 0 when there is none. */
+export function highestGeneratedBarcodeNumber(prefix: string, tx: Tx = db): number {
+    return highestGeneratedBarcodeQuery(prefix, tx).get()?.highest ?? 0;
 }
 
 const hasBarcode = and(isNotNull(wineBottles.barcode), ne(wineBottles.barcode, ''));

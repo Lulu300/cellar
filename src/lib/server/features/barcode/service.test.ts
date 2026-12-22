@@ -6,7 +6,12 @@ import { createBottles } from '#lib/server/features/bottles/service.js';
 import { createContainer } from '#lib/server/features/storage/service.js';
 import { failWrites } from '../../../../test/failing-write';
 import { bottleData, insertWineDefinition } from '../../../../test/wine';
-import { getBarcodeSettings } from './repository';
+import {
+    countGeneratedBarcodes,
+    getBarcodeSettings,
+    highestGeneratedBarcodeNumber,
+    highestGeneratedBarcodeQuery
+} from './repository';
 import {
     barcodeStats,
     exportBarcodeRange,
@@ -136,6 +141,72 @@ describe('the codes of the configured prefix', () => {
 
         expect(barcodeStats().totalWithBarcode).toBe(2);
         expect(exported()).toEqual(['CV00000000012', 'CV00000001']);
+    });
+});
+
+// The range on the barcode index narrows what is read, and must not change what counts.
+describe('the range of the codes of a prefix', () => {
+    beforeEach(() => {
+        updateBarcodeSettings({ autoGeneration: false, prefix: '', startNumber: 1 });
+        for (const barcode of [
+            '0000000004',
+            '0000000000006',
+            '3760000000001',
+            '9999999998',
+            'CV00000007',
+            'CV00000000009',
+            'CV99999999',
+            'CV/0000011',
+            'CV:0000012',
+            'CVé0000013',
+            'CU00000014',
+            'CW00000015',
+            'cv00000016',
+            '9900000017',
+            'ABCDEFGHIJ'
+        ]) {
+            createBottles(bottleData(definitionId, { barcode }), 1);
+        }
+    });
+
+    it.each([
+        { prefix: '', highest: 9999999998, count: 4 },
+        { prefix: 'CV', highest: 99999999, count: 3 },
+        { prefix: 'cv', highest: 16, count: 1 },
+        { prefix: 'CV:', highest: 12, count: 1 },
+        { prefix: 'CVé', highest: 13, count: 1 },
+        { prefix: '99', highest: 99999998, count: 2 },
+        { prefix: '3', highest: 0, count: 0 },
+        { prefix: 'ZZ', highest: 0, count: 0 },
+        // Longer than any prefix saved today: the code equal to it has no number.
+        { prefix: 'ABCDEFGHIJ', highest: 0, count: 1 }
+    ])('gives $count codes up to $highest for "$prefix"', ({ prefix, highest, count }) => {
+        expect(highestGeneratedBarcodeNumber(prefix)).toBe(highest);
+        expect(countGeneratedBarcodes(prefix)).toBe(count);
+    });
+
+    it('sees the codes that its own transaction has not committed yet', () => {
+        db.transaction((tx) => {
+            tx.update(wineBottles)
+                .set({ barcode: 'ZZ00000021' })
+                .where(eq(wineBottles.barcode, 'CW00000015'))
+                .run();
+
+            expect(highestGeneratedBarcodeNumber('ZZ', tx)).toBe(21);
+        });
+    });
+
+    it('reads only the barcode index', () => {
+        const { sql, params } = highestGeneratedBarcodeQuery('CV').toSQL();
+        const plan = db.$client.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params);
+
+        expect(plan).toEqual([
+            expect.objectContaining({
+                detail: expect.stringContaining(
+                    'USING COVERING INDEX wine_bottles_barcode_unique (barcode>? AND barcode<?)'
+                )
+            })
+        ]);
     });
 });
 

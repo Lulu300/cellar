@@ -387,4 +387,59 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await expect(page.getByText('This case was deleted, the count was closed.')).toBeVisible();
     await expect(emptyCount).toBeHidden();
     await expect(page.getByRole('button', { name: /^Rack3/ })).toBeHidden();
+
+    // A case of more than 50 bottles opens on its first page; the selection covers the whole case.
+    const stored: { definitionId: string; formatId: string; definition: { name: string } }[] =
+        await (await page.request.get('/api/bottles')).json();
+    const { definitionId, formatId } = stored.find((b) => b.definition.name === 'Cuvée Stored')!;
+    const post = async (url: string, data: object) => {
+        const answer = await page.request.post(url, {
+            headers: { origin: new URL(page.url()).origin },
+            data
+        });
+        expect(answer.ok()).toBe(true);
+        return answer.json();
+    };
+    const bulk = await post('/api/storage-containers', {
+        name: 'Bulk',
+        cases: ['1'],
+        caseCapacities: [100]
+    });
+    const storageCaseId = bulk.cases[0].id;
+    await post('/api/bottles', { definitionId, formatId, storageCaseId, quantity: 100 });
+    await page.reload();
+    const bulkCase = page.getByRole('dialog', { name: 'Bulk1' });
+    // Opened once hydrated: a click before then does nothing.
+    await expect(async () => {
+        await page.getByRole('button', { name: 'Bulk1: 100 of 100 bottles' }).click();
+        await expect(bulkCase).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    const bulkRows = bulkCase.getByRole('row').filter({ has: page.getByRole('link') });
+    await expect(bulkRows).toHaveCount(50);
+    const everyBottle = bulkCase.getByRole('checkbox', { name: 'Select all' });
+    await everyBottle.check();
+    const selectionCount = bulkCase.getByRole('status');
+    await expect(selectionCount).toHaveText('100 bottles selected');
+    // The next page opens on its first bottles, wherever the list was scrolled.
+    await bulkRows.last().scrollIntoViewIfNeeded();
+    await expect(everyBottle).not.toBeInViewport();
+    await bulkCase.getByRole('button', { name: 'Next' }).click();
+    await expect(everyBottle).toBeInViewport();
+    await expect(bulkRows.first()).toBeInViewport();
+    // The focus left the button, greyed on the last page, for the list, where Space ticks nothing.
+    await expect(bulkCase.locator('[tabindex="-1"]:focus')).toContainText('Cuvée Stored');
+    await page.keyboard.press('Space');
+    await expect(selectionCount).toHaveText('100 bottles selected');
+    await expect(bulkCase.getByText('Showing 51 to 100 of 100')).toBeVisible();
+    await expect(bulkRows.getByRole('checkbox', { checked: true })).toHaveCount(50);
+    await bulkRows.first().getByRole('checkbox').uncheck();
+    await expect(selectionCount).toHaveText('99 bottles selected');
+    await expect(everyBottle).toBeChecked({ indeterminate: true });
+    // A sort starts again from the first page and keeps the selection.
+    await bulkCase.getByRole('columnheader', { name: 'Wine' }).getByRole('button').click();
+    await expect(bulkRows).toHaveCount(50);
+    await expect(bulkCase.getByText('Showing 1 to 50 of 100')).toBeVisible();
+    await expect(selectionCount).toHaveText('99 bottles selected');
+    await bulkCase.getByRole('button', { name: 'Clear selection' }).click();
+    await expect(everyBottle).toBeFocused();
 });

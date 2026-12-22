@@ -96,3 +96,28 @@ it('announces a partially selected vintage and its select-all box as mixed', () 
     });
     expect(body.match(/aria-checked="mixed"/g)).toHaveLength(2);
 });
+
+// The dialog of a large case shows a page of its bottles; the box still stands for the whole case.
+it('ticks the select-all box once every bottle of the list is selected, not only those of the page', () => {
+    const all = ['first', 'second', 'third'].map((id) => bottle(id, 'available'));
+    const boxes = (selected: string[]) =>
+        render(BottleTable, {
+            props: {
+                bottles: all.slice(0, 2),
+                selectable: all,
+                columns: ['vintage'],
+                sort: { column: 'vintage', direction: 'asc' },
+                onSort: () => {},
+                emptyMessage: '',
+                selection: new Set(selected)
+            }
+        }).body.match(/aria-checked="[^"]*"/g);
+
+    expect(boxes(['first', 'second'])).toEqual([
+        'aria-checked="mixed"',
+        'aria-checked="true"',
+        'aria-checked="true"'
+    ]);
+    expect(boxes(['third'])?.[0]).toBe('aria-checked="mixed"');
+    expect(boxes(['first', 'second', 'third'])?.[0]).toBe('aria-checked="true"');
+});

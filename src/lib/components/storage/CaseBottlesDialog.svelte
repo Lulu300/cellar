@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount, type ComponentProps } from 'svelte';
+    import { onMount, tick, type ComponentProps } from 'svelte';
     import { invalidate } from '$app/navigation';
     import { SvelteSet } from 'svelte/reactivity';
     import { ArrowRightLeft, CalendarClock, ClipboardCheck } from '@lucide/svelte';
@@ -13,6 +13,7 @@
     import WineBottleDialog from '#lib/components/bottles/WineBottleDialog.svelte';
     import ScrollingDialogContent from '#lib/components/layout/ScrollingDialogContent.svelte';
     import CaseInventoryDialog from './CaseInventoryDialog.svelte';
+    import Pagination from '#lib/components/table/Pagination.svelte';
     import { Button } from '#lib/components/ui/button/index.js';
     import { Dialog } from '#lib/components/ui/dialog/index.js';
     import { m } from '#lib/paraglide/messages.js';
@@ -20,12 +21,14 @@
     import type { DrinkingHorizon } from '#lib/shared/drinking.js';
     import type { BottleWithDefinitionDTO, Jsonified } from '#lib/shared/dto.js';
     import { sortBottles, type BottleSort } from '#lib/utils/bottle-sort.js';
+    import { clampPage } from '#lib/utils/pagination.js';
 
     type Bottle = Jsonified<BottleWithDefinitionDTO>;
 
     /**
      * The bottles that a case holds, to open, mark drunk, move or date, one or several at a time. The
-     * storage page mounts it to open it, and unmounts it on `onClose`.
+     * storage page mounts it to open it, and unmounts it on `onClose`. A case of more than 50
+     * bottles shows a page of them at a time: the sort and the selection cover the whole case.
      */
     let {
         storageCase,
@@ -46,9 +49,12 @@
     let loading = $state(true);
     let failed = $state(false);
     let sort = $state<BottleSort>({ column: 'definition', direction: 'asc' });
+    let page = $state(1);
+    const perPage = 50;
     const selected = new SvelteSet<string>();
     // Where the focus goes once the selection is cleared
     let selectAllBox = $state<HTMLElement | null>(null);
+    let list = $state<HTMLElement>();
 
     // A change of status or place changes the case and the map behind it.
     const dialogs = new BottleDialogs<Bottle>(selected, () =>
@@ -58,6 +64,19 @@
     let showEditDialog = $state(false);
 
     const sortedBottles = $derived(sortBottles(bottles, sort));
+    const shownPage = $derived(clampPage(page, sortedBottles.length, perPage));
+    const pageOfBottles = $derived(
+        sortedBottles.slice((shownPage - 1) * perPage, shownPage * perPage)
+    );
+
+    // The list keeps its scroll, and would open the new page on its last bottles: the focus takes it
+    // back to its start, as on the wine list.
+    async function changePage(next: number) {
+        page = next;
+        await tick();
+        list?.focus({ preventScroll: true });
+        list?.scrollIntoView({ block: 'start' });
+    }
 
     async function load() {
         try {
@@ -121,6 +140,18 @@
     />
 {/snippet}
 
+<!-- Stretched, because a pagination sizes itself on its container (`@container`). -->
+{#snippet pagination()}
+    <div class="w-full">
+        <Pagination
+            page={shownPage}
+            {perPage}
+            total={sortedBottles.length}
+            onPageChange={changePage}
+        />
+    </div>
+{/snippet}
+
 <Dialog bind:open={() => true, (open) => !open && onClose()}>
     <ScrollingDialogContent
         title={caseNames.get(storageCase.id) ?? storageCase.name}
@@ -130,6 +161,7 @@
         })}
         class="max-w-2xl sm:max-w-2xl"
         {toolbar}
+        footer={!loading && !failed && sortedBottles.length > perPage ? pagination : undefined}
     >
         {#if loading}
             <p class="text-center py-8 text-muted-foreground">{m['storage.loading_bottles']()}</p>
@@ -138,20 +170,26 @@
         {:else}
             <!-- The wine alone, which shows the vintage after the producer and, while the page
                  marks the bottles to drink, their chip: a column more would not fit a phone. -->
-            <BottleTable
-                bottles={sortedBottles}
-                columns={['definition']}
-                {drinkingHorizon}
-                {sort}
-                onSort={(next) => (sort = next)}
-                emptyMessage={m['storage.case_empty']()}
-                selection={selected}
-                onToggle={toggle}
-                onToggleAll={toggleAll}
-                bind:selectAllBox
-                {actions}
-                linkWine
-            />
+            <div bind:this={list} tabindex="-1" class="focus:outline-none">
+                <BottleTable
+                    bottles={pageOfBottles}
+                    selectable={sortedBottles}
+                    columns={['definition']}
+                    {drinkingHorizon}
+                    {sort}
+                    onSort={(next) => {
+                        sort = next;
+                        page = 1;
+                    }}
+                    emptyMessage={m['storage.case_empty']()}
+                    selection={selected}
+                    onToggle={toggle}
+                    onToggleAll={toggleAll}
+                    bind:selectAllBox
+                    {actions}
+                    linkWine
+                />
+            </div>
         {/if}
     </ScrollingDialogContent>
 </Dialog>

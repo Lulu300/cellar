@@ -37,6 +37,7 @@
         emptyMessage,
         selection,
         rowBottles,
+        selectable,
         onToggle,
         selectLabel,
         onToggleAll,
@@ -56,10 +57,15 @@
         selection?: { has(id: string): boolean };
         /** Grouped rows can be partially selected. Their selection still holds bottle ids. */
         rowBottles?: (row: B) => { id: string }[];
+        /**
+         * Every bottle that the box of the header selects, when the table shows one page of them:
+         * the box is ticked once they all are. Those shown without it.
+         */
+        selectable?: B[];
         onToggle?: (bottle: B) => void;
         /** What a row's checkbox is called, when the row holds several bottles. */
         selectLabel?: (bottle: B) => string;
-        /** Selects every bottle shown, or none of them. */
+        /** Selects every bottle that the box of the header stands for, or none of them. */
         onToggleAll?: (select: boolean) => void;
         /** The box that selects them all, which takes the focus once the selection is cleared. */
         selectAllBox?: HTMLElement | null;
@@ -99,8 +105,9 @@
     const isSelected = ({ id }: { id: string }) => selection?.has(id) ?? false;
     const checked = (row: B) => (rowBottles ? rowBottles(row).every(isSelected) : isSelected(row));
     const mixed = (row: B) => !!rowBottles && !checked(row) && rowBottles(row).some(isSelected);
-    const allSelected = $derived(bottles.length > 0 && bottles.every(checked));
-    const someSelected = $derived(bottles.some((row) => checked(row) || mixed(row)));
+    const boxRows = $derived(selectable ?? bottles);
+    const allSelected = $derived(boxRows.length > 0 && boxRows.every(checked));
+    const someSelected = $derived(boxRows.some((row) => checked(row) || mixed(row)));
     const hasActions = $derived(!!onEdit || !!actions);
     const columnCount = $derived(columns.length + Number(!!selection) + Number(hasActions));
     // The wine cell shows the vintage and the colour when no column does.

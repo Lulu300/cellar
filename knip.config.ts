@@ -27,13 +27,8 @@ function svelte(text: string): string {
 }
 
 const config: KnipConfig = {
-    // Run by hand (RELEASING.md, AGENTS.md); read by Paraglide JS
-    entry: [
-        'scripts/*.mjs',
-        'docs/roadmap/build.mjs',
-        'docs/roadmap/status.mjs',
-        'project.inlang/paraglide.config.js'
-    ],
+    // Run by hand (RELEASING.md, README.md); read by Paraglide JS
+    entry: ['scripts/*.mjs', 'docs/roadmap/status.mjs', 'project.inlang/paraglide.config.js'],
     // The cases of scripts/check-i18n.test.ts, which the script reads as files
     ignore: ['scripts/check-i18n-cases/**'],
     ignoreDependencies: [

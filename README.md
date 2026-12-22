@@ -88,9 +88,11 @@ The development server creates its database in `data/cellar.db`, relative to the
 
 ### Verification
 
-- Before each commit, stage the changes and run `pnpm run verify:commit`. It checks the tool versions, Git index, types, formatting and lint. Only the data check reads the index. The other checks see the files in the worktree.
+- Before each commit, stage the changes and run `pnpm run verify:commit`. It checks the tool versions, Git index, duplication, types, formatting and lint. Only the data check reads the index. The other checks see the files in the worktree.
 - Before handing off the rebased branch, run `pnpm run verify`. Install Chromium once with `pnpm exec playwright install chromium`. The two built-server checks need free ports 3999 and 4421. Both use temporary data.
 - CI runs the same `verify:server` script as the local verification, with independent Chromium and Docker health checks. See [the workflow](.github/workflows/ci.yml) and [package scripts](package.json). Run an individual failing step again by name. Use `pnpm format` to apply Prettier.
+
+For application code and scripts, `pnpm lint:duplicates` checks for new copies of 12 lines and 80 tokens or more, ignoring comments. ESLint limits each function to a modified cyclomatic complexity of 20, four levels of nesting and eight parameters. Both skip tests, generated code and the shadcn primitives. Prefer a shared helper or a smaller decision over a new exception. The baselines keep earlier findings out of the way. After removing old findings, review the output of `pnpm exec jscpd` before shrinking `.jscpd-baseline.json` with `pnpm exec jscpd --update-baseline`. Use `pnpm exec eslint . --prune-suppressions` to remove unused counts from `eslint-suppressions.json`.
 
 ESLint uses the Svelte parser’s experimental TypeScript hook to reuse component types during a run. It keeps type-aware rules enabled and writes no cache. To compare diagnostics without the hook, set `SVELTE_ESLINT_PARSER_EXPERIMENTAL_TS_SYS_HOOK` to `0` in your environment and run `pnpm lint`.
 
@@ -100,11 +102,16 @@ Start the built server with `ORIGIN=http://localhost:3000 BODY_SIZE_LIMIT=512M n
 
 ### Working on Cellar
 
+- Use branches named `p<phase>/<task-id>`, `feat/…`, `fix/…` or `docs/…`. Keep changes small, readable and free of duplication. Use English outside `docs/roadmap/`. Packages, Actions and images must be at least seven days old unless the maintainer approves an exception.
 - Routes use domain services under `src/lib/server/features/`. Only server code accesses SQLite. Use `#lib` imports with file extensions and the shared `db`. Keep request schemas shared by forms in `src/lib/shared/schemas/`. Server diagnostics use `debugLogger` for opt-in details.
 - Use Svelte 5 runes, place components under their domain in `src/lib/components/` and reserve `ui/` for the shadcn CLI. Put flat ICU messages in both files under `src/lib/i18n/locales/`. Reuse common messages and call `m['literal.key']()` from `#lib/paraglide/messages.js`. Run `pnpm i18n:check` for diagnostics.
-- Put Vitest tests beside the code. Each file gets a migrated temporary database via `src/test/setup.ts`. Extend existing journeys in `e2e/` for cross-screen behaviour. Run a focused suite with `pnpm exec vitest run <path>`.
+- Test business rules and security. Reproduce each bug with a failing test before fixing it. Record unrelated bugs with `it.fails` and a roadmap ID. Put Vitest tests beside the code. Each file gets a migrated temporary database via `src/test/setup.ts`. Extend the four existing journeys in `e2e/` for cross-screen behaviour. Run a focused suite with `pnpm exec vitest run <path>`.
 - After changing `src/lib/server/db/schema.ts`, run `pnpm db:generate` and commit the new migration with the schema. Verification regenerates in a temporary directory, compares existing migrations with `develop` or `origin/develop` and accepts an explicit `MIGRATION_BASE` revision in CI. Before starting the planned `feat/tasting` integration branch, configure its pull requests to compare against `develop` so that only its provisional migrations can be regenerated (roadmap P20).
-- Update the operations in `src/lib/server/openapi.ts` when request schemas, statuses or response formats change. Run `pnpm openapi` and compare the real responses with the documented contract in the route tests.
-- Look up a roadmap task, phase or topic with `node docs/roadmap/build.mjs --show FEAT-15` (or `P20`, or a quoted phrase). Check generated text without writing files with `node docs/roadmap/build.mjs --check`.
+- For API changes update `docs/API.md` and the operations in `src/lib/server/openapi.ts` when request schemas, statuses or response formats change. Run `pnpm openapi` and compare the real responses with the documented contract in the route tests. Update relevant MCP tools and docs or explain why. If upgrading needs a manual step, include a `BREAKING CHANGE:` footer and record the step in `releases.json` (see [Releasing](RELEASING.md)).
+- Look up a roadmap task, phase or topic with `node docs/roadmap/build.mjs --show FEAT-15` (or `P20`, or a quoted phrase). For roadmap work read the phase, dependencies, task and cited sources. Edit `tasks.mjs` and regenerate with `node docs/roadmap/build.mjs`. Change status with `status.mjs`. Never edit generated Markdown. Check generated text without writing files with `node docs/roadmap/build.mjs --check`.
 
-Contributors and coding agents follow [AGENTS.md](AGENTS.md): conventions, branches, tests and review. [RELEASING.md](RELEASING.md) describes how versions are published.
+### Delivery
+
+Give a fresh read-only review agent only the task, acceptance criteria and diff. Address each finding or explain its rejection. Repeat review after behavior changes. Follow [Verification](#verification) and report the branch, changes, acceptance evidence, checks, review and open points.
+
+Only merge when the maintainer delegates it. For roadmap tasks, mark the task done with `node docs/roadmap/status.mjs <id> done "<commit range>"` in a final docs commit. Merge into `develop` with `--ff-only`, then remove the task worktree and branch. Push only `develop` after an authorized merge. Watch CI and fix failures first. Keep `main` for [releases](RELEASING.md).

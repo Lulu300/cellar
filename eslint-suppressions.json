@@ -1,0 +1,22 @@
+{
+  "scripts/check-i18n.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/components/forms/form-sources.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/server/features/csv-import/pipeline.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/server/features/csv-import/review.ts": {
+    "complexity": {
+      "count": 1
+    }
+  }
+}

@@ -58,6 +58,16 @@ export default defineConfig(
         }
     },
     {
+        files: ['src/**/*.{js,mjs,ts,svelte}', 'scripts/*.mjs', 'server.js'],
+        ignores: ['**/*.test.ts', 'src/test/**', 'src/lib/components/ui/**'],
+        rules: {
+            // A switch over a union is one decision, regardless of the number of cases.
+            complexity: ['error', { max: 20, variant: 'modified' }],
+            'max-depth': ['error', 4],
+            'max-params': ['error', 8]
+        }
+    },
+    {
         files: ['src/**'],
         ignores: [
             '**/*.test.ts',

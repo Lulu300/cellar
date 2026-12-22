@@ -1,0 +1,17 @@
+{
+  "path": ["src", "scripts", "server.js"],
+  "format": ["typescript", "javascript", "svelte"],
+  "ignore": [
+    "**/*.test.ts",
+    "**/test/**",
+    "**/components/ui/**",
+    "**/paraglide/**",
+    "**/check-i18n-cases/**"
+  ],
+  "mode": "weak",
+  "minTokens": 80,
+  "minLines": 12,
+  "baseline": ".jscpd-baseline.json",
+  "failOnNewClones": 0,
+  "failOnEmpty": true
+}

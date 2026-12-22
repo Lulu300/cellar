@@ -14,7 +14,7 @@ pnpm-lock.yaml
 /docs/openapi.json
 
 # Roadmap: generated ROADMAP.md and tracker page, frozen audit reports, and the task
-# data the lead edits continuously (see AGENTS.md)
+# data the lead edits continuously (see README.md)
 /docs/roadmap/
 
 # The cases of scripts/check-i18n.test.ts: fragments, not code of the app, whose line numbers

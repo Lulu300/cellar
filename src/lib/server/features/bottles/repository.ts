@@ -367,7 +367,8 @@ export function bottleSearchKeys(filters: BottleFilters) {
 
 type ValueSort = 'purchaseDate' | 'consumedDate' | 'purchasePrice';
 
-export function bottlePageIds(
+/** Query behind bottlePageIds, exposed for query-plan verification in tests. */
+export function bottlePageQuery(
     availabilities: BottleAvailability[],
     sort: ValueSort,
     direction: SortDirection,
@@ -376,14 +377,24 @@ export function bottlePageIds(
 ) {
     const column = wineBottles[sort];
     const order = direction === 'asc' ? asc : desc;
+    // No filter when every availability is asked: the CHECK constraint allows no other, and the
+    // filter would make SQLite fetch the rows one by one through the availability index, slower
+    // than reading the table. A filter that leaves some out stays: the index pays off when few
+    // bottles pass.
+    const everyBottle = Object.values(BottleAvailability).every((value) =>
+        availabilities.includes(value)
+    );
     return db
         .select({ id: wineBottles.id })
         .from(wineBottles)
-        .where(inArray(wineBottles.availability, availabilities))
+        .where(everyBottle ? undefined : inArray(wineBottles.availability, availabilities))
         .orderBy(isNull(column), order(column), asc(wineBottles.id))
         .limit(limit)
-        .offset(offset)
-        .all();
+        .offset(offset);
+}
+
+export function bottlePageIds(...page: Parameters<typeof bottlePageQuery>) {
+    return bottlePageQuery(...page).all();
 }
 
 /** The id breaks ties in the stable text sort, just as in the SQL sort of dates and prices. */

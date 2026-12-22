@@ -5,6 +5,7 @@ import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import { sortBottles } from '#lib/utils/bottle-sort.js';
 import { createContainer } from '#lib/server/features/storage/service.js';
 import { bottleData, insertBottles, insertWineDefinition } from '../../../../test/wine';
+import { bottlePageQuery } from './repository';
 import {
     createBottles,
     listBottlePage,
@@ -147,6 +148,8 @@ describe('listBottlePage', () => {
             { id: 'c', definitionId: 'zoe', storageCaseId: place.id }
         ]);
         const byId = listBottlesWithDefinitions().sort((a, b) => (a.id < b.id ? -1 : 1));
+        // Every availability, which reads the table, and some of them, which filters.
+        const inCellar = byId.filter((bottle) => bottle.availability !== CONSUMED);
         for (const sort of [
             'definition',
             'origin',
@@ -159,15 +162,36 @@ describe('listBottlePage', () => {
             'purchasePrice'
         ] as const) {
             for (const direction of ['asc', 'desc'] as const) {
-                const shown = [1, 2, 3].flatMap(
-                    (page) =>
-                        listBottlePage({ ...firstPage, sort, direction, page, perPage: 2 }).bottles
-                );
-                expect(ids(shown), `${sort} ${direction}`).toEqual(
-                    ids(sortBottles(byId, { column: sort, direction }))
-                );
+                for (const [availabilities, listed] of [
+                    [firstPage.availabilities, byId],
+                    [[AVAILABLE, OUT_OF_CELLAR], inCellar]
+                ] as const) {
+                    const query = { availabilities: [...availabilities], sort, direction };
+                    const shown = Array.from(
+                        { length: Math.ceil(listed.length / 2) },
+                        (_, i) => listBottlePage({ ...query, page: i + 1, perPage: 2 }).bottles
+                    ).flat();
+                    expect(ids(shown), `${sort} ${direction}`).toEqual(
+                        ids(sortBottles([...listed], { column: sort, direction }))
+                    );
+                }
             }
         }
+    });
+
+    it('reads the table for every availability, and their index for some of them', () => {
+        const planOf = (availabilities: BottleAvailability[]) => {
+            const query = bottlePageQuery(availabilities, 'purchaseDate', 'desc', 50, 0).toSQL();
+            const rows = db.$client
+                .prepare(`EXPLAIN QUERY PLAN ${query.sql}`)
+                .all(...query.params) as { detail: string }[];
+            return rows.map((row) => row.detail);
+        };
+
+        expect(planOf(firstPage.availabilities)[0]).toBe('SCAN wine_bottles');
+        expect(planOf([AVAILABLE, OUT_OF_CELLAR])[0]).toContain(
+            'wine_bottles_availability_definition_id_idx'
+        );
     });
 
     it('shows each bottle on one page only, even when they sort the same', () => {

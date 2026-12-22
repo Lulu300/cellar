@@ -163,13 +163,14 @@ export function reschedule(): void {
 }
 
 function planBackup(delay: number): void {
-    timer = setTimeout(runScheduledBackup, delay);
+    timer = setTimeout(() => void runScheduledBackup(), delay);
     // A pending timer keeps Node alive after adapter-node closes the server on SIGTERM, so without
     // unref() `docker stop` would end with SIGKILL.
     timer.unref();
     console.log(`📅 Next automatic backup: ${new Date(Date.now() + delay).toLocaleString()}`);
 }
 
+/** Runs a backup, then plans the next one. Never rejects: that would stop the server. */
 async function runScheduledBackup(): Promise<void> {
     running = true;
     try {
@@ -186,5 +187,16 @@ async function runScheduledBackup(): Promise<void> {
     } finally {
         running = false;
     }
-    reschedule();
+    planNext();
+}
+
+/** Plans the next backup, again every minute while the settings cannot be read. */
+function planNext(): void {
+    try {
+        reschedule();
+    } catch (error) {
+        console.error('❌ The next automatic backup could not be planned:', error);
+        timer = setTimeout(planNext, 60_000);
+        timer.unref();
+    }
 }

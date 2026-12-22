@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '#lib/server/db/index.js';
 import { appSettings } from '#lib/server/db/schema.js';
-import { setAppSetting } from '#lib/server/features/settings/repository.js';
+import { getAppSetting, setAppSetting } from '#lib/server/features/settings/repository.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
 import { holdWrites } from '#lib/server/write-gate.js';
 import { extractZip } from '#lib/server/zip.js';
@@ -22,6 +22,12 @@ vi.mock('./export', async (importOriginal) => {
 vi.mock('./archive', async (importOriginal) => {
     const module = await importOriginal<typeof import('./archive')>();
     return { ...module, createBackupZip: vi.fn(module.createBackupZip) };
+});
+
+vi.mock('#lib/server/features/settings/repository.js', async (importOriginal) => {
+    const module =
+        await importOriginal<typeof import('#lib/server/features/settings/repository.js')>();
+    return { ...module, getAppSetting: vi.fn(module.getAppSetting) };
 });
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -257,6 +263,27 @@ describe('the automatic backup scheduler', () => {
         }
         await runDueBackup(HOUR / 2);
         expect(automaticFiles()).toHaveLength(2);
+    });
+
+    // The rejection went unhandled, which stops Node, and the server with it.
+    it('plans the next backup later when the settings cannot be read after one', async () => {
+        setAppSetting('last_auto_backup', '');
+        await saveSettings({ enabled: true, intervalHours: 1 });
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(createBackupZip).mockImplementationOnce(async () => {
+            vi.mocked(getAppSetting).mockImplementationOnce(() => {
+                throw new Error('disk I/O error');
+            });
+            throw new Error('disk I/O error');
+        });
+
+        await vi.advanceTimersByTimeAsync(HOUR);
+        await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(2));
+        expect(plannedBackups()).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(plannedBackups()).toBe(2);
+        expect(error).toHaveBeenCalledTimes(2);
     });
 
     it('omits images from automatic exports by default while keeping them in database backups', async () => {

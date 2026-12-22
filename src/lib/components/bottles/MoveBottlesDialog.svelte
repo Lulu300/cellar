@@ -1,15 +1,11 @@
 <script lang="ts">
     import { untrack, type Snippet } from 'svelte';
     import { m } from '#lib/paraglide/messages.js';
-    import {
-        Dialog,
-        DialogContent,
-        DialogHeader,
-        DialogTitle
-    } from '#lib/components/ui/dialog/index.js';
+    import { DialogHeader, DialogTitle } from '#lib/components/ui/dialog/index.js';
     import { BottleAvailability } from '#lib/shared/bottle-availability.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { BottleChanges } from './bottle-changes.svelte.js';
+    import BottleDialog from './BottleDialog.svelte';
     import CaseTargetPicker from './CaseTargetPicker.svelte';
     import ConfirmButtons from './ConfirmButtons.svelte';
 
@@ -64,39 +60,33 @@
     }
 </script>
 
-<!-- Not closed while a change is on its way: the guard against sending it twice goes with the dialog. -->
-<Dialog bind:open={() => true, (open) => !open && !changes.sending && onClose()}>
-    <DialogContent
-        class="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-md"
-        showCloseButton={!changes.sending}
-    >
-        <DialogHeader>
-            <DialogTitle>
-                {m['admin.change_storage_location']()}
-                {#if bottles.length > 1}
-                    <span class="text-sm font-normal text-muted-foreground ml-2">
-                        ({m['common.bottles_selected']({ count: bottles.length })})
-                    </span>
-                {/if}
-            </DialogTitle>
-        </DialogHeader>
-        <div class="space-y-4 py-4">
-            {@render children?.()}
-            <CaseTargetPicker
-                bind:caseId
-                bind:overfilled
-                {required}
-                bottles={moved}
-                label={m['forms.storage_case']()}
-                hint={m['admin.storage_location_hint']()}
-                disabled={changes.sending}
-            />
-            <ConfirmButtons
-                sending={changes.sending}
-                refused={overfilled || (required && !caseId)}
-                onCancel={onClose}
-                onConfirm={confirm}
-            />
-        </div>
-    </DialogContent>
-</Dialog>
+<BottleDialog sending={changes.sending} {onClose}>
+    <DialogHeader>
+        <DialogTitle>
+            {m['admin.change_storage_location']()}
+            {#if bottles.length > 1}
+                <span class="text-sm font-normal text-muted-foreground ml-2">
+                    ({m['common.bottles_selected']({ count: bottles.length })})
+                </span>
+            {/if}
+        </DialogTitle>
+    </DialogHeader>
+    <div class="space-y-4 py-4">
+        {@render children?.()}
+        <CaseTargetPicker
+            bind:caseId
+            bind:overfilled
+            {required}
+            bottles={moved}
+            label={m['forms.storage_case']()}
+            hint={m['admin.storage_location_hint']()}
+            disabled={changes.sending}
+        />
+        <ConfirmButtons
+            sending={changes.sending}
+            refused={overfilled || (required && !caseId)}
+            onCancel={onClose}
+            onConfirm={confirm}
+        />
+    </div>
+</BottleDialog>

@@ -1,12 +1,7 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
     import { m } from '#lib/paraglide/messages.js';
-    import {
-        Dialog,
-        DialogContent,
-        DialogHeader,
-        DialogTitle
-    } from '#lib/components/ui/dialog/index.js';
+    import { DialogHeader, DialogTitle } from '#lib/components/ui/dialog/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import * as Select from '#lib/components/ui/select/index.js';
     import { BottleAvailability } from '#lib/shared/bottle-availability.js';
@@ -19,6 +14,7 @@
         proposedStatus,
         statusChoices
     } from './bottle-changes.svelte.js';
+    import BottleDialog from './BottleDialog.svelte';
     import ConfirmButtons from './ConfirmButtons.svelte';
     import ConsumptionFields from './ConsumptionFields.svelte';
 
@@ -69,42 +65,36 @@
     const id = $props.id();
 </script>
 
-<!-- Not closed while a change is on its way: the guard against sending it twice goes with the dialog. -->
-<Dialog bind:open={() => true, (open) => !open && !changes.sending && onClose()}>
-    <DialogContent
-        class="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-md"
-        showCloseButton={!changes.sending}
-    >
-        <DialogHeader>
-            <DialogTitle>
-                {m['bottles.change_status_title']({ count: bottles.length })}
-            </DialogTitle>
-        </DialogHeader>
-        <div class="space-y-4 py-4">
-            {@render children?.()}
-            <div class="space-y-2">
-                <Label for="{id}-status">{m['bottles.change_status_to']()}</Label>
-                <Select.Root
-                    type="single"
-                    bind:value={() => status, (value) => (picked = value)}
-                    disabled={changes.sending}
-                >
-                    <Select.Trigger id="{id}-status" class="w-full">
-                        {availabilityLabel(status)}
-                    </Select.Trigger>
-                    <Select.Content>
-                        {#each choices as choice (choice)}
-                            <Select.Item value={choice} label={availabilityLabel(choice)}>
-                                {availabilityLabel(choice)}
-                            </Select.Item>
-                        {/each}
-                    </Select.Content>
-                </Select.Root>
-            </div>
-            {#if status === BottleAvailability.CONSUMED}
-                <ConsumptionFields bind:date={consumedDate} bind:note disabled={changes.sending} />
-            {/if}
-            <ConfirmButtons sending={changes.sending} onCancel={onClose} onConfirm={confirm} />
+<BottleDialog sending={changes.sending} {onClose}>
+    <DialogHeader>
+        <DialogTitle>
+            {m['bottles.change_status_title']({ count: bottles.length })}
+        </DialogTitle>
+    </DialogHeader>
+    <div class="space-y-4 py-4">
+        {@render children?.()}
+        <div class="space-y-2">
+            <Label for="{id}-status">{m['bottles.change_status_to']()}</Label>
+            <Select.Root
+                type="single"
+                bind:value={() => status, (value) => (picked = value)}
+                disabled={changes.sending}
+            >
+                <Select.Trigger id="{id}-status" class="w-full">
+                    {availabilityLabel(status)}
+                </Select.Trigger>
+                <Select.Content>
+                    {#each choices as choice (choice)}
+                        <Select.Item value={choice} label={availabilityLabel(choice)}>
+                            {availabilityLabel(choice)}
+                        </Select.Item>
+                    {/each}
+                </Select.Content>
+            </Select.Root>
         </div>
-    </DialogContent>
-</Dialog>
+        {#if status === BottleAvailability.CONSUMED}
+            <ConsumptionFields bind:date={consumedDate} bind:note disabled={changes.sending} />
+        {/if}
+        <ConfirmButtons sending={changes.sending} onCancel={onClose} onConfirm={confirm} />
+    </div>
+</BottleDialog>

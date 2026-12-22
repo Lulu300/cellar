@@ -93,7 +93,7 @@
                     {#each shownImages as image (image.id)}
                         <button
                             type="button"
-                            class="group relative aspect-square overflow-hidden rounded-md border hover:ring-2 hover:ring-primary {focusRing}"
+                            class="group relative aspect-square overflow-hidden rounded-md border [content-visibility:auto] hover:ring-2 hover:ring-primary {focusRing}"
                             title={[image.filename, ...image.wines.map((wine) => wine.name)].join(
                                 ', '
                             )}

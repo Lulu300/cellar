@@ -11,10 +11,10 @@
     } from '#lib/components/ui/dialog/index.js';
     import { Input } from '#lib/components/ui/input/index.js';
     import FormField from '#lib/components/forms/FormField.svelte';
-    import LongTextarea from '#lib/components/forms/LongTextarea.svelte';
     import { ImageUploads } from '#lib/components/forms/image-uploads.js';
     import PhotoField from '#lib/components/forms/PhotoField.svelte';
     import { NAME_MAX_LENGTH } from '#lib/shared/text-limits.js';
+    import WishDetailFields from './WishDetailFields.svelte';
     import { replaceWish, saveWithPhoto, type Wish } from './wishes.js';
 
     /**
@@ -26,7 +26,6 @@
     const formId = $props.id();
     const initial = untrack(() => wish);
     let text = $state(initial.text ?? '');
-    // A number input binds a number, or null once emptied
     let quantity = $state<number | null>(initial.quantity);
     let note = $state(initial.note ?? '');
     let imageId = $state(initial.imageId ?? '');
@@ -73,24 +72,7 @@
                     />
                 </FormField>
             {/if}
-            <FormField label={m['common.notes']()} id="{formId}-note">
-                <LongTextarea id="{formId}-note" bind:value={note} rows={3} />
-            </FormField>
-            <FormField
-                label={m['wishlist.quantity']()}
-                id="{formId}-quantity"
-                hint={m['wishlist.quantity_hint']()}
-            >
-                <Input
-                    id="{formId}-quantity"
-                    bind:value={quantity}
-                    type="number"
-                    min="1"
-                    max="10000"
-                    step="1"
-                    inputmode="numeric"
-                />
-            </FormField>
+            <WishDetailFields bind:note bind:quantity />
         </form>
         <DialogFooter class="gap-2">
             <Button type="button" variant="outline" onclick={onClose}>

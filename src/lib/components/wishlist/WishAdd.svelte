@@ -8,10 +8,10 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import FormField from '#lib/components/forms/FormField.svelte';
     import { ImageUploads } from '#lib/components/forms/image-uploads.js';
-    import LongTextarea from '#lib/components/forms/LongTextarea.svelte';
     import PhotoField from '#lib/components/forms/PhotoField.svelte';
     import { iconButton, refocus } from '#lib/components/layout/button-states.js';
     import { NAME_MAX_LENGTH } from '#lib/shared/text-limits.js';
+    import WishDetailFields from './WishDetailFields.svelte';
     import { addWholeWish, wishSuggestions } from './wishes.js';
 
     type Wine = { id: string; name: string; producer: string | null };
@@ -28,7 +28,6 @@
     let text = $state('');
     let chosen = $state.raw<Wine | null>(null);
     let note = $state('');
-    // A number input binds a number, or null once emptied
     let quantity = $state<number | null>(null);
     let imageId = $state('');
     let file = $state<File | null>(null);
@@ -183,26 +182,7 @@
                     {/if}
                 {/if}
 
-                <FormField label={m['common.notes']()} id="{formId}-note">
-                    <LongTextarea id="{formId}-note" bind:value={note} rows={3} />
-                </FormField>
-
-                <FormField
-                    label={m['wishlist.quantity']()}
-                    id="{formId}-quantity"
-                    hint={m['wishlist.quantity_hint']()}
-                >
-                    <Input
-                        id="{formId}-quantity"
-                        bind:value={quantity}
-                        type="number"
-                        min="1"
-                        max="10000"
-                        step="1"
-                        inputmode="numeric"
-                        class="w-32"
-                    />
-                </FormField>
+                <WishDetailFields bind:note bind:quantity quantityClass="w-32" />
 
                 <div class="flex justify-end">
                     <Button

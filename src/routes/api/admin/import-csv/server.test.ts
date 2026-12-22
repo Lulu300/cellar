@@ -1250,4 +1250,36 @@ describe('POST /api/admin/import-csv', () => {
             expect(formatsLike('Imported')).toBe(10_000);
         });
     });
+
+    it('gives each row its own id, and the columns that it leaves out their defaults', async () => {
+        const csv = [
+            'name,producer,appellationName,typeName,colorName,rating,website',
+            'Defaults A,,Defaults,Defaults,Defaults,4,https://example.org/a',
+            'Defaults B,,Defaults,Defaults,Defaults,,',
+            'Defaults C,,Defaults,Defaults,Defaults,5,https://example.org/c'
+        ].join('\n');
+        const reference = (header: string, row: string, table: string) =>
+            new File([`${header}\n${row}`], `${table}.csv`);
+        await importCsvFiles([
+            reference('name', 'Defaults', 'countries'),
+            reference('name,countryName', 'Defaults,Defaults', 'regions'),
+            reference('name,regionName', 'Defaults,Defaults', 'appellations'),
+            reference('type', 'Defaults', 'wineTypes'),
+            reference('color', 'Defaults', 'wineColors'),
+            new File([csv], 'wineDefinitions.csv')
+        ]);
+
+        const wines = (await db.select().from(wineDefinitions)).filter(({ name }) =>
+            name.startsWith('Defaults ')
+        );
+        expect(new Set(wines.map(({ id }) => id)).size).toBe(3);
+        expect(wines).toMatchObject([
+            { name: 'Defaults A', rating: 4, website: 'https://example.org/a' },
+            { name: 'Defaults B', rating: null, website: null, producerId: null },
+            { name: 'Defaults C', rating: 5, website: 'https://example.org/c' }
+        ]);
+        for (const wine of wines) {
+            expect(wine).toMatchObject({ grapeVarieties: [], createdAt: expect.any(Date) });
+        }
+    });
 });

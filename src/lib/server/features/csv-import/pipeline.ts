@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { Tx } from '#lib/server/db/connection.js';
 import { isConstraintRefusal } from '#lib/server/db-errors.js';
@@ -131,6 +132,47 @@ class ImportedCases {
         const position = (row.position as number | undefined) ?? next;
         this.next.set(containerId, Math.max(next, position + 1));
         return { ...row, position };
+    }
+}
+
+/**
+ * Inserts the rows of a file with one statement per table and set of columns given: Drizzle takes
+ * longer to build an INSERT than SQLite to run it.
+ */
+class RowInserts {
+    private statements = new Map<string, { all(values: ImportedRow): unknown[] }>();
+
+    constructor(private tx: Tx) {}
+
+    insert(table: TableName, given: ImportedRow): Row {
+        // Drizzle sets these defaults when it builds a statement: left to it, every row would take
+        // the id of the first. A table without one of the columns ignores it.
+        const now = new Date();
+        const row: ImportedRow = {
+            ...given,
+            id: given.id ?? randomUUID(),
+            createdAt: given.createdAt ?? now,
+            updatedAt: given.updatedAt ?? now
+        };
+        // A placeholder takes no null: the columns without a value are part of the statement.
+        const columns = Object.entries(row).flatMap(([column, value]) =>
+            value === undefined ? [] : [[column, value !== null] as const]
+        );
+        const key = JSON.stringify([table, columns]);
+        let statement = this.statements.get(key);
+        if (!statement) {
+            const values = columns.map(([column, has]) => [
+                column,
+                has ? sql.placeholder(column) : null
+            ]);
+            statement = this.tx
+                .insert(EXPORT_TABLES[table] as SQLiteTable)
+                .values(Object.fromEntries(values))
+                .returning()
+                .prepare();
+            this.statements.set(key, statement);
+        }
+        return statement.all(row)[0] as Row;
     }
 }
 
@@ -345,14 +387,11 @@ export function* importFile(
             ? new BottleImport(tx, index.ids('storageCases'), records, overrideAllBarcodes)
             : undefined;
     let rowNumber = 0;
+    const inserts = new RowInserts(tx);
     const insert: Insert = (table, row) => {
         let inserted: Row;
         try {
-            [inserted] = tx
-                .insert(EXPORT_TABLES[table] as SQLiteTable)
-                .values(row)
-                .returning()
-                .all() as Row[];
+            inserted = inserts.insert(table, row);
         } catch (error) {
             if (!isConstraintRefusal(error)) throw error;
             // better-sqlite3 rolls the whole import back.

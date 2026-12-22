@@ -4,7 +4,12 @@ import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { appellations, appSettings, countries, labelPresets, regions, wineTypes } from './schema';
-import { db, prepareDatabase, replaceDatabaseFile } from '#lib/server/db/index.js';
+import {
+    copyDatabaseInMemory,
+    db,
+    prepareDatabase,
+    replaceDatabaseFile
+} from '#lib/server/db/index.js';
 import { openDatabase } from '#lib/server/db/connection.js';
 import { migrationsBefore, openOldDatabase, writeTemplateDatabase } from '../../../test/database';
 import { CSV_IMPORTS_DIR, DATA_DIR, DATABASE_PATH } from '#lib/server/paths.js';
@@ -47,6 +52,59 @@ const nothingToPrepare = async () => {};
 
 const noSpace = () =>
     Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+
+describe('copyDatabaseInMemory', () => {
+    const namesIn = (database: typeof db) =>
+        database
+            .select()
+            .from(countries)
+            .all()
+            .map((country) => country.name);
+
+    beforeEach(async () => {
+        await db.delete(regions);
+        await db.delete(countries);
+    });
+
+    // PRAGMA data_version, for one, does not change after a write on the same connection.
+    it('holds what the app just wrote on its own connection, and keeps its writes to itself', async () => {
+        const before = copyDatabaseInMemory();
+        await db.insert(countries).values({ id: 'es', name: 'Spain', ...timestamps });
+        const copy = copyDatabaseInMemory();
+        copy.insert(countries)
+            .values({ id: 'pt', name: 'Portugal', ...timestamps })
+            .run();
+
+        expect(namesIn(before)).toEqual([]);
+        expect(namesIn(copy)).toEqual(['Spain', 'Portugal']);
+        expect(await countryNames()).toEqual(['Spain']);
+        for (const database of [before, copy]) database.$client.close();
+        expect(await countryNames()).toEqual(['Spain']);
+    });
+
+    it('is of the restored database after a restore, and one taken before outlives it', async () => {
+        await db.insert(countries).values({ id: 'es', name: 'Spain', ...timestamps });
+        const before = copyDatabaseInMemory();
+        await replaceDatabaseFile(backupFile(), nothingToPrepare);
+        const after = copyDatabaseInMemory();
+
+        expect(namesIn(after)).toEqual(['France']);
+        expect(namesIn(before)).toEqual(['Spain']);
+        for (const database of [before, after]) database.$client.close();
+    });
+
+    it('enforces the foreign keys, as the app does', () => {
+        const copy = copyDatabaseInMemory();
+
+        expect(() =>
+            copy
+                .insert(regions)
+                .values({ id: 'r', name: 'Rioja', countryId: 'none', ...timestamps })
+                .run()
+        ).toThrow(/FOREIGN KEY/);
+        copy.$client.close();
+    });
+});
 
 describe('replaceDatabaseFile', () => {
     // A backup restored by an earlier test may hold regions, which keep their country.

@@ -40,7 +40,8 @@ vi.mock('better-sqlite3', async (importOriginal) => {
     const { default: Database } = await importOriginal<{ default: typeof BetterSqlite3 }>();
     class ScratchOnly extends Database {
         constructor(filename?: string | Buffer, options?: BetterSqlite3.Options) {
-            const name = String(filename);
+            // The bytes of a database are opened in memory.
+            const name = Buffer.isBuffer(filename) ? ':memory:' : String(filename);
             if (name !== ':memory:' && !path.resolve(name).startsWith(scratchDir + path.sep)) {
                 throw new Error(`Test opened ${name}`);
             }

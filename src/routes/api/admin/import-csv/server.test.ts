@@ -1114,5 +1114,140 @@ describe('POST /api/admin/import-csv', () => {
             const real = await (await importCsvFiles(files())).json();
             expect(real).toMatchObject({ dryRun: false, results: dryRun.results });
         });
+
+        // A check has no rollback on the app's connection: a query of the import that forgets its
+        // `tx`, which is the live database by default, would write there without a word.
+        it('checks every kind of row without one write to the live database', async () => {
+            setAppSetting('barcode_prefix', 'LIVE');
+            setAppSetting('barcode_auto_generation', 'true');
+            const old = { createdAt: new Date(0), updatedAt: new Date(0) };
+            await db.insert(storageContainers).values({ id: 'live-rack', name: 'Live', ...old });
+            const first = { id: 'live-1', name: 'Live 1', capacity: 6, position: 4 };
+            await db.insert(storageCases).values({ ...first, containerId: 'live-rack', ...old });
+            const files = () => [
+                // Placed after the case that the container has, which marks the container changed.
+                new File(['name,capacity,containerName\nLive 2,6,Live\n'], 'storageCases.csv'),
+                new File(
+                    [
+                        'wineName,formatName,storageCaseName,containerName\n' +
+                            'Viña Imaginaria,Bottle,Live 1,Live\n' +
+                            'Viña Imaginaria,Bottle,Live 2,Live\n' +
+                            'Viña Imaginaria,Botle,Live 2,Live\n'
+                    ],
+                    'wineBottles.csv'
+                )
+            ];
+            const choices = JSON.stringify({
+                [JSON.stringify(['reference', 'wineFormats', 'botle', ''])]: {
+                    action: 'set',
+                    value: 'Bottle'
+                }
+            });
+            const live = db.$client;
+            const tables = live
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+                .pluck()
+                .all() as string[];
+            const content = () =>
+                Object.fromEntries(
+                    tables.map((name) => [name, live.prepare(`SELECT * FROM "${name}"`).all()])
+                );
+            const writes = () => live.prepare('SELECT total_changes()').pluck().get();
+            const before = { content: content(), writes: writes() };
+
+            for (const [fields, totalImported] of [
+                [{}, 3],
+                [{ choices }, 4]
+            ] as const) {
+                const response = await importCsvFiles(files(), { dryRun: 'true', ...fields });
+
+                expect((await response.json()).summary).toMatchObject({ totalImported });
+                expect(content()).toEqual(before.content);
+                expect(writes()).toBe(before.writes);
+            }
+
+            // The import of the same files writes to each table that the check could have.
+            await importCsvFiles(files(), { choices });
+            const after = content();
+            const changed = tables.filter(
+                (name) => JSON.stringify(after[name]) !== JSON.stringify(before.content[name])
+            );
+            expect(changed.toSorted()).toEqual([
+                'app_settings',
+                'csv_import_choices',
+                'storage_cases',
+                'storage_containers',
+                'wine_bottles'
+            ]);
+        });
+    });
+
+    describe('while other requests write', () => {
+        /** Enough rows for a check to pause many times. */
+        const manyFormats = (prefix: string) =>
+            new File(
+                [
+                    ['name', ...Array.from({ length: 10_000 }, (_, i) => `${prefix} ${i}`)].join(
+                        '\n'
+                    )
+                ],
+                'wineFormats.csv'
+            );
+        const formatsLike = (prefix: string) =>
+            db.$client
+                .prepare('SELECT count(*) FROM wine_formats WHERE name LIKE ?')
+                .pluck()
+                .get(`${prefix} %`);
+
+        /**
+         * Runs `importing` while another request adds a country at each turn of the event loop.
+         * Returns the answer, the countries added, and how many were added within a transaction.
+         */
+        async function whileWriting(
+            prefix: string,
+            importing: () => ReturnType<typeof importCsvFiles>
+        ) {
+            const added: string[] = [];
+            let inTransaction = 0;
+            let running = true;
+            const write = () => {
+                if (!running) return;
+                if (db.$client.inTransaction) inTransaction += 1;
+                const name = `${prefix} ${added.length}`;
+                db.insert(countries).values({ name }).run();
+                added.push(name);
+                setImmediate(write);
+            };
+            setImmediate(write);
+            try {
+                const report = await (await importing()).json();
+                return { report, added, inTransaction };
+            } finally {
+                running = false;
+            }
+        }
+
+        it('checks without holding them back or undoing what they write', async () => {
+            const { report, added, inTransaction } = await whileWriting('During check', () =>
+                importCsvFiles([manyFormats('Checked')], { dryRun: 'true', choices: '{}' })
+            );
+
+            expect(report).toMatchObject({ dryRun: true, summary: { totalImported: 10_000 } });
+            // More than the turns before and after the reading of the file.
+            expect(added.length).toBeGreaterThan(5);
+            expect(inTransaction).toBe(0);
+            expect(await countryNames()).toEqual(expect.arrayContaining(added));
+            expect(formatsLike('Checked')).toBe(0);
+        });
+
+        it('imports in one transaction that no other write enters', async () => {
+            const { report, inTransaction } = await whileWriting('During import', () =>
+                importCsvFiles([manyFormats('Imported')])
+            );
+
+            expect(report).toMatchObject({ dryRun: false, summary: { totalImported: 10_000 } });
+            expect(inTransaction).toBe(0);
+            expect(formatsLike('Imported')).toBe(10_000);
+        });
     });
 });

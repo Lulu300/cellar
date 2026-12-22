@@ -326,15 +326,15 @@ function bottleOfTwin(record: CsvRecord, bottles: BottleImport, context: Context
 
 /**
  * Imports the lines of the file `file` into `table`, in the transaction `tx`, with the answers of
- * the review if the import has one.
+ * the review if the import has one. Yields after each line, for a check to pause there.
  */
-export function importFile(
+export function* importFile(
     tx: Tx,
     index: ReferenceIndex,
     { file, table, header, lines }: { file: string; table: TableName } & CsvLines,
     overrideAllBarcodes: boolean,
     review?: Review
-): FileReport {
+): Generator<void, FileReport> {
     const errors = new ReportedRows<RowError>();
     const skipped = new ReportedRows<RowSkipped>();
     const ignored: RowIgnored[] = [];
@@ -403,6 +403,7 @@ export function importFile(
                 skipped.add({ row: rowNumber, reason: outcome.kept, imported: true }, false);
             }
         }
+        yield;
     }
     bottles?.finish();
     return fileReport(table, file, {

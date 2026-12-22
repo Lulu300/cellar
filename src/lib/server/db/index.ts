@@ -50,6 +50,18 @@ export const db = new Proxy({} as Db, {
 });
 
 /**
+ * A copy of the app's database in memory, with every write made until now, on a connection of its
+ * own that the caller closes: for work that is thrown away, which may then pause for other requests.
+ */
+export function copyDatabaseInMemory(): Db {
+    const bytes = getDb().$client.serialize();
+    // SQLite opens no database in memory whose header asks for WAL (https://sqlite.org/fileformat.html,
+    // "File format version numbers"). The bytes already hold what the WAL file does.
+    bytes[18] = bytes[19] = 1;
+    return openDatabase(bytes);
+}
+
+/**
  * Puts a migrated copy of the database file `source` in place of the app's database, then reopens
  * it. `prepare` runs on the migrated copy before it goes live, so that nothing it removes, such as
  * the sessions of the backup's day, is ever served. Throws, leaving the app's database as it was,

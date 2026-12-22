@@ -8,11 +8,11 @@ import { producerKey, tidyName } from '#lib/shared/names.js';
 import * as schema from './schema';
 
 /**
- * Opens a database file (or `:memory:`) with the settings the app relies on, and does nothing else:
- * the tests use it to build the databases of other versions.
+ * Opens a database file (or `:memory:`, or the bytes of a database, in memory) with the settings the
+ * app relies on, and does nothing else: the tests use it to build the databases of other versions.
  */
-export function openDatabase(filename: string) {
-    const sqlite = new Database(filename);
+export function openDatabase(source: string | Buffer) {
+    const sqlite = new Database(source);
     try {
         // Readers no longer block the writer, and the reverse.
         sqlite.pragma('journal_mode = WAL');

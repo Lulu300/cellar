@@ -1,8 +1,11 @@
+import { setImmediate } from 'node:timers/promises';
 import { z } from 'zod';
-import { db } from '#lib/server/db/index.js';
+import type { Tx } from '#lib/server/db/connection.js';
+import { copyDatabaseInMemory, db } from '#lib/server/db/index.js';
 import { debugLogger } from '#lib/server/debug.js';
 import { ConflictError, tooLargeError } from '#lib/server/http/errors.js';
 import { rowColumns } from '#lib/server/features/shared/imported-rows.js';
+import { runAtOnce, runInTurns } from '#lib/server/turns.js';
 import { tableOfFile } from '#lib/shared/csv-import.js';
 import { keepChoices, keptChoices } from './choices';
 import { isIdColumn, parseCsv, type CsvLines } from './parse';
@@ -65,7 +68,7 @@ async function readFile(file: File, delimiter: string): Promise<ReadFile> {
 
 const orderOf = (read: ReadFile) => ('table' in read ? IMPORT_ORDER.indexOf(read.table) : -1);
 
-/** Rolls the import back once its report is made: a dry run, or a review with rows unsettled. */
+/** Rolls the import back once its report is made: a review with rows unsettled. */
 class RollBack extends Error {
     constructor(readonly reports: FileReport[]) {
         super('Rolled back');
@@ -95,6 +98,41 @@ function reviewOf(review: Review, index: ReferenceIndex) {
 }
 
 /**
+ * Runs an import in a copy of the database, thrown away after: other requests are served meanwhile,
+ * and what they write is neither in the import nor undone with it.
+ */
+async function checkInCopy(importInto: (tx: Tx) => Generator<void, FileReport[]>) {
+    const copy = copyDatabaseInMemory();
+    try {
+        // Never committed: one transaction, as the import, instead of one for each row.
+        copy.$client.exec('BEGIN');
+        return await runInTurns(importInto(copy));
+    } finally {
+        copy.$client.close();
+    }
+}
+
+/**
+ * Runs an import in one transaction of the app's connection, without a pause: a request served
+ * meanwhile would write in that transaction. Writes nothing when `unsettled` tells so at the end.
+ */
+function importInTransaction(
+    importInto: (tx: Tx) => Generator<void, FileReport[]>,
+    unsettled: () => boolean
+): FileReport[] {
+    try {
+        return db.transaction((tx) => {
+            const reports = runAtOnce(importInto(tx));
+            if (unsettled()) throw new RollBack(reports);
+            return reports;
+        });
+    } catch (error) {
+        if (!(error instanceof RollBack)) throw error;
+        return error.reports;
+    }
+}
+
+/**
  * Imports CSV files into their tables, each after those it refers to, in one transaction. A row
  * that lacks something, or names a row the cellar does not have, is left out and reported; a row
  * that the database refuses cancels the whole import.
@@ -109,42 +147,46 @@ export async function importCsv({
     if (files.reduce((size, file) => size + file.size, 0) > MAX_CSV_UPLOAD_BYTES) {
         throw tooLargeError();
     }
-    const read = (await Promise.all(files.map((file) => readFile(file, delimiter)))).sort(
-        (a, b) => orderOf(a) - orderOf(b)
-    );
+    const read: ReadFile[] = [];
+    // The requests that wait are served before and after the reading of each file.
+    await setImmediate();
+    for (const file of files) {
+        read.push(await readFile(file, delimiter));
+        await setImmediate();
+    }
+    read.sort((a, b) => orderOf(a) - orderOf(b));
     const started = performance.now();
     const review = choices && new Review(choices);
     let reviewed: ReturnType<typeof reviewOf> | undefined;
-    let results: FileReport[];
-    try {
-        results = db.transaction((tx) => {
-            const index = new ReferenceIndex(tx);
-            const reports = read.map((file) => {
-                if (!('report' in file)) {
-                    return importFile(tx, index, file, overrideAllBarcodes, review);
-                }
-                const { table, file: name, errors } = file.report;
-                const ignored = review?.ignoresFile(table, name, errors[0].problems[0]);
-                return ignored ? { ...file.report, failedImports: 0, errors: [] } : file.report;
-            });
-            if (review) {
-                review.suggest(
-                    keptChoices(
-                        tx,
-                        review.list().issues.map(({ key }) => key)
-                    ),
-                    index
-                );
-                reviewed = reviewOf(review, index);
-                if (!dryRun && !review.open) keepChoices(tx, review.toKeep(index));
+    /** The import in `tx`, a row at a time; returns its reports. */
+    function* importInto(tx: Tx): Generator<void, FileReport[]> {
+        const index = new ReferenceIndex(tx);
+        const reports: FileReport[] = [];
+        for (const file of read) {
+            if (!('report' in file)) {
+                reports.push(yield* importFile(tx, index, file, overrideAllBarcodes, review));
+                continue;
             }
-            if (dryRun || review?.open) throw new RollBack(reports);
-            return reports;
-        });
-    } catch (error) {
-        if (!(error instanceof RollBack)) throw error;
-        results = error.reports;
+            const { table, file: name, errors } = file.report;
+            const ignored = review?.ignoresFile(table, name, errors[0].problems[0]);
+            reports.push(ignored ? { ...file.report, failedImports: 0, errors: [] } : file.report);
+        }
+        if (review) {
+            review.suggest(
+                keptChoices(
+                    tx,
+                    review.list().issues.map(({ key }) => key)
+                ),
+                index
+            );
+            reviewed = reviewOf(review, index);
+            if (!dryRun && !review.open) keepChoices(tx, review.toKeep(index));
+        }
+        return reports;
     }
+    const results = dryRun
+        ? await checkInCopy(importInto)
+        : importInTransaction(importInto, () => review?.open ?? false);
     for (const result of results) debug(result);
     debug(`${dryRun ? 'Checked' : 'Imported'} in ${Math.round(performance.now() - started)} ms`);
 

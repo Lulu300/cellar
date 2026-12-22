@@ -64,6 +64,18 @@
         };
     });
 
+    let content = $state<HTMLElement | null>(null);
+
+    /**
+     * The dialog puts the focus in the first field when it opens. A form that arrives later, after
+     * a slow answer or its own code, takes it from the close button, the only control until then.
+     */
+    function focusFirstField(form: HTMLElement) {
+        if (content?.contains(document.activeElement)) {
+            form.querySelector<HTMLElement>('input:not([type="hidden"])')?.focus();
+        }
+    }
+
     function saved(definition: SavedDefinitionDTO, addBottle: boolean) {
         open = false;
         onSaved(definition, addBottle);
@@ -71,7 +83,7 @@
 </script>
 
 <Dialog bind:open>
-    <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+    <DialogContent bind:ref={content} class="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
             <DialogTitle>
                 {#if duplicateMode}
@@ -87,15 +99,17 @@
         {#if loading}
             <p role="status">{m['admin.loading']()}</p>
         {:else if Form}
-            <Form
-                wine={editDefinition}
-                {draft}
-                duplicate={duplicateMode}
-                {firstBottle}
-                {imageUrl}
-                onSaved={saved}
-                onCancel={() => (open = false)}
-            />
+            <div class="contents" {@attach focusFirstField}>
+                <Form
+                    wine={editDefinition}
+                    {draft}
+                    duplicate={duplicateMode}
+                    {firstBottle}
+                    {imageUrl}
+                    onSaved={saved}
+                    onCancel={() => (open = false)}
+                />
+            </div>
         {/if}
     </DialogContent>
 </Dialog>

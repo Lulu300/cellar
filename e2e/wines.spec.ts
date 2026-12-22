@@ -449,6 +449,14 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await page.keyboard.press('Escape');
     await answer();
     await expect(wineForm).toHaveCount(0);
+    // A slow answer leaves the focus where a quick one does.
+    answer = await hold();
+    await editWine.click();
+    await expect(wineForm).toContainText('Loading');
+    await answer();
+    await expect(wineForm.getByLabel('Wine name')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(wineForm).toHaveCount(0);
     answer = await hold();
     // In one go: after 200 ms, the dialog of the slow answer would cover the other button.
     await page.evaluate(() => {

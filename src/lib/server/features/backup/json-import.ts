@@ -12,6 +12,7 @@ import {
     type ImportedRow
 } from '#lib/server/features/shared/imported-rows.js';
 import { imageFilenames } from '#lib/server/features/images/repository.js';
+import { tidyThumbnails } from '#lib/server/features/images/thumbnails.js';
 import { detectImageFileType } from '#lib/server/upload.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
 import { producerKey, tidyName } from '#lib/shared/names.js';
@@ -309,6 +310,7 @@ export async function importJson(source: ZipSource) {
                     console.warn('Could not remove old photos after JSON import', error);
                 });
             }
+            await tidyThumbnails();
             return { outcome, images };
         });
         return {

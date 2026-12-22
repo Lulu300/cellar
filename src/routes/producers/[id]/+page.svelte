@@ -11,6 +11,7 @@
     import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
     import * as Table from '#lib/components/ui/table/index.js';
     import WineColorBadge from '#lib/components/wines/WineColorBadge.svelte';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import { CELLAR } from '#lib/shared/dependencies.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
@@ -154,7 +155,7 @@
                 </div>
                 {#if photoUrl}
                     <img
-                        src={photoUrl}
+                        src={thumbnailUrl(photoUrl)}
                         alt={producer.name}
                         decoding="async"
                         class="max-h-80 w-full max-w-60 rounded-md object-cover md:justify-self-end"
@@ -191,7 +192,7 @@
                                     <div class="flex items-center gap-3">
                                         {#if url}
                                             <img
-                                                src={url}
+                                                src={thumbnailUrl(url)}
                                                 alt=""
                                                 loading="lazy"
                                                 decoding="async"

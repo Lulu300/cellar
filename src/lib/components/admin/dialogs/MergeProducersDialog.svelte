@@ -1,5 +1,6 @@
 <script lang="ts">
     import { invalidate } from '$app/navigation';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import { ADMIN_DATA, CELLAR } from '#lib/shared/dependencies.js';
     import { errorMessage, request } from '#lib/api/client.js';
     import { m } from '#lib/paraglide/messages.js';
@@ -121,9 +122,10 @@
     {#if !value}
         <span class="text-muted-foreground">—</span>
     {:else if field === 'imageId'}
-        {#if imageUrls.get(value)}
+        {@const url = imageUrls.get(value)}
+        {#if url}
             <img
-                src={imageUrls.get(value)}
+                src={thumbnailUrl(url)}
                 alt=""
                 loading="lazy"
                 decoding="async"

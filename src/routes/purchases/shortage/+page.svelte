@@ -8,6 +8,7 @@
     import WineBottleDialog from '#lib/components/bottles/WineBottleDialog.svelte';
     import RemoveTargetButton from '#lib/components/wines/RemoveTargetButton.svelte';
     import { BottleWine, Plus } from '@lucide/svelte';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { requireLogin } from '#lib/components/layout/require-login.js';
     import { m } from '#lib/paraglide/messages.js';
@@ -122,7 +123,9 @@
                                     <div class="flex-shrink-0">
                                         <a href="/wines/{wine.id}" class="block">
                                             <img
-                                                src={imageUrls.get(wine.imageId)}
+                                                src={thumbnailUrl(
+                                                    imageUrls.get(wine.imageId) ?? ''
+                                                )}
                                                 alt={wine.name}
                                                 loading="lazy"
                                                 decoding="async"

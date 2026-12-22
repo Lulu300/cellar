@@ -4,6 +4,7 @@
     import { m } from '#lib/paraglide/messages.js';
     import { Button } from '#lib/components/ui/button/index.js';
     import { Input } from '#lib/components/ui/input/index.js';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import type { AdminImagesDTO, Jsonified } from '#lib/shared/dto.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { formatFileSize } from '#lib/utils/format.js';
@@ -100,7 +101,7 @@
                             onclick={() => choose(image)}
                         >
                             <img
-                                src={image.url}
+                                src={thumbnailUrl(image.url)}
                                 alt={image.filename}
                                 class="h-full w-full object-cover"
                                 loading="lazy"

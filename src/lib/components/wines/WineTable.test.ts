@@ -100,7 +100,7 @@ describe('WineTable', () => {
     });
 
     it('drops the thumbnails with the images hidden', () => {
-        expect(renderTable(true)).toContain('src="/uploads/wines/label.jpg"');
+        expect(renderTable(true)).toContain('src="/uploads/thumbs/label.jpg"');
         expect(renderTable(true, false)).not.toContain('<img');
     });
 });

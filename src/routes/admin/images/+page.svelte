@@ -1,6 +1,7 @@
 <script lang="ts">
     import { pageTitle } from '#lib/components/layout/navigation.js';
     import { invalidate } from '$app/navigation';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import { ADMIN_IMAGES } from '#lib/shared/dependencies.js';
     import {
         Archive,
@@ -309,7 +310,7 @@
                 >
                     <div class="aspect-square bg-muted relative">
                         <img
-                            src={image.url}
+                            src={thumbnailUrl(image.url)}
                             alt={image.filename}
                             class="w-full h-full object-cover"
                             loading="lazy"

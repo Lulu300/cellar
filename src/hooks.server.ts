@@ -5,6 +5,7 @@ import { prepareDatabase } from '#lib/server/db/index.js';
 import { removeLeftoverFiles } from '#lib/server/features/backup/leftovers.js';
 import { reschedule } from '#lib/server/features/backup/scheduler.js';
 import { isCronBackupRequest } from '#lib/server/features/backup/token.js';
+import { tidyThumbnails } from '#lib/server/features/images/thumbnails.js';
 import { removeImageImportLeftovers } from '#lib/server/features/images/zip-import.js';
 import { authenticateMcp, isMcpRequest } from '#lib/server/features/mcp/token.js';
 import { rejectCrossOriginRequest, SAFE_METHODS } from '#lib/server/csrf.js';
@@ -61,6 +62,7 @@ export const init: ServerInit = async () => {
     logMissingPrerequisite();
     removeLeftoverFiles();
     removeImageImportLeftovers();
+    await tidyThumbnails({ atStartup: true });
     // An overdue backup starts once the server is up, without delaying it.
     reschedule();
 };

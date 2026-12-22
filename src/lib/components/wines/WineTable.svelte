@@ -15,6 +15,7 @@
     import WishButton from '#lib/components/wishlist/WishButton.svelte';
     import { toggleWish } from '#lib/components/wishlist/wishes.js';
     import { m } from '#lib/paraglide/messages.js';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import type { WineListGroupDTO } from '#lib/shared/dto.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { minWidth } from '#lib/utils/media.svelte.js';
@@ -74,7 +75,7 @@
     <!-- The name follows: the image adds nothing for a screen reader -->
     {#if url}
         <img
-            src={url}
+            src={thumbnailUrl(url)}
             loading="lazy"
             decoding="async"
             width="40"

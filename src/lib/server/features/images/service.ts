@@ -50,6 +50,7 @@ import {
     producersUsingImages,
     wishesUsingImages
 } from './repository';
+import { tidyThumbnails } from './thumbnails';
 import { createImageImportDir } from './zip-import';
 
 /** The URL of each image, for the wine pages. */
@@ -209,6 +210,7 @@ export async function renameImage(imageId: string, newFilename: string) {
         renameSync(oldPath, newPath);
         return row;
     });
+    await tidyThumbnails();
 
     return listedImage(updated, usersOf([imageId]));
 }
@@ -273,6 +275,7 @@ export async function removeImageFiles(images: WineImage[]): Promise<void> {
             );
         }
     }
+    if (images.length > 0) await tidyThumbnails();
 }
 
 /** Saves an uploaded image, recognised by its content, under a new name. */

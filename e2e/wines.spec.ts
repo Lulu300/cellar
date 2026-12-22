@@ -101,7 +101,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     const wishWine = page.getByRole('dialog', { name: 'Add wine' });
     await expect(wishWine.getByLabel('Wine name')).toHaveValue('Clos Wished');
     const wishLabel = wishWine.getByRole('img', { name: 'Wine preview' });
-    await expect(wishLabel).toHaveAttribute('src', /^\/uploads\/wines\/wine-/);
+    await expect(wishLabel).toHaveAttribute('src', /^\/uploads\/thumbs\/wine-/);
     const labelUrl = await wishLabel.getAttribute('src');
     // A producer that no wine has yet is created from the wine form, as typing it did (FEAT-07).
     await pick(wishWine.getByPlaceholder('Search a producer'), 'Domaine du Voyage');
@@ -183,8 +183,11 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await preview.getByRole('button', { name: 'Use this photo' }).click();
     await expect(preview).toBeHidden();
     const shown = page.getByRole('img', { name: 'Château Journey' });
-    await expect(shown).toHaveAttribute('src', /^\/uploads\/wines\/wine-.*\.jpg$/);
-    const stored = await page.request.get((await shown.getAttribute('src'))!);
+    // The page shows a small copy, whose link opens the photo itself.
+    await expect(shown).toHaveAttribute('src', /^\/uploads\/thumbs\/wine-.*\.jpg$/);
+    const photoUrl = await page.getByRole('link').filter({ has: shown }).getAttribute('href');
+    expect(photoUrl).toMatch(/^\/uploads\/wines\/wine-.*\.jpg$/);
+    const stored = await page.request.get(photoUrl!);
     expect(jpegInfo(await stored.body())).toEqual({ width: 800, height: 1600, exif: false });
     await expect(page.getByText('Main photo', { exact: true })).toBeVisible();
 
@@ -265,7 +268,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
 
     // A cold visit with photos hidden must not fetch the label, even before hydration.
     const requests: string[] = [];
-    await page.route('**/uploads/wines/**', (route) => {
+    await page.route('**/uploads/**', (route) => {
         requests.push(route.request().url());
         return route.continue();
     });
@@ -282,6 +285,8 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect
         .poll(() => label.evaluate((image: HTMLImageElement) => image.naturalWidth))
         .toBeGreaterThan(0);
+    // The list loads a small copy, made by the server, not the photo itself.
+    expect(requests.filter((url) => !url.includes('/uploads/thumbs/'))).toEqual([]);
 
     // Keep the labelled wine on the second page of this search. Scanning still finds it
     // from the first page, and changing the view preserves the page number.

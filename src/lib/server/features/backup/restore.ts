@@ -3,6 +3,7 @@ import { copyFile, mkdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { openDatabase } from '#lib/server/db/connection.js';
 import { imageFilenames } from '#lib/server/features/images/repository.js';
+import { tidyThumbnails } from '#lib/server/features/images/thumbnails.js';
 import { IMAGES_DIR, isImageFileName, resolveInDir } from '#lib/server/paths.js';
 import { detectImageType } from '#lib/server/upload.js';
 import { imageFilesInFolder } from './archive';
@@ -161,4 +162,5 @@ export async function removeUnreferencedImages(): Promise<void> {
     } catch (error) {
         console.error('Deleting the images that no wine uses any more failed:', error);
     }
+    await tidyThumbnails();
 }

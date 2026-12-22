@@ -18,6 +18,7 @@
         shownProducers,
         type ProducerColumn
     } from '#lib/components/producers/producer-list.js';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import { CELLAR } from '#lib/shared/dependencies.js';
     import type { ProducerDTO } from '#lib/shared/dto.js';
     import { defaultDirection } from '#lib/shared/schemas/bottle-list.js';
@@ -84,7 +85,7 @@
     {@const url = imageUrl(producer)}
     {#if url}
         <img
-            src={url}
+            src={thumbnailUrl(url)}
             alt=""
             loading="lazy"
             decoding="async"

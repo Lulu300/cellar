@@ -14,6 +14,7 @@
     import { Card } from '#lib/components/ui/card/index.js';
     import WishButton from '#lib/components/wishlist/WishButton.svelte';
     import { m } from '#lib/paraglide/messages.js';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import type { WineListGroupDTO } from '#lib/shared/dto.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { typeBadgeClass } from '#lib/utils/wine-badges.js';
@@ -84,7 +85,7 @@
         {#if showImage}
             {#if imageUrl}
                 <img
-                    src={imageUrl}
+                    src={thumbnailUrl(imageUrl)}
                     loading="lazy"
                     decoding="async"
                     width="100"

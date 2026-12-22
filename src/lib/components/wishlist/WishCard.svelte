@@ -4,6 +4,7 @@
     import { Badge } from '#lib/components/ui/badge/index.js';
     import { Button } from '#lib/components/ui/button/index.js';
     import { Card, CardContent } from '#lib/components/ui/card/index.js';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import type { Wish } from './wishes.js';
     import { iconButton } from '#lib/components/layout/button-states.js';
@@ -37,7 +38,7 @@
         {#if showImage}
             {#if imageUrl}
                 <img
-                    src={imageUrl}
+                    src={thumbnailUrl(imageUrl)}
                     alt={name}
                     loading="lazy"
                     decoding="async"

@@ -336,7 +336,9 @@ docker-data/
 
 - **`./docker-data/data:/app/data`** - The SQLite database (`cellar.db`), and the backups and
   exports made from the admin page or on schedule
-- **`./docker-data/uploads:/app/static/uploads`** - Wine images
+- **`./docker-data/uploads:/app/static/uploads`** - Wine images. The hidden folder
+  `uploads/wines/.thumbs/` holds the small copies that the lists show, made the first time that a
+  page shows an image. Backups leave it out, and it can be deleted at any time.
 - **`./docker-data/csv-imports:/app/csv-imports`** - The reference data CSV files: wine types,
   colors, classifications, bottle formats, appellations (with their countries and regions) and
   label presets. Shortly after each start, Cellar copies there the default file of any that is

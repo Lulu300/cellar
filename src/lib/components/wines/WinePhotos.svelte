@@ -7,6 +7,7 @@
     import { Button } from '#lib/components/ui/button/index.js';
     import PhotoCapture from '#lib/components/forms/PhotoCapture.svelte';
     import { confirm } from '#lib/components/layout/confirm.svelte.js';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import { CELLAR } from '#lib/shared/dependencies.js';
     import { auth } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
@@ -87,7 +88,7 @@
     {#if shown}
         <a href={shown.url} target="_blank" rel="noopener" title={m['wine_photos.open']()}>
             <img
-                src={shown.url}
+                src={thumbnailUrl(shown.url)}
                 alt={wineName}
                 decoding="async"
                 width="192"
@@ -109,7 +110,7 @@
                         onclick={() => (shownId = photo.imageId)}
                     >
                         <img
-                            src={photo.url}
+                            src={thumbnailUrl(photo.url)}
                             alt=""
                             loading="lazy"
                             decoding="async"

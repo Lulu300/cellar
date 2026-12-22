@@ -2,6 +2,7 @@
     import type { Snippet } from 'svelte';
     import { X } from '@lucide/svelte';
     import { m } from '#lib/paraglide/messages.js';
+    import { thumbnailUrl } from '#lib/shared/images.js';
     import { formatFileSize } from '#lib/utils/format.js';
     import FormField from './FormField.svelte';
     import PhotoCapture from './PhotoCapture.svelte';
@@ -59,7 +60,7 @@
         <div class="flex items-start gap-4">
             <div class="relative">
                 <img
-                    src={previewUrl}
+                    src={thumbnailUrl(previewUrl)}
                     alt={m['forms.wine_preview']()}
                     class="h-24 w-24 rounded-md border object-cover"
                 />

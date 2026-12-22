@@ -2,7 +2,7 @@ import { scrypt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { migrateSchema, openDatabase } from '#lib/server/db/connection.js';
+import { openDatabase } from '#lib/server/db/connection.js';
 import { db } from '#lib/server/db/index.js';
 import { appSettings } from '#lib/server/db/schema.js';
 import { setAppSetting } from '#lib/server/features/settings/repository.js';
@@ -15,6 +15,7 @@ import {
     putBackAccessCode,
     verifyAccessCode
 } from './access-code';
+import { writeTemplateDatabase } from '../../test/database';
 
 // Wrapped, to tell a hash refused on sight from one that scrypt then failed on.
 vi.mock('node:crypto', async (importOriginal) => {
@@ -176,8 +177,8 @@ describe('hashPlaintextAccessCode', () => {
  */
 function plaintextDatabaseFile(code: string): string {
     const file = path.join(DATA_DIR, `plaintext-${code}.db`);
+    writeTemplateDatabase(file);
     const database = openDatabase(file);
-    migrateSchema(database);
     database
         .insert(appSettings)
         .values({

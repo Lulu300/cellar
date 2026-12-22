@@ -4,6 +4,14 @@ import { migrateSchema, openDatabase } from '#lib/server/db/connection.js';
 import { scratchFolder } from './scratch.js';
 
 /**
+ * Writes at `filename` a database with today's schema, a copy of the template of global-setup.ts.
+ * Not with copyFileSync: a test that makes that call fail means the app's copy, not its fixture's.
+ */
+export function writeTemplateDatabase(filename: string): void {
+    writeFileSync(filename, readFileSync(process.env.CELLAR_TEST_TEMPLATE_DB!));
+}
+
+/**
  * A database migrated with `migrationsFolder` only, such as the one of an older version (see
  * migrationsBefore). setup.ts only lets it be `:memory:` or a file in the test's scratch folder.
  */

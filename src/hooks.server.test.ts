@@ -23,8 +23,9 @@ import { handle, init } from './hooks.server';
 // The schema is in place, as at any start after the first: init reads the version before the
 // migrations, and records it after them.
 vi.mock('#lib/server/db/index.js', async (importOriginal) => {
+    const { writeTemplateDatabase } = await import('./test/database');
+    writeTemplateDatabase(process.env.DATABASE_PATH!);
     const module = await importOriginal<typeof import('#lib/server/db/index.js')>();
-    module.migrateSchema(module.db);
     return { ...module, prepareDatabase: vi.fn() };
 });
 

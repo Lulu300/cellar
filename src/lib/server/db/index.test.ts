@@ -4,9 +4,9 @@ import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { appellations, appSettings, countries, labelPresets, regions, wineTypes } from './schema';
-import { db, migrateSchema, prepareDatabase, replaceDatabaseFile } from '#lib/server/db/index.js';
+import { db, prepareDatabase, replaceDatabaseFile } from '#lib/server/db/index.js';
 import { openDatabase } from '#lib/server/db/connection.js';
-import { migrationsBefore, openOldDatabase } from '../../../test/database';
+import { migrationsBefore, openOldDatabase, writeTemplateDatabase } from '../../../test/database';
 import { CSV_IMPORTS_DIR, DATA_DIR, DATABASE_PATH } from '#lib/server/paths.js';
 import { exitUnlessDirsWritable } from '#lib/server/writable-dirs.js';
 
@@ -29,8 +29,8 @@ const timestamps = { createdAt: new Date(), updatedAt: new Date() };
 /** A sound database file holding France, to restore. */
 function backupFile(): string {
     const file = path.join(DATA_DIR, `backup-${Math.random().toString(36).slice(2)}.db`);
+    writeTemplateDatabase(file);
     const database = openDatabase(file);
-    migrateSchema(database);
     database
         .insert(countries)
         .values({ id: 'fr', name: 'France', ...timestamps })
@@ -57,13 +57,16 @@ describe('replaceDatabaseFile', () => {
 
     it('leaves the live database whole and served when the copy fails halfway', async () => {
         await db.insert(countries).values({ id: 'es', name: 'Spain', ...timestamps });
+        const backup = backupFile();
         vi.mocked(fs.copyFileSync).mockImplementationOnce((source, destination) => {
             writeFileSync(destination, readFileSync(source).subarray(0, 4096));
             throw noSpace();
         });
 
-        await expect(replaceDatabaseFile(backupFile(), nothingToPrepare)).rejects.toThrow(/ENOSPC/);
+        await expect(replaceDatabaseFile(backup, nothingToPrepare)).rejects.toThrow(/ENOSPC/);
 
+        // The copy that failed is the restore's.
+        expect(fs.copyFileSync).toHaveBeenLastCalledWith(backup, `${DATABASE_PATH}.restore`);
         expect(await countryNames()).toEqual(['Spain']);
         expect(existsSync(`${DATABASE_PATH}.restore`)).toBe(false);
     });
@@ -111,10 +114,10 @@ describe('replaceDatabaseFile', () => {
     });
 
     it('does not let the WAL file of a stopped restore reach the next one', async () => {
-        // A restore killed while it migrated its copy: the copy's WAL file stays behind.
+        // A restore killed while it prepared its copy: the copy's WAL file stays behind.
         const staged = `${DATABASE_PATH}.restore`;
+        writeTemplateDatabase(staged);
         const stopped = openDatabase(staged);
-        migrateSchema(stopped);
         stopped.$client.pragma('wal_autocheckpoint = 0');
         stopped
             .insert(countries)

@@ -7,6 +7,7 @@ import { createSession } from '#lib/server/session.js';
 import { DATA_DIR } from '#lib/server/paths.js';
 import { POST } from '../routes/api/admin/restore/+server';
 import { fakeCookies, fakeEvent } from './event';
+import { writeTemplateDatabase } from './database';
 import { buildZip, type ZipEntry } from './zip';
 
 let backups = 0;
@@ -24,6 +25,7 @@ export function backupZip(
 ): File {
     backups += 1;
     const dbPath = path.join(DATA_DIR, `backup-${backups}.db`);
+    if (!migrationsFolder) writeTemplateDatabase(dbPath);
     const database = openDatabase(dbPath);
     migrateSchema(database, migrationsFolder);
     fill(database);

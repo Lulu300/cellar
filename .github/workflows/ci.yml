@@ -82,8 +82,8 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Share the amd64 BuildKit cache with release.yml. Only pushes to develop write to it so pull
-      # requests reuse the cache without overwriting it.
+      # Only pushes to develop write the BuildKit cache, so pull requests reuse it without
+      # overwriting it. Releases cannot read it: a tag only sees its own caches and those of main.
       - name: Build the Docker image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

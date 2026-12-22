@@ -146,8 +146,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Built into the runner's Docker first, to be started before anything is pushed. One cache
-      # scope per platform, so that the two builds do not overwrite each other's cache.
+      # Built into the runner's Docker first, to be started before anything is pushed. No GitHub
+      # Actions cache: a tag cannot read the one of develop or of another tag, so no release ever
+      # used it; writing it often took 30 to 70 s and once failed a release.
       - name: Build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -156,7 +157,6 @@ jobs:
           labels: ${{ needs.prepare.outputs.labels }}
           load: true
           tags: cellar:release-check
-          cache-from: type=gha,scope=${{ matrix.arch }}
 
       # The same check as ci.yml: an image that does not become healthy stops the job here.
       - name: Start the image and wait until it is healthy
@@ -172,8 +172,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           labels: ${{ needs.prepare.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 
   release:
     needs: [prepare, build]

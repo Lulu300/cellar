@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { constants as fsConstants, createReadStream, existsSync, type Stats } from 'node:fs';
-import { lstat, mkdir, mkdtemp, open, rename, rm, stat, writeFile } from 'node:fs/promises';
+import {
+    lstat,
+    mkdir,
+    mkdtemp,
+    open,
+    readFile,
+    rename,
+    rm,
+    stat,
+    writeFile
+} from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { Tx } from '#lib/server/db/connection.js';
@@ -25,6 +35,7 @@ import { storeImage, writeZip } from '#lib/server/write-zip.js';
 import { extractZip, InvalidZipError, writeZipUpload } from '#lib/server/zip.js';
 import { MAX_WINE_IMAGE_BYTES } from '#lib/shared/images.js';
 import { keepingImageFiles, removeImageFile, renameImageFile } from './files';
+import { withoutMetadata } from './metadata';
 import {
     addOtherPhoto,
     deleteImageRows,
@@ -265,14 +276,15 @@ export async function removeImageFiles(images: WineImage[]): Promise<void> {
     if (images.length > 0) await tidyThumbnails();
 }
 
-/** Saves an uploaded image, recognised by its content, under a new name. */
+/** Saves an uploaded image, recognised by its content, under a new name and without its metadata. */
 async function saveImage(bytes: Buffer) {
     const imageType = detectImageType(bytes);
     if (!imageType) return null;
     const filename = newImageFileName(imageType);
     await mkdir(IMAGES_DIR, { recursive: true });
-    await writeFile(path.join(IMAGES_DIR, filename), bytes);
-    return { image: insertImage(filename), type: imageType };
+    const cleaned = withoutMetadata(bytes);
+    await writeFile(path.join(IMAGES_DIR, filename), cleaned);
+    return { image: insertImage(filename), type: imageType, size: cleaned.length };
 }
 
 /** Saves the image of the wine form, or of a wine's photos. */
@@ -288,7 +300,7 @@ export async function uploadImage(file: File) {
         imageId: saved.image.id,
         url: imageUrl(saved.image),
         filename: saved.image.filename,
-        size: file.size,
+        size: saved.size,
         type: saved.type.mimeType
     };
 }
@@ -408,6 +420,17 @@ export async function uploadImages(files: File[]) {
     };
 }
 
+/**
+ * Removes the metadata of an image file, as an upload does. One larger than an upload may be is left
+ * as it is, rather than read into memory.
+ */
+async function removeFileMetadata(file: string): Promise<void> {
+    if ((await stat(file)).size > MAX_WINE_IMAGE_BYTES) return;
+    const bytes = await readFile(file);
+    const cleaned = withoutMetadata(bytes);
+    if (!cleaned.equals(bytes)) await writeFile(file, cleaned);
+}
+
 /** What happened to one file of a zip import. */
 interface ZipImportDetail {
     filename: string;
@@ -465,6 +488,7 @@ export async function importImagesZip(upload: ReadableStream<Uint8Array>) {
                 } else if (copied.has(filename)) {
                     report('error', 'duplicate_filename');
                 } else {
+                    await removeFileMetadata(sourcePath);
                     await rename(sourcePath, targetPath);
                     copied.add(filename);
                     // After the rename, so that no browser keeps the old photo under the new URL

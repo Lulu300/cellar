@@ -13,7 +13,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '#lib/server/db/index.js';
 import { producers, wineImages } from '#lib/server/db/schema.js';
 import { DATA_DIR, IMAGES_DIR } from '#lib/server/paths.js';
-import { fileOf, insertImageRow, jpegBytes } from '../../../../test/image';
+import {
+    fileOf,
+    GPS_MARK,
+    insertImageRow,
+    jpegBytes,
+    photoWithPlace
+} from '../../../../test/image';
 import { createManualBackup, createManualExport } from '../backup/service';
 import { buildZip } from '../../../../test/zip';
 import {
@@ -89,6 +95,19 @@ describe('uploadImages', () => {
         expect(listImageUrls()[0].url).toMatch(/\.jpg$/);
     });
 
+    it('stores a photo without its place, from the form of a wine or the admin page', async () => {
+        const photo = await photoWithPlace();
+        expect(photo.includes(GPS_MARK)).toBe(true);
+
+        const { filename, size } = await uploadImage(fileOf('label.jpg', photo));
+        await uploadImages([fileOf('label.jpg', photo)]);
+
+        const stored = readdirSync(IMAGES_DIR).map((name) => readFileSync(imagePath(name)));
+        expect(stored).toHaveLength(2);
+        for (const bytes of stored) expect(bytes.includes(GPS_MARK)).toBe(false);
+        expect(readFileSync(imagePath(filename))).toHaveLength(size);
+    });
+
     it('refuses a request without images', async () => {
         await expect(uploadImages([])).rejects.toMatchObject({ status: 422 });
     });
@@ -115,6 +134,18 @@ describe('importImagesZip', () => {
             closeSync(reader);
         }
         expect(readdirSync(IMAGES_DIR)).toEqual(['label.jpg']);
+    });
+
+    it('copies a photo without its place', async () => {
+        const photo = await photoWithPlace();
+        const archive = buildZip([{ name: 'label.jpg', data: photo, stored: true }]);
+
+        const { successful } = await importImagesZip(fileOf('photos.zip', archive).stream());
+
+        expect(successful).toBe(1);
+        const copied = readFileSync(file);
+        expect(copied.includes(GPS_MARK)).toBe(false);
+        expect(copied.length).toBeGreaterThan(100);
     });
 
     it('gives a replaced photo a new URL, as browsers keep the old one for a year', async () => {

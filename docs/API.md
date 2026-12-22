@@ -685,7 +685,8 @@ Deletes a wine that has no bottles.
 A wine has a main photo, its `imageId`, and may have others, shown only on its page. A wine that has
 photos always has a main one, and an image may be a photo of several wines. The app shrinks a photo
 before sending it (about 1,600 pixels on its longest side, as JPEG, without its metadata); a script
-may send any image these routes take, which is stored as sent.
+may send any image these routes take, which is stored in its size and format, without its metadata
+(see [`POST /api/upload/image`](#post-apiuploadimage)).
 
 ### `GET /api/definitions/{id}/photos`
 
@@ -1585,9 +1586,12 @@ Uploads a wine image. To show it on a wine, put the `imageId` of the answer in t
 - **Body:** a `multipart/form-data` form with the field `image`: the file, at most 20 MB. Send the
   `Origin` header. The format is recognised from the file's content, whatever its name or announced
   type: JPEG, PNG, WebP or GIF. The image is stored under a new name, `wine-<uuid>.<extension>`.
+  Since 1.14.0, its metadata are left out, such as the position where a photo was taken; the
+  picture itself, its colour profile and its orientation do not change. A damaged file, whose parts
+  cannot be told apart, is stored as sent.
 - **Response:** `201` with `{ "imageId", "url", "filename", "size", "type" }`: the new image's id,
-  its URL path, its stored name, its size in bytes and its MIME type (`image/jpeg`, `image/png`,
-  `image/webp` or `image/gif`).
+  its URL path, its stored name, its size in bytes once stored and its MIME type (`image/jpeg`,
+  `image/png`, `image/webp` or `image/gif`).
 - **Errors:**
   - `413 body_too_large` when the file is over 20 MB, or the whole request, as its `Content-Length`
     announces it, over 20 MB plus 64 KB.
@@ -3526,8 +3530,9 @@ Deletes images, rows and files.
 
 ### `POST /api/admin/upload-image`
 
-Saves one or more images, each under a new name. The format is recognised from the content (JPEG,
-PNG, WebP or GIF), whatever the file name or type says.
+Saves one or more images, each under a new name and without its metadata, as
+[`POST /api/upload/image`](#post-apiuploadimage) does. The format is recognised from the content
+(JPEG, PNG, WebP or GIF), whatever the file name or type says.
 
 - **Session:** required.
 - **Body:** multipart form with one file in field `image`, or several in field `images` (`image`
@@ -3588,6 +3593,8 @@ curl -fsS -b cookies.txt -H 'Content-Type: application/json' -o images.zip \
 
 Copies the image files of a zip into the image folder, for the images whose row exists already (the
 rows of a CSV import, without their files). A file of the same name in the image folder is replaced.
+Since 1.14.0, an image of up to 20 MB is copied without its metadata, as
+[`POST /api/upload/image`](#post-apiuploadimage) stores it.
 
 - **Session:** required.
 - **Body:** a zip of up to 500 MiB. Send it in either format below.

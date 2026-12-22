@@ -16,9 +16,9 @@ import {
 import { DATA_DIR, DATABASE_PATH, IMAGES_DIR } from '#lib/server/paths.js';
 import { insertImageRow, jpegBytes } from '../../../../test/image';
 import { insertBottles, insertWineDefinition } from '../../../../test/wine';
-import { EXPORT_TABLE_NAMES, EXPORT_TABLES } from './export';
+import { EXPORT_TABLE_NAMES, EXPORT_TABLES, type ExportTableName } from './export';
 import { importJson } from './json-import';
-import { createManualExport } from './service';
+import { createManualExport, exportCsvTables } from './service';
 
 vi.mock('node:fs', async (importOriginal) => {
     const actual = await importOriginal<typeof import('node:fs')>();
@@ -153,5 +153,12 @@ describe('an export while another program writes', () => {
         const { file } = await withLateWine(() => createManualExport('late'));
         await importJson({ filename: file.filename });
         expect(rows()).toEqual(before);
+    });
+
+    it('holds neither the wine nor its bottle in the CSV files', async () => {
+        const tables: ExportTableName[] = ['wineDefinitions', 'wineBottles'];
+        const { files } = await withLateWine(() => exportCsvTables({ tables, delimiter: ',' }));
+        expect(files.map(({ recordCount }) => recordCount)).toEqual([1, 2]);
+        expect(files.map(({ csv }) => csv).join('\n')).not.toContain('Late');
     });
 });

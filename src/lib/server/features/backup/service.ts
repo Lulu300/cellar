@@ -234,17 +234,20 @@ export function exportCsvTables({ tables, customName, delimiter }: CsvExportRequ
 
     const now = new Date();
     const timestamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 16); // YYYY-MM-DDTHH-MM
-    const files = tables.flatMap((table) => {
-        const rows = csvExportRows(table);
-        if (rows.length === 0) return [];
-        return [
-            {
-                filename: `${filePrefix}${table}-${timestamp}.csv`,
-                csv: toCsv(rows, delimiter),
-                recordCount: rows.length
-            }
-        ];
-    });
+    // In one read transaction, as the JSON export: another program may write between two tables.
+    const files = db.transaction(() =>
+        tables.flatMap((table) => {
+            const rows = csvExportRows(table);
+            if (rows.length === 0) return [];
+            return [
+                {
+                    filename: `${filePrefix}${table}-${timestamp}.csv`,
+                    csv: toCsv(rows, delimiter),
+                    recordCount: rows.length
+                }
+            ];
+        })
+    );
 
     if (files.length === 0) {
         throw new ConflictError('nothing_to_export', 'No data to export from selected tables');

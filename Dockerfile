@@ -2,7 +2,7 @@
 # .nvmrc names the same version, which CI tests with.
 ARG NODE_IMAGE=node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392
 # Same pnpm version as "packageManager" in package.json (checked by scripts/check-toolchain.mjs).
-ARG PNPM_VERSION=12.20.0
+ARG PNPM_VERSION=12.29.0
 
 FROM ${NODE_IMAGE} AS pnpm
 ARG PNPM_VERSION

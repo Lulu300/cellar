@@ -55,9 +55,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-
 
-      # Install scripts run, unlike in release.yml: esbuild's postinstall checks the native binary
-      # that drizzle-kit, run by check-migrations.mjs, uses. allowBuilds in pnpm-workspace.yaml says which packages
-      # may run them.
+      # Install scripts run, unlike in release.yml: esbuild's postinstall checks its native binary, an
+      # extra check that check-migrations.mjs does not depend on. allowBuilds in pnpm-workspace.yaml
+      # says which packages may run them.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

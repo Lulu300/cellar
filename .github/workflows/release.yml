@@ -29,7 +29,7 @@ jobs:
   prepare:
     needs: verify
     runs-on: ubuntu-24.04
-    # A normal run takes 1 to 2 minutes; this stops a hung step long before the 6-hour default.
+    # A normal run takes under a minute; this stops a hung step long before the 6-hour default.
     timeout-minutes: 10
     permissions:
       contents: read
@@ -69,13 +69,35 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-
 
-      # Only git-cliff is needed here, so skip install scripts.
+      # Only git-cliff and Drizzle Kit are needed here, and both run without install scripts.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Branch, package.json version, upgrade actions for breaking commits, generated files up to date.
       - name: Check the release
         run: node scripts/release.mjs check "$GITHUB_REF_NAME"
+
+      # CI compares the migrations of a tag with the commit before it only. This covers every commit
+      # since the previous release, the version just below this one, whose databases already ran its
+      # migrations. No such tag, or one outside this history, is an error: the check never passes
+      # without a base.
+      - name: Check the migrations since the previous release
+        run: |
+          base="$(git -c versionsort.suffix=-rc tag --list 'v*' --sort=-version:refname |
+            awk -v tag="$GITHUB_REF_NAME" '
+              !/^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$/ { next } # not a release
+              found { print; exit }
+              $0 == tag { found = 1 }')"
+          if [ -z "$base" ]; then
+            echo "::error::Found no release tag below $GITHUB_REF_NAME to compare the migrations with."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$base" HEAD; then
+            echo "::error::$base, the release before $GITHUB_REF_NAME, is not in the history of this commit."
+            exit 1
+          fi
+          echo "Comparing the migrations with $base."
+          MIGRATION_BASE="$base" node scripts/check-migrations.mjs
 
       # Passed to the release job as an output. A random delimiter, so that no line of the notes
       # can end the value early.

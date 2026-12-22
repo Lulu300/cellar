@@ -2,7 +2,7 @@
 
 Versions follow SemVer and start at 1.0.0, the first public release: a patch version never needs a manual action, a major version is only for an action that concerns every user and without which Cellar does not work, and a conditional action (for your own scripts, for the cron backup mode…) goes in a minor version. In practice, the version after a final release is at least its next minor version (see [Version of develop](#version-of-develop)); a patch version only fixes a release whose images are already published, before `develop` moves on (see [When the workflow fails](#when-the-workflow-fails)).
 
-A release is a git tag. Pushing it runs `.github/workflows/release.yml`. It first runs `.github/workflows/ci.yml` on the tagged commit, its `verify` job (migrations matching `schema.ts`, type-check, lint, tests, translation check and knip), its `image` job (the Docker image must become healthy) and its `e2e` job (build, the `ORIGIN` and framing-header check of the built server, and the end-to-end journeys), then checks the release, builds the Docker image for amd64 and arm64, each on a runner of that platform, starts each one and waits until it is healthy before pushing it, tags the two as one multi-platform image, and creates the GitHub release. Pushes without a tag publish nothing. `ci.yml` also runs on every pull request and every push to `develop`, without publishing anything.
+A release is a git tag. Pushing it runs `.github/workflows/release.yml`. It first runs `.github/workflows/ci.yml` on the tagged commit, its `verify` job (migrations matching `schema.ts`, type-check, lint, tests, translation check and knip), its `image` job (the Docker image must become healthy) and its `e2e` job (build, the `ORIGIN` and framing-header check of the built server, and the end-to-end journeys), then checks the release and that no migration of the previous release has changed, builds the Docker image for amd64 and arm64, each on a runner of that platform, starts each one and waits until it is healthy before pushing it, tags the two as one multi-platform image, and creates the GitHub release. Pushes without a tag publish nothing. `ci.yml` also runs on every pull request and every push to `develop`, without publishing anything.
 
 | Tag           | Tagged on | Docker tags              | GitHub release |
 | ------------- | --------- | ------------------------ | -------------- |
@@ -43,7 +43,7 @@ A build of `develop` counts as a release candidate of its version: once a databa
 
 ## First public release: v1.0.0
 
-1.0.0 is the first public release: it has no previous version, so no entry of `releases.json` and no tag come before it. Since `scripts/release.mjs` compares a version with the tag of the one before it, the release notes and the changelog section of 1.0.0 hold its summary and its upgrade actions, without a list of changes, and its release check finds no earlier commit to look for breaking changes in.
+1.0.0 is the first public release: it has no previous version, so no entry of `releases.json` and no tag come before it. Since `scripts/release.mjs` compares a version with the tag of the one before it, the release notes and the changelog section of 1.0.0 hold its summary and its upgrade actions, without a list of changes, and its release check finds no earlier commit to look for breaking changes in. The check of the migrations since the previous release was added later: it fails without a previous version.
 
 There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#final-release), create it from the release commit with `git switch -c main` instead of `git switch main` and `git merge --ff-only develop`.
 
@@ -55,12 +55,13 @@ There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#fin
    node scripts/release.mjs prepare X.Y.Z-rc.N
    ```
 3. Run `pnpm run verify:quality`, the checks of CI's `verify` job, then commit everything as `chore(release): X.Y.Z-rc.N`. The changelog leaves out this commit; with any other message, the release check reports `CHANGELOG.md` as out of date.
-4. Push `develop` and wait for its CI run to pass, its `verify`, `image` and `e2e` jobs all. Then run the check the workflow runs, tag and push the tag:
+4. Push `develop` and wait for its CI run to pass, its `verify`, `image` and `e2e` jobs all. Then run the two checks the workflow runs, tag and push the tag. `<previous tag>` is that of the version just below, release candidates included:
    ```bash
    git push origin develop
    gh run list --commit "$(git rev-parse HEAD)"   # the CI run; note its ID (empty for a few seconds)
    gh run watch <run-id> --exit-status
    node scripts/release.mjs check vX.Y.Z-rc.N
+   MIGRATION_BASE=<previous tag> node scripts/check-migrations.mjs
    git tag -a vX.Y.Z-rc.N -m "X.Y.Z-rc.N"
    git push origin vX.Y.Z-rc.N
    ```
@@ -77,6 +78,7 @@ There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#fin
    git merge --ff-only develop
    git push origin main
    node scripts/release.mjs check vX.Y.Z
+   MIGRATION_BASE=<previous tag> node scripts/check-migrations.mjs
    git tag -a vX.Y.Z -m "X.Y.Z"
    git push origin vX.Y.Z
    git switch develop
@@ -88,6 +90,8 @@ There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#fin
 If any job before `release` fails, nothing was published: the builds push their images without a tag, and only the `release` job tags them, once both are built. When the failure comes from the code, delete the tag (`git push origin :refs/tags/vX.Y.Z-rc.N` and `git tag -d vX.Y.Z-rc.N`), fix the problem, prepare and commit again, and push the tag again.
 
 If any step, `verify` included, fails for an outside reason (registry, network, GitHub, or a job stopped by its time limit), re-run the workflow: it pushes the same image tags again. "Re-run failed jobs" is enough: it re-runs only the failed or cancelled jobs and the ones after them, and reuses the image of a platform whose build passed. If the `release` job then fails on an empty digest, use "Re-run all jobs". A re-run cannot fix a failure in the code or the Dockerfile, since it builds the same commit. If nothing was published yet, delete the tag, fix, and tag the fixed commit with the same version, as above. If the image tags were already pushed by the `release` job, publish the fix as a new rc or a new patch version instead, before `develop` moves to the next rc number.
+
+The step "Check the migrations since the previous release" compares them with the tag of the version just below, release candidates included. Databases have already run those migrations, so if it reports a changed one, restore the file as released and put the change in a new migration. If it reports that the previous release is not in the history of the commit, merge the branch that holds that release into `develop` first. A patch release of an older line, tagged after a newer version, is not compared with the next release candidate. The step takes a tag as a release even when its workflow failed: delete the tag of a release you give up.
 
 Re-running the workflow of an older release moves `:dev` or `:latest` back to that release's image.
 

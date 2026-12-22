@@ -1,7 +1,7 @@
 [
   {
     "version": "1.14.0",
-    "summary": "1.14.0 brings the next block of the roadmap.",
+    "summary": "Cellar 1.14.0 makes large cellars and photo libraries much faster to browse, above all on a phone.\n\nCards, tables and the photo picker now show small copies of your photos, made the first time that a page shows them: the first view of a photo takes a little longer, and the originals stay untouched. A photo replaced by an image ZIP import now shows at once instead of staying in the browser’s cache. The wine list loads and refreshes with about half the data or less, and the « To drink » page, the case count, the wine selector of the bottle form, the producer and reference lists and the photo picker load less too. Edit and Duplicate now load the whole wine when you click them, and the check of the bulk barcode entry needs the network.\n\nCellar stays responsive while it checks a CSV import or prepares a large sheet of labels, CSV imports are faster, and CSV exports use less memory and always hold files that agree with each other. The history page, the next automatic barcode and the wine search of the MCP assistants are faster on large cellars. In the admin, the bottle table stays fast however many bottles you have drunk, and its search and filters survive a reload.\n\nAfter upgrading, reload the Cellar tabs that were already open: until then, one of them may show an error once. The Docker image grows by about 8 MB, for the library that makes the small photos.",
     "mandatoryStop": false,
     "actions": []
   },

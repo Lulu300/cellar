@@ -16,7 +16,7 @@ export async function logIn(page: Page) {
     await page.goto('/wines?login');
     if (exists) return logInAgain(page);
 
-    // Set by playwright.config.ts from the server logs.
+    // Set by servers.ts from the server logs.
     const setupToken = process.env.SETUP_TOKEN;
     if (!setupToken) throw new Error('No SETUP_TOKEN');
     const dialog = page.getByRole('dialog', { name: 'Choose an access code' });

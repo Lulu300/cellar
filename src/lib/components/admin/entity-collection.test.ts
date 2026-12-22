@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/client.js';
 import { ADMIN_DATA, CELLAR } from '#lib/shared/dependencies.js';
 import { anyHolds } from '#lib/shared/names.js';
-import { EntityCollection, PER_PAGE } from './entity-collection.svelte';
+import { ADMIN_PER_PAGE } from '#lib/utils/pagination.js';
+import { EntityCollection } from './entity-collection.svelte';
 
 const invalidate = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock('$app/navigation', () => ({ invalidate }));
@@ -55,13 +56,13 @@ describe('EntityCollection', () => {
     });
 
     it('shows the last page once the list has shrunk below the current one', () => {
-        const { list, data } = collection(rows(2 * PER_PAGE + 1));
+        const { list, data } = collection(rows(2 * ADMIN_PER_PAGE + 1));
         list.page = 3;
 
-        data.items = rows(2 * PER_PAGE);
+        data.items = rows(2 * ADMIN_PER_PAGE);
 
         expect(list.page).toBe(2);
-        expect(list.paged).toHaveLength(PER_PAGE);
+        expect(list.paged).toHaveLength(ADMIN_PER_PAGE);
     });
 
     it('deletes an entry, then reloads the data of the page', async () => {

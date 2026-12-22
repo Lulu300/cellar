@@ -2,6 +2,7 @@ import { isRedirect } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
 import type { Session } from '#lib/server/db/schema.js';
 import { fakeEvent } from '../../test/event';
+import { insertBottles, insertWineDefinition } from '../../test/wine';
 import { load as backups } from './backups/+page.server';
 import { load as bottles } from './data/bottles/+page.server';
 import { load as reference } from './data/[entity]/+page.server';
@@ -52,6 +53,30 @@ describe('the loads of the admin pages', () => {
         const session = { tokenHash: 'hash', expiresAt: new Date() };
 
         expect(await loadPage(load, routeId, params, session)).toBeTypeOf('object');
+    });
+
+    it('gives the page of bottles that a link asks for', async () => {
+        const definitionId = await insertWineDefinition();
+        await insertBottles(definitionId, [
+            { id: 'old', vintage: 2010, createdAt: new Date('2020-01-01') },
+            ...Array.from({ length: 11 }, (_, i) => ({ id: `new${i}`, vintage: 2015 }))
+        ]);
+        const session = { tokenHash: 'hash', expiresAt: new Date() };
+        const load = (query: string) =>
+            loadPage(bottles, `/admin/data/bottles?${query}`, {}, session);
+
+        expect(await load('search=chateau&vintage=2015&page=2')).toMatchObject({
+            query: { search: 'chateau', format: '', vintage: '2015', availability: '' },
+            items: [{ id: 'new10', wineName: 'Château Margaux' }],
+            page: 2,
+            total: 11,
+            totalBottles: 12
+        });
+        expect(await load('vintage=old&availability=drunk&page=9')).toMatchObject({
+            items: [{ id: 'new10' }, { id: 'old' }],
+            page: 2,
+            total: 12
+        });
     });
 
     it('answers 404 for a table the admin does not edit', async () => {

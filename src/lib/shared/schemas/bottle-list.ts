@@ -1,3 +1,5 @@
+import { BottleAvailability } from '#lib/shared/bottle-availability.js';
+
 /** The columns that the bottle tables sort on. */
 export type BottleSortColumn =
     | 'definition'
@@ -75,4 +77,42 @@ export function parsePageQuery<Column extends string>(
     const { page, perPage } = parsePagination(entries);
     const direction = (params.get('sort') === sort && dir) || defaultDirection(sort);
     return { sort, direction, page, perPage };
+}
+
+/** The search and filters of the admin table of bottles, each empty for every bottle. */
+export type AdminBottleQuery = {
+    search: string;
+    /** The id of a format. */
+    format: string;
+    vintage: string;
+    availability: '' | BottleAvailability;
+};
+
+export const EMPTY_ADMIN_BOTTLE_QUERY: AdminBottleQuery = {
+    search: '',
+    format: '',
+    vintage: '',
+    availability: ''
+};
+
+const ADMIN_AVAILABILITIES = ['', ...Object.values(BottleAvailability)] as const;
+
+/**
+ * Reads the search, filters and page of the admin table of bottles from its URL:
+ * `?search=&format=<id>&vintage=2015&availability=consumed&page=2`. A missing or invalid value
+ * gives its default.
+ */
+export function readAdminBottleQuery(params: QueryParams) {
+    const entries = Object.fromEntries(params);
+    const vintage = Number(entries.vintage);
+    const query: AdminBottleQuery = {
+        search: entries.search ?? '',
+        format: entries.format ?? '',
+        vintage:
+            Number.isSafeInteger(vintage) && String(vintage) === entries.vintage
+                ? entries.vintage
+                : '',
+        availability: pickEnum(entries.availability, ADMIN_AVAILABILITIES, '')
+    };
+    return { query, page: parsePagination(entries).page };
 }

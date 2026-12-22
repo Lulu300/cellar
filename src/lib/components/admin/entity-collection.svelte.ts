@@ -2,65 +2,33 @@ import { invalidate } from '$app/navigation';
 import { SvelteSet } from 'svelte/reactivity';
 import { ApiError, request } from '#lib/api/client.js';
 import { ADMIN_DATA, CELLAR } from '#lib/shared/dependencies.js';
-import { clampPage } from '#lib/utils/pagination.js';
-
-export const PER_PAGE = 10;
+import { ADMIN_PER_PAGE, clampPage } from '#lib/utils/pagination.js';
 
 /**
- * A list of the admin, loaded by the page: its search, its page, and its deletions. A deletion
- * that the API refuses because the entry is in use keeps the reason next to the entry.
+ * A list of the admin as EntityListPanel shows it: its search, its page, and its deletions. A
+ * deletion that the API refuses because the entry is in use keeps the reason next to the entry.
  */
-export class EntityCollection<T extends { id: string }> {
-    query = $state('');
-    #page = $state(1);
+export abstract class EntityList<T extends { id: string }> {
     /** Why the API refused to delete an entry, by id. */
     inUse = $state<Record<string, string>>({});
     /** The entries being deleted. */
     readonly deleting = new SvelteSet<string>();
 
-    readonly #items: () => T[];
-    readonly #matches: (item: T, query: string) => boolean;
+    /** @param endpoint the URL of the API collection: DELETE goes to `<endpoint>/<id>` */
+    constructor(readonly endpoint: string) {}
 
-    /**
-     * @param items the entries, read on each use: the page's data, which a reload replaces
-     * @param endpoint the URL of the API collection: DELETE goes to `<endpoint>/<id>`
-     * @param matches whether an entry matches the search, given trimmed, and any other filter of
-     * the page; called with an empty search too
-     */
-    constructor(
-        items: () => T[],
-        readonly endpoint: string,
-        matches: (item: T, query: string) => boolean
-    ) {
-        this.#items = items;
-        this.#matches = matches;
-    }
-
-    get items(): T[] {
-        return this.#items();
-    }
-
-    filtered = $derived.by(() => {
-        const query = this.query.trim();
-        return this.items.filter((item) => this.#matches(item, query));
-    });
-
-    /** The page shown: the last one once the list has shrunk below it, after a deletion. */
-    get page(): number {
-        return clampPage(this.#page, this.filtered.length, PER_PAGE);
-    }
-
-    set page(page: number) {
-        this.#page = page;
-    }
-
-    paged = $derived(this.filtered.slice((this.page - 1) * PER_PAGE, this.page * PER_PAGE));
+    abstract get query(): string;
+    abstract get page(): number;
+    abstract set page(page: number);
+    /** The entries of the page shown. */
+    abstract get paged(): T[];
+    /** How many entries the search and filters leave. */
+    abstract get total(): number;
+    /** Whether the search and filters leave some entries out. */
+    abstract get isFiltered(): boolean;
 
     /** Changes the search, which starts again from the first page. */
-    search(query: string) {
-        this.query = query;
-        this.#page = 1;
-    }
+    abstract search(query: string): void;
 
     /**
      * Deletes the entry, then reloads the page's data. An entry already deleted, in another tab
@@ -85,5 +53,69 @@ export class EntityCollection<T extends { id: string }> {
         } finally {
             this.deleting.delete(id);
         }
+    }
+}
+
+/** A list of the admin that the page loads whole, searched and paged in the browser. */
+export class EntityCollection<T extends { id: string }> extends EntityList<T> {
+    #query = $state('');
+    #page = $state(1);
+
+    readonly #items: () => T[];
+    readonly #matches: (item: T, query: string) => boolean;
+
+    /**
+     * @param items the entries, read on each use: the page's data, which a reload replaces
+     * @param endpoint see EntityList
+     * @param matches whether an entry matches the search, given trimmed, and any other filter of
+     * the page; called with an empty search too
+     */
+    constructor(items: () => T[], endpoint: string, matches: (item: T, query: string) => boolean) {
+        super(endpoint);
+        this.#items = items;
+        this.#matches = matches;
+    }
+
+    get items(): T[] {
+        return this.#items();
+    }
+
+    filtered = $derived.by(() => {
+        const query = this.#query.trim();
+        return this.items.filter((item) => this.#matches(item, query));
+    });
+
+    get query(): string {
+        return this.#query;
+    }
+
+    get total(): number {
+        return this.filtered.length;
+    }
+
+    get isFiltered(): boolean {
+        return this.filtered.length < this.items.length;
+    }
+
+    /** The page shown: the last one once the list has shrunk below it, after a deletion. */
+    get page(): number {
+        return clampPage(this.#page, this.filtered.length, ADMIN_PER_PAGE);
+    }
+
+    set page(page: number) {
+        this.#page = page;
+    }
+
+    #paged = $derived(
+        this.filtered.slice((this.page - 1) * ADMIN_PER_PAGE, this.page * ADMIN_PER_PAGE)
+    );
+
+    get paged(): T[] {
+        return this.#paged;
+    }
+
+    search(query: string) {
+        this.#query = query;
+        this.#page = 1;
     }
 }

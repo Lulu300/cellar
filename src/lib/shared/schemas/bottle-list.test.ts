@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePageQuery } from './bottle-list';
+import { parsePageQuery, readAdminBottleQuery } from './bottle-list';
 
 const columns = ['definition', 'purchaseDate', 'barcode'] as const;
 const parse = (query: string) =>
@@ -47,5 +47,29 @@ describe('parsePageQuery', () => {
             sort: 'purchaseDate',
             direction: 'desc'
         });
+    });
+});
+
+describe('readAdminBottleQuery', () => {
+    const read = (query: string) => readAdminBottleQuery(new URLSearchParams(query));
+
+    it('reads the search, the filters and the page', () => {
+        expect(
+            read('search=Ch%C3%A2teau&format=f1&vintage=2015&availability=consumed&page=3')
+        ).toEqual({
+            query: { search: 'Château', format: 'f1', vintage: '2015', availability: 'consumed' },
+            page: 3
+        });
+    });
+
+    it('replaces each missing or invalid value with its default rather than failing', () => {
+        const all = { search: '', format: '', vintage: '', availability: '' };
+        expect(read('')).toEqual({ query: all, page: 1 });
+        for (const vintage of ['', 'old', '2015.5', '02015', ' 2015', '1e3', 'NaN', '1e30']) {
+            expect(read(`vintage=${vintage}&availability=drunk&page=-1`), vintage).toEqual({
+                query: all,
+                page: 1
+            });
+        }
     });
 });

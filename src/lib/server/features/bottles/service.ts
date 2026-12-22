@@ -15,18 +15,30 @@ import {
     type Month
 } from '#lib/shared/drinking.js';
 import { LONG_TEXT_MAX_LENGTH } from '#lib/shared/schemas/common.js';
-import type { BottleSortColumn, SortDirection } from '#lib/shared/schemas/bottle-list.js';
+import { anyHolds } from '#lib/shared/names.js';
+import type {
+    AdminBottleQuery,
+    BottleSortColumn,
+    SortDirection
+} from '#lib/shared/schemas/bottle-list.js';
 import { bottleSortText } from '#lib/utils/bottle-sort.js';
 import { compareUrgency } from './drink-soon';
 import { compareText, compareValues } from '#lib/utils/compare.js';
+import { ADMIN_PER_PAGE, clampPage } from '#lib/utils/pagination.js';
 import {
+    adminBottleKeys,
+    adminBottleRows,
+    adminBottleWineNames,
     bottlePageIds,
     bottleTextKeys,
     cellarStatistics,
+    type AdminBottleFilters,
     type BottleFilters,
     bottleSearchKeys,
     bottlesInOrder,
     bottlesMatchingBarcode,
+    bottleVintages,
+    countAdminBottles,
     countBottlesByAvailability,
     countWineShortages,
     deleteBottle,
@@ -272,6 +284,56 @@ export function listBottlePage({
               )
               .slice(offset, offset + perPage);
     return { bottles: bottlesInOrder(ids), total, page: current, pageCount };
+}
+
+/**
+ * The bottles that the search of the admin table finds, in its order. SQLite cannot compare
+ * without accents, so the names are read here, once per wine rather than per bottle.
+ */
+function searchAdminBottles(search: string, filters: AdminBottleFilters) {
+    const wines = new Set(
+        adminBottleWineNames()
+            .filter(({ name, producer, appellation, region, country }) =>
+                anyHolds([name, producer, appellation, region, country], search)
+            )
+            .map(({ id }) => id)
+    );
+    return adminBottleKeys(filters)
+        .all()
+        .filter(
+            ({ definitionId, vintage, barcode }) =>
+                wines.has(definitionId) || anyHolds([vintage?.toString(), barcode], search)
+        );
+}
+
+/**
+ * One page of the admin table, consumed bottles included, with how many bottles the search and
+ * filters leave and how many there are. A page past the last gives the last: a deletion can empty
+ * the page shown.
+ */
+export function listAdminBottlePage(
+    { search, format, vintage, availability }: AdminBottleQuery,
+    page: number
+) {
+    const filters: AdminBottleFilters = {
+        formatId: format || undefined,
+        vintage: vintage ? Number(vintage) : undefined,
+        availability: availability || undefined
+    };
+    const found = search.trim() ? searchAdminBottles(search, filters) : null;
+    const total = found?.length ?? countAdminBottles(filters);
+    const current = clampPage(page, total, ADMIN_PER_PAGE);
+    const offset = (current - 1) * ADMIN_PER_PAGE;
+    const shown = found
+        ? found.slice(offset, offset + ADMIN_PER_PAGE)
+        : adminBottleKeys(filters).limit(ADMIN_PER_PAGE).offset(offset).all();
+    return {
+        items: adminBottleRows(shown),
+        page: current,
+        total,
+        totalBottles: countAdminBottles(),
+        vintages: bottleVintages()
+    };
 }
 
 /** The bottles that the case holds, with their wine. Throws a NotFoundError for an unknown case. */

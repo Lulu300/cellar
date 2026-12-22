@@ -5,10 +5,8 @@
     import { Button } from '#lib/components/ui/button/index.js';
     import Pagination from '#lib/components/table/Pagination.svelte';
     import SearchField from '#lib/components/admin/SearchField.svelte';
-    import {
-        PER_PAGE,
-        type EntityCollection
-    } from '#lib/components/admin/entity-collection.svelte.js';
+    import type { EntityList } from '#lib/components/admin/entity-collection.svelte.js';
+    import { ADMIN_PER_PAGE } from '#lib/utils/pagination.js';
 
     /** A searchable, paginated list of the admin, with its edit and delete buttons. */
     let {
@@ -23,7 +21,7 @@
         onEdit,
         onDelete
     }: {
-        collection: EntityCollection<T>;
+        collection: EntityList<T>;
         title: string;
         searchPlaceholder: string;
         /** What an entry shows. */
@@ -36,8 +34,6 @@
         onEdit?: (item: T) => void;
         onDelete: (item: T) => void;
     } = $props();
-
-    const isFiltered = $derived(collection.filtered.length < collection.items.length);
 </script>
 
 <section class="space-y-4 rounded-lg border p-4">
@@ -108,15 +104,15 @@
             </li>
         {:else}
             <li class="py-4 text-center text-muted-foreground">
-                {isFiltered ? m['admin.no_match']() : m['admin.no_entries']()}
+                {collection.isFiltered ? m['admin.no_match']() : m['admin.no_entries']()}
             </li>
         {/each}
     </ul>
 
     <Pagination
         page={collection.page}
-        perPage={PER_PAGE}
-        total={collection.filtered.length}
+        perPage={ADMIN_PER_PAGE}
+        total={collection.total}
         onPageChange={(page) => (collection.page = page)}
     />
 </section>

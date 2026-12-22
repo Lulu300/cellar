@@ -264,6 +264,21 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await colorDialog.getByLabel('Shade').fill('#123456');
     await colorDialog.getByRole('button', { name: 'Save' }).click();
     await expect(colorDialog).toBeHidden();
+
+    // The server searches the bottles of the admin, without accents; a link to the bare list
+    // clears the search.
+    const bottlesLink = page.getByRole('link', { name: 'Wine bottles' });
+    await bottlesLink.click();
+    const bottleSearch = page.getByRole('textbox', { name: 'Search bottles…' });
+    const storedBottles = page.getByRole('listitem').filter({ hasText: 'Cuvée Stored' });
+    await bottleSearch.fill('zzz');
+    await expect(page.getByText('Nothing matches your search.')).toBeVisible();
+    await bottleSearch.fill('cuvee stored');
+    await expect(storedBottles.first()).toBeVisible();
+    await expect(page).toHaveURL(/\?search=cuvee\+stored$/);
+    await bottlesLink.click();
+    await expect(bottleSearch).toHaveValue('');
+    await expect(storedBottles.first()).toBeVisible();
     await openFromMenu(page, 'Cellar', 'Storage');
     await expect(
         page.getByRole('button', { name: 'Rack1: 1 of 5 bottles' }).locator('svg.wine-color')

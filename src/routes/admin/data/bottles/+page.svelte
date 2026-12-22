@@ -1,56 +1,37 @@
 <script lang="ts">
+    import { onDestroy } from 'svelte';
+    import { beforeNavigate } from '$app/navigation';
+    import { page } from '$app/state';
     import { pageTitle } from '#lib/components/layout/navigation.js';
     import { m } from '#lib/paraglide/messages.js';
     import { Badge } from '#lib/components/ui/badge/index.js';
     import EntityListPanel from '#lib/components/admin/EntityListPanel.svelte';
     import FilterSelect from '#lib/components/admin/FilterSelect.svelte';
     import { confirm } from '#lib/components/layout/confirm.svelte.js';
-    import { EntityCollection } from '#lib/components/admin/entity-collection.svelte.js';
+    import { BottleCollection } from '#lib/components/admin/bottle-collection.svelte.js';
     import { bottleLabel } from '#lib/components/admin/wine-labels.js';
     import { availabilityLabel } from '#lib/components/bottles/availability.js';
     import { BottleAvailability } from '#lib/shared/bottle-availability.js';
     import { errorMessage } from '#lib/api/client.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
-    import { anyHolds } from '#lib/shared/names.js';
     import type { PageProps } from './$types';
 
     let { data }: PageProps = $props();
 
     type AdminBottle = PageProps['data']['items'][number];
 
-    const NO_FILTERS = { format: '', vintage: '', availability: '' };
-    let filter = $state({ ...NO_FILTERS });
-
-    const collection = new EntityCollection<AdminBottle>(
-        () => data.items,
-        '/api/bottles',
-        (bottle, query) =>
-            anyHolds(
-                [
-                    bottle.wineName,
-                    bottle.producer,
-                    bottle.vintage?.toString(),
-                    bottle.appellationName,
-                    bottle.regionName,
-                    bottle.countryName,
-                    bottle.barcode
-                ],
-                query
-            ) &&
-            (!filter.format || bottle.formatId === filter.format) &&
-            (!filter.vintage || bottle.vintage?.toString() === filter.vintage) &&
-            (!filter.availability || bottle.availability === filter.availability)
-    );
-
-    const vintages = $derived(
-        [...new Set(data.items.map((bottle) => bottle.vintage).filter((year) => year != null))]
-            .sort((a, b) => b - a)
-            .map((year) => ({ value: String(year), label: String(year) }))
-    );
+    const collection = new BottleCollection<AdminBottle>(() => data);
+    // After a reload of the data too, so that a link to this page changes the controls.
+    $effect(() => collection.follow(data.query));
+    // Before leaving: a search passed on during the navigation would cancel it.
+    beforeNavigate(({ to }) => {
+        if (to?.route.id !== page.route.id) collection.stop();
+    });
+    // SvelteKit does not call it for a redirect, nor while a search is loading.
+    onDestroy(() => collection.stop());
 
     function clearFilters() {
-        filter = { ...NO_FILTERS };
-        collection.page = 1;
+        collection.filter({ format: '', vintage: '', availability: '' });
     }
 
     async function remove(bottle: AdminBottle) {
@@ -80,28 +61,30 @@
 >
     {#snippet filters()}
         <FilterSelect
-            bind:value={filter.format}
+            bind:value={() => collection.filters.format, (format) => collection.filter({ format })}
             allLabel={m['admin.all_formats']()}
             options={data.references.wineFormats.map((format) => ({
                 value: format.id,
                 label: format.name
             }))}
-            onchange={() => (collection.page = 1)}
         />
         <FilterSelect
-            bind:value={filter.vintage}
+            bind:value={
+                () => collection.filters.vintage, (vintage) => collection.filter({ vintage })
+            }
             allLabel={m['common.all_vintages']()}
-            options={vintages}
-            onchange={() => (collection.page = 1)}
+            options={data.vintages.map((year) => ({ value: String(year), label: String(year) }))}
         />
         <FilterSelect
-            bind:value={filter.availability}
+            bind:value={
+                () => collection.filters.availability,
+                (availability) => collection.filter({ availability })
+            }
             allLabel={m['admin.all_availability']()}
             options={Object.values(BottleAvailability).map((availability) => ({
                 value: availability,
                 label: availabilityLabel(availability)
             }))}
-            onchange={() => (collection.page = 1)}
         />
     {/snippet}
     {#snippet entry(bottle)}

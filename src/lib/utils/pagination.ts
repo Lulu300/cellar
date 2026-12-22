@@ -1,3 +1,6 @@
+/** How many entries a page of an admin list shows. */
+export const ADMIN_PER_PAGE = 10;
+
 /** The page numbers that the pagination of a table shows: five at most, around the current one. */
 export function pageNumbers(current: number, pageCount: number): number[] {
     const length = Math.min(5, pageCount);

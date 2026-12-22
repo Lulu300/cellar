@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { WineImage } from '#lib/server/db/schema.js';
 
 // Each folder but DEFAULT_CSV_DIR can be moved with the environment variable of the same name. The
 // paths are relative to the working directory, /app in the Docker image, where the volumes mount.
@@ -15,10 +16,17 @@ export const DEFAULT_CSV_DIR = './scripts/data';
 /** Value of `wineImages.path`: the URL prefix under which IMAGES_DIR is served. */
 export const IMAGES_URL_PATH = '/uploads/wines/';
 
-/** The URL an image row is served at. */
-export function imageUrl(image: { path: string; filename: string }): string {
+/**
+ * The URL an image row is served at. Browsers keep an image for a year: once it was renamed or its
+ * file replaced, the URL also carries the date of that change, so that they load it again.
+ */
+export function imageUrl(
+    image: Pick<WineImage, 'path' | 'filename' | 'createdAt' | 'updatedAt'>
+): string {
     // Encoded: a renamed image may hold a space, `#` or `?`, which would end the path
-    return `${image.path}${encodeURIComponent(image.filename)}`;
+    const url = `${image.path}${encodeURIComponent(image.filename)}`;
+    const changedAt = image.updatedAt.getTime();
+    return changedAt > image.createdAt.getTime() ? `${url}?v=${changedAt / 1000}` : url;
 }
 
 // Permissive on purpose: image names come from user renames and may hold spaces, accents or

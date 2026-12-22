@@ -64,6 +64,27 @@ describe('uploadImages', () => {
         ]);
     });
 
+    it('gives a new image a plain URL, even when a second ends while its row is made', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 0, 1) });
+        const RealDate = Date;
+        vi.stubGlobal(
+            'Date',
+            class extends RealDate {
+                constructor(...args: [number?]) {
+                    super(...(args as [number]));
+                    vi.advanceTimersByTime(1000);
+                }
+            }
+        );
+        try {
+            await uploadImage(fileOf('label.jpg', jpegBytes('label')));
+        } finally {
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+        }
+        expect(listImageUrls()[0].url).toMatch(/\.jpg$/);
+    });
+
     it('refuses a request without images', async () => {
         await expect(uploadImages([])).rejects.toMatchObject({ status: 422 });
     });
@@ -90,6 +111,20 @@ describe('importImagesZip', () => {
             closeSync(reader);
         }
         expect(readdirSync(IMAGES_DIR)).toEqual(['label.jpg']);
+    });
+
+    it('gives a replaced photo a new URL, as browsers keep the old one for a year', async () => {
+        const urls = [listImageUrls()[0].url];
+        // Twice within a second, the precision of the dates of the rows
+        for (const name of ['new', 'newer']) {
+            const archive = buildZip([{ name: 'label.jpg', data: jpegBytes(name) }]);
+            await importImagesZip(fileOf('photos.zip', archive).stream());
+            urls.push(listImageUrls()[0].url);
+        }
+
+        expect(urls[0]).toBe('/uploads/wines/label.jpg');
+        expect(urls[1]).toMatch(/^\/uploads\/wines\/label\.jpg\?v=\d+$/);
+        expect(new Set(urls).size).toBe(3);
     });
 
     it('leaves photos untouched if a later entry is corrupt, even an unknown one', async () => {

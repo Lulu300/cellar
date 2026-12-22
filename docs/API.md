@@ -1565,7 +1565,9 @@ Lists the wine images, with the URL of each.
 - **Response:** `200` with `{ "images": [{ "id", "url" }] }`, in no particular order. `url` is a
   path on Cellar's server, such as `/uploads/wines/wine-3f1c….jpg`: prefix it with Cellar's URL to
   download the image. The file name in it is percent-encoded, as an image renamed in Admin may have
-  spaces, accents, `#` or `?` in its name.
+  spaces, accents, `#` or `?` in its name. Once the image was renamed, or its file replaced by a ZIP
+  import, the URL ends with the date of that change, as in `….jpg?v=1767225605`: browsers keep an
+  image for a year, and load it again when its URL changes.
   [`GET /api/admin/images`](#get-apiadminimages) also gives the file names, sizes and dates, with a
   session.
 - **Errors:** none besides the common ones.

@@ -40,6 +40,7 @@ import {
     insertImage,
     listImages,
     mainPhotoId,
+    markImageReplaced,
     otherPhotos,
     removeOtherPhoto,
     renameImageRow,
@@ -476,6 +477,8 @@ export async function importImagesZip(upload: ReadableStream<Uint8Array>) {
                 } else {
                     await rename(sourcePath, targetPath);
                     copied.add(filename);
+                    // After the rename, so that no browser keeps the old photo under the new URL
+                    markImageReplaced(filename);
                     report('success', 'image_imported_successfully');
                 }
             } catch (error) {

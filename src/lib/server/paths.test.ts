@@ -88,9 +88,18 @@ describe('data paths', () => {
 });
 
 describe('imageUrl', () => {
+    const createdAt = new Date('2026-01-01T00:00:00Z');
+    const image = { path: '/uploads/wines/', filename: 'label.jpg', createdAt };
+
     it('encodes the file name, which may hold a space, an accent, `#` or `?`', () => {
-        expect(imageUrl({ path: '/uploads/wines/', filename: 'Château #1?.jpg' })).toBe(
+        const filename = 'Château #1?.jpg';
+        expect(imageUrl({ ...image, filename, updatedAt: createdAt })).toBe(
             '/uploads/wines/Ch%C3%A2teau%20%231%3F.jpg'
         );
+    });
+
+    it('carries the date of the last change once the image changed', () => {
+        const updatedAt = new Date('2026-01-01T00:00:05Z');
+        expect(imageUrl({ ...image, updatedAt })).toBe('/uploads/wines/label.jpg?v=1767225605');
     });
 });

@@ -38,7 +38,13 @@ export function imageFilenames(): Set<string> {
 }
 
 export function insertImage(filename: string): WineImage {
-    return db.insert(wineImages).values({ filename, path: IMAGES_URL_PATH }).returning().get();
+    // One date for both: their defaults may fall in two seconds, as if the image had changed since
+    const now = new Date();
+    return db
+        .insert(wineImages)
+        .values({ filename, path: IMAGES_URL_PATH, createdAt: now, updatedAt: now })
+        .returning()
+        .get();
 }
 
 export function renameImageRow(id: string, filename: string, tx: Tx = db): WineImage | undefined {
@@ -48,6 +54,14 @@ export function renameImageRow(id: string, filename: string, tx: Tx = db): WineI
         .where(eq(wineImages.id, id))
         .returning()
         .get();
+}
+
+/** Records that the file of an image changed: its date, in seconds, always moves forward. */
+export function markImageReplaced(filename: string): void {
+    db.update(wineImages)
+        .set({ updatedAt: sql`max(unixepoch(), ${wineImages.updatedAt} + 1)` })
+        .where(eq(wineImages.filename, filename))
+        .run();
 }
 
 const wineColumns = {

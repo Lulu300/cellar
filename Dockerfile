@@ -95,12 +95,15 @@ COPY --from=build /app/scripts/data ./scripts/data
 COPY --from=build /app/drizzle/*.sql ./drizzle/
 COPY --from=build /app/drizzle/meta/_journal.json ./drizzle/meta/
 
+# The licence of libvips, which sharp brings, asks for its text to come with it (README-Docker.md)
+COPY --from=build /app/licenses ./licenses
+
 # Only the volume directories are writable by the app; a fresh named volume inherits this owner.
 # Bind mounts keep the host owner, which must be uid 1000 or match `user:` (see README-Docker.md).
 # Keep copied seed CSVs and migrations readable by uid 1000 even when built from a restrictive checkout.
 RUN mkdir -p /app/data /app/static/uploads /app/csv-imports && \
     chown node:node /app/data /app/static/uploads /app/csv-imports && \
-    chmod -R a+rX /app/scripts/data /app/drizzle
+    chmod -R a+rX /app/scripts/data /app/drizzle /app/licenses
 
 # Frequently changing application files last
 COPY --from=build /app/build ./build

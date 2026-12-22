@@ -789,6 +789,22 @@ Repeat with the same images to estimate run-to-run variation.
   `/app`, it can only write to the mounted data folders, not to its own code
 - The container only listens on port 3000, which `docker-compose.yml` publishes on host port 3005
 
+## Third-party licences
+
+The Docker image contains these prebuilt libraries, which make the small copies of the photos:
+
+- **[sharp](https://github.com/lovell/sharp)**, under the Apache License 2.0. Its text is in the
+  `LICENSE` file of the package, in the `node_modules` folder of the image.
+- **[libvips](https://github.com/libvips/libvips)** and the libraries that it uses, built by
+  [sharp-libvips](https://github.com/lovell/sharp-libvips), which has their sources and build
+  scripts. libvips and some of the others are under the GNU Lesser General Public License, version 3
+  or later. The `README.md` file of the `@img/sharp-libvips-…` package, in the same folder, lists the
+  licence of each, and `versions.json` their versions.
+
+Cellar uses libvips unchanged, as a shared library that you can replace with your own build. The
+texts of the [LGPL](licenses/LGPL-3.0.txt) and of the [GPL](licenses/GPL-3.0.txt), which the LGPL
+adds to, are also in the image, in `/app/licenses`.
+
 ## Support
 
 If you encounter any issues, please check the logs first:

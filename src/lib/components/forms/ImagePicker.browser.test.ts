@@ -144,17 +144,30 @@ describe('ImagePicker', () => {
         await expect.poll(() => props.file?.name).toBe('new.jpg');
     });
 
-    // BUG-32: the failure is kept as an empty list, until the form is opened again.
-    it.fails('asks for the images again when browsing after a failure', async () => {
+    // BUG-32: the failure was kept as an empty list, until the form was opened again.
+    it('asks for the images again when browsing after a failure', async () => {
         await showPicker();
-        const sent = answerRequests('lost', answer(image('label')));
+        const listed = Promise.withResolvers<Response>();
+        const sent = answerRequests('lost', listed.promise);
+        const failure = page.getByText('Failed to load existing images');
 
         await browse.click();
-        await expect.element(toast('Failed to load existing images')).toBeVisible();
+        await toast('Failed to load existing images')
+            .getByRole('button', { name: 'Close notification' })
+            .click();
+        // The panel still says it, rather than that there is no image
+        await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+        await expect.element(failure).toBeVisible();
+        await expect.element(page.getByText('No image stored yet.')).not.toBeInTheDocument();
         await browse.click();
         await browse.click();
 
-        expect(sent).toHaveLength(2);
+        await expect.element(page.getByText('Loading images…')).toBeVisible();
+        // Without another request while this one runs
+        await browse.click();
+        await browse.click();
+        listed.resolve(answer(image('label')));
         await expect.element(stored('label.jpg')).toBeVisible();
+        expect(sent).toHaveLength(2);
     });
 });

@@ -26,7 +26,9 @@
     }: { imageId?: string; file?: File | null; previewUrl?: string; label?: string } = $props();
 
     let browsing = $state(false);
+    /** Null until the server has listed them. */
     let images = $state<ExistingImage[] | null>(null);
+    let loading = $state(false);
     let query = $state('');
 
     const shownImages = $derived(
@@ -36,12 +38,14 @@
     async function toggleBrowsing() {
         browsing = !browsing;
         query = '';
-        if (!browsing || images) return;
+        if (!browsing || images || loading) return;
+        loading = true;
         try {
             images = (await request<Jsonified<AdminImagesDTO>>('/api/admin/images')).images;
         } catch {
             toasts.add(m['toast.failed_to_load_existing_images'](), 'error');
-            images = [];
+        } finally {
+            loading = false;
         }
     }
 
@@ -81,7 +85,9 @@
             </div>
             {#if !images}
                 <p class="py-4 text-center text-sm text-muted-foreground">
-                    {m['wine_form.loading_images']()}
+                    {loading
+                        ? m['wine_form.loading_images']()
+                        : m['toast.failed_to_load_existing_images']()}
                 </p>
             {:else if shownImages.length === 0}
                 <p class="py-4 text-center text-sm text-muted-foreground">

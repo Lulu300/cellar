@@ -97,7 +97,7 @@ The development server creates its database in `data/cellar.db`, relative to the
 - Before handing off the rebased branch, run `pnpm run verify`. Install Chromium once with `pnpm exec playwright install chromium`. The two built-server checks need free ports 3999 and 4421. Both use temporary data.
 - `pnpm run verify` first checks the messages of the commits that `develop` does not have, because the changelog sorts them by type: `type(scope): summary`, with an optional scope, `!` before the colon for a breaking change, a blank line before any body, and `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test` as the type. The subjects that `git revert` writes pass, and merge commits are not checked. Run `node scripts/check-commits.mjs` alone after rewording a commit.
 - The journeys run one after the other on one server. `E2E_WORKERS=2 pnpm test:e2e` (up to 4) runs them on as many workers, each with its own server, port and temporary data: faster, for more memory. Set the number with that variable, not `--workers`.
-- `pnpm test:components` runs the [component tests](#component-tests), which `pnpm test` leaves out. `pnpm run verify` runs both.
+- `pnpm test:components` runs the [component tests](#component-tests), which `pnpm test` leaves out. `pnpm run verify` and CI run both with `--coverage`, which also fails under a [minimum coverage](#minimum-coverage).
 - After the build, `node scripts/check-page-weight.mjs` limits the compressed JavaScript and CSS that each main page loads at first view. Code behind an `import()` does not count. When a page grows for a good reason, raise its size at the top of that script, in the same commit.
 - CI runs the same checks as the local verification in independent, parallel jobs: `verify:quality` in one, the component tests in another, the page weight, origin and end-to-end checks of one built server in a third. A fourth job checks the Docker image's health. See [the workflow](.github/workflows/ci.yml) and [package scripts](package.json). Run an individual failing step again by name. Use `pnpm format` to apply Prettier.
 
@@ -129,6 +129,31 @@ pnpm coverage --no-journeys producers    # faster; lists the lines not run in th
 Vitest's server could run the app too, and so open `data/`. `vitest.browser.config.ts` keeps the requests from it, and `global-setup.ts` would give it throwaway folders. A request that escapes `answerRequests`, such as that of a link, fails the run. Never remove either of them. A stored photo (`/uploads/…`) shows as a pixel.
 
 `pnpm coverage` builds the app with source maps, then deletes `build/`: run `pnpm build` again before `node server.js`. The journeys need port 4421.
+
+### Minimum coverage
+
+`coverage.config.ts` sets the lowest share of lines that the tests may run, per area. Each file counts in one suite, so that one CI job can tell. A module beside a component counts in the interface, even when `pnpm test` is what tests it. The journeys do not count.
+
+| Area        | Files                                                             | Checked by                        |
+| ----------- | ----------------------------------------------------------------- | --------------------------------- |
+| Server      | `src/lib/server/`, `src/hooks.server.ts`                          | `pnpm test --coverage`            |
+| Routes      | the `.ts` files of `src/routes/`                                  | `pnpm test --coverage`            |
+| Shared code | the other `.ts` files of `src/lib/`, such as those of `shared/`   | `pnpm test --coverage`            |
+| Interface   | the pages, `src/lib/components/` without `ui/`, `src/lib/stores/` | `pnpm test:components --coverage` |
+
+Each component, page, API route and server file also has a floor of its own: a new one without tests is too small to show in its area. The file names the few without a floor and what covers them. The other `.ts` files of the routes, such as the loads of the pages, and the modules of the shared code and of the interface have none.
+
+Without `--coverage`, the suites check no minimum: use them so while you work. With it, run the whole suite: a part of it fails, because the other files count as not run. When it fails, the message gives the area or the file, its figure and the minimum. To find the lines that no test runs:
+
+```sh
+pnpm coverage --no-journeys ProducerForm    # in a component
+pnpm test --coverage --coverage.include='src/routes/**/*.ts' --coverage.reporter=text    # in an area, with its figure
+```
+
+Write the missing test rather than one that only runs the lines: the figure says what no test runs, not what the tests assert.
+
+- **To raise a minimum**, take the figure of the area minus one point, rounded down, in the commit that adds the tests. This point leaves room for a refactoring.
+- **To lower one**, or to leave a component out of the floor, say why in the commit. Good reasons: tested code was deleted, tests moved to the other suite or to a journey, or Vitest counts lines in another way after an update. Code that is hard to test is not one.
 
 ### Working on Cellar
 

@@ -9,6 +9,7 @@
     "src",
     "scripts/*",
     "e2e/**/*.ts",
+    "coverage.config.ts",
     "vite.config.ts",
     "vitest.browser.config.ts",
     "vite.config.test.ts",

@@ -8,6 +8,7 @@ import type { Adapter } from '@sveltejs/kit';
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { nodeCoverage } from './coverage.config.js';
 import pkg from './package.json' with { type: 'json' };
 
 // The scanner serves zxing-wasm's .wasm itself (src/lib/utils/barcode-scanner.ts). It must be the
@@ -118,6 +119,7 @@ export default defineConfig({
         allowOnly: false,
         // The server code logs a lot; show it only for the tests that fail.
         silent: 'passed-only',
+        coverage: nodeCoverage,
         projects: [
             {
                 extends: true,

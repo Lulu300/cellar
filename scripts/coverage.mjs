@@ -8,8 +8,19 @@
 // The lines are those of a component compiled for the browser, whichever tests run them. `pnpm test`
 // renders the components for the server, where Svelte leaves out their event handlers: its own
 // percentage is that of fewer lines. The shadcn primitives (ui/) are left out.
+//
+// The component tests also check the minimum of the interface (coverage.config.ts): under it, the
+// report still comes, and the command fails.
 import { spawnSync } from 'node:child_process';
-import { globSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+    existsSync,
+    globSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    readdirSync,
+    rmSync
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -57,6 +68,7 @@ function linesOf(map) {
  * @param {string} tool
  * @param {string[]} args
  * @param {NodeJS.ProcessEnv} [env]
+ * @returns whether it passed
  */
 function run(tool, args, env) {
     const { status, error } = spawnSync(tool, args, {
@@ -64,7 +76,7 @@ function run(tool, args, env) {
         env: { ...process.env, ...env }
     });
     if (error) throw error;
-    if (status !== 0) throw new Error(`${tool} ${args[0]} failed: no coverage without it`);
+    return status === 0;
 }
 
 /**
@@ -72,16 +84,19 @@ function run(tool, args, env) {
  * @param {string[]} args
  */
 function vitestLines(directory, ...args) {
-    run('vitest', [
+    const passed = run('vitest', [
         'run',
         '--coverage',
-        '--coverage.include=src/**/*.svelte',
         '--coverage.reporter=json',
         `--coverage.reportsDirectory=${directory}`,
         ...args
     ]);
-    const report = readFileSync(path.join(directory, 'coverage-final.json'), 'utf8');
-    return linesOf(createCoverageMap(JSON.parse(report)));
+    const report = path.join(directory, 'coverage-final.json');
+    // Vitest writes no report when a test fails, but does under a minimum, or after an error outside
+    // the tests. The command then fails once it has printed its report.
+    if (!existsSync(report)) throw new Error('The tests failed: no coverage without them');
+    if (!passed) process.exitCode = 1;
+    return linesOf(createCoverageMap(JSON.parse(readFileSync(report, 'utf8'))));
 }
 
 /**
@@ -102,7 +117,9 @@ async function journeyLines(directory) {
         build: { sourcemap: true, minify: false }
     });
     await builder.buildApp();
-    run('playwright', ['test'], { JOURNEY_COVERAGE: directory });
+    if (!run('playwright', ['test'], { JOURNEY_COVERAGE: directory })) {
+        throw new Error('The journeys failed: no coverage without them');
+    }
     const lines = linesOf(await convertChunks(readScripts(directory)));
     if (lines.size === 0) throw new Error('No component in the source maps of the build');
     return lines;
@@ -244,7 +261,8 @@ const directory = mkdtempSync(path.join(tmpdir(), 'cellar-coverage-'));
 process.on('exit', () => rmSync(directory, { recursive: true, force: true }));
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(1));
 
-const server = vitestLines(path.join(directory, 'server'));
+// The config of `pnpm test` counts no component: they belong to the component tests.
+const server = vitestLines(path.join(directory, 'server'), '--coverage.include=src/**/*.svelte');
 const browser = [vitestLines(path.join(directory, 'browser'), '--config=vitest.browser.config.ts')];
 if (withJourneys) browser.push(await journeyLines(path.join(directory, 'journeys')));
 report(

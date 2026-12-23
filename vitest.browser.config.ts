@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { browserCoverage } from './coverage.config.js';
 import app from './vite.config.js';
 import { REQUESTS_FILE } from './src/test/browser/global-setup.js';
 
@@ -50,6 +51,7 @@ export default defineConfig({
     test: {
         allowOnly: false,
         silent: 'passed-only',
+        coverage: browserCoverage,
         include: ['src/**/*.browser.test.ts'],
         globalSetup: ['src/test/browser/global-setup.ts'],
         setupFiles: ['src/test/browser/setup.ts'],

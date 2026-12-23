@@ -160,8 +160,9 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install chromium --only-shell
 
+      # --coverage fails under the minimums of coverage.config.ts. The verify job checks the others.
       - name: Run the component tests
-        run: pnpm test:components
+        run: pnpm test:components --coverage
 
   e2e:
     runs-on: ubuntu-24.04

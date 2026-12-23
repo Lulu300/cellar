@@ -11,6 +11,8 @@ vite.config.ts.timestamp-*
 # Playwright's results, traces and report (pnpm test:e2e)
 /test-results/
 /playwright-report/
+# What an interrupted run with --coverage leaves (coverage.config.ts)
+/coverage/
 
 # Paraglide JS: the compiled messages, and the files the inlang SDK writes at each compile
 /src/lib/paraglide/

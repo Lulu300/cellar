@@ -40,9 +40,9 @@ import {
     changeWish,
     createWish,
     listWishes,
-    removeWish,
-    type WishChanges
+    removeWish
 } from '#lib/server/features/wishlist/service.js';
+import type { WishChanges } from '#lib/shared/schemas/wish.js';
 import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import type { DrinkingRank } from '#lib/shared/drinking.js';
 import type { BottleWithDefinitionDTO, WineGroupDTO } from '#lib/shared/dto.js';
@@ -558,7 +558,8 @@ export const addWish = (wish: Omit<WishInput, 'imageId'>) =>
     wishSummary(createWish({ ...wish, imageId: null }));
 
 /** Changes the quantity or the note of a wish, and answers it as wishlist does. */
-export const editWish = (id: string, changes: WishChanges) => wishSummary(changeWish(id, changes));
+export const editWish = async (id: string, changes: Pick<WishChanges, 'quantity' | 'note'>) =>
+    wishSummary(await changeWish(id, changes));
 
 /** Removes a wish from the wishlist. */
 export async function removeWishById(id: string) {

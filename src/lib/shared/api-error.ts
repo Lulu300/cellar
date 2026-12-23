@@ -16,6 +16,7 @@ export const API_ERROR_CODES = [
     'duplicate_appellation',
     'duplicate_barcode',
     'duplicate_wish',
+    'wish_has_wine',
     'barcode_for_one_bottle',
     'notes_too_long',
     'window_ends_before_start',

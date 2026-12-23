@@ -93,12 +93,7 @@ const created = () => actionSuccess({ definition: { id: 'barolo', imageId: 'labe
 describe('the wishlist page', () => {
     it('makes a noted wish a wish for the wine created from it', async () => {
         await showPage(noted, ofWine);
-        const sent = answerRequests(
-            appellations(),
-            created(),
-            Response.json([noted, ofWine]),
-            Response.json({})
-        );
+        const sent = answerRequests(appellations(), created(), Response.json({}));
 
         await createWine('Barolo du Test');
         await saveWine.click();
@@ -106,9 +101,9 @@ describe('the wishlist page', () => {
         await expect.element(wineForm).not.toBeInTheDocument();
         await expect.poll(() => navigation.invalidate).toHaveBeenCalledWith(CELLAR);
         expect(sent.at(-1)).toEqual({
-            method: 'PUT',
+            method: 'PATCH',
             url: '/api/wishes/noted',
-            body: { definitionId: 'barolo', quantity: 3, note: 'Seen at the fair' }
+            body: { definitionId: 'barolo' }
         });
     });
 
@@ -125,19 +120,14 @@ describe('the wishlist page', () => {
 
     it('says when the wish was removed meanwhile, and still shows the wine', async () => {
         await showPage(noted);
-        const sent = answerRequests(
-            appellations(),
-            created(),
-            Response.json([]),
-            apiRefusal(404, 'not_found')
-        );
+        const sent = answerRequests(appellations(), created(), apiRefusal(404, 'not_found'));
 
         await createWine('Barolo du Test');
         await saveWine.click();
 
         await expect.element(toast(/This item no longer exists/)).toBeVisible();
         await expect.poll(() => navigation.invalidate).toHaveBeenCalledWith(CELLAR);
-        expect(sent.at(-1)).toMatchObject({ method: 'PUT', url: '/api/wishes/noted' });
+        expect(sent.at(-1)).toMatchObject({ method: 'PATCH', url: '/api/wishes/noted' });
     });
 
     describe('a wine saved after its form was cancelled for that of another wish', () => {
@@ -149,7 +139,6 @@ describe('the wishlist page', () => {
                 appellations(),
                 late.promise,
                 appellations(),
-                Response.json([noted, other]),
                 Response.json({})
             );
             await createWine('Barolo du Test');
@@ -159,17 +148,17 @@ describe('the wishlist page', () => {
             await page.getByRole('button', { name: 'Create the wine: Rioja du Test' }).click();
             await wineName.fill('Rioja du Test 2020');
             late.resolve(created());
-            await expect.poll(() => sent).toHaveLength(5);
+            await expect.poll(() => sent).toHaveLength(4);
             // A form that closed with it would do so before the next frame.
             await new Promise(requestAnimationFrame);
-            return sent[4];
+            return sent[3];
         }
 
         it('goes to its own wish', async () => {
             expect(await saveLate()).toEqual({
-                method: 'PUT',
+                method: 'PATCH',
                 url: '/api/wishes/noted',
-                body: { definitionId: 'barolo', quantity: 3, note: 'Seen at the fair' }
+                body: { definitionId: 'barolo' }
             });
         });
 
@@ -188,7 +177,6 @@ describe('the wishlist page', () => {
             appellations(),
             late.promise,
             Response.json({}),
-            Response.json([other, { ...noted, quantity: 6, note: 'Seen again' }]),
             Response.json({})
         );
         await createWine('Barolo du Test');
@@ -205,9 +193,9 @@ describe('the wishlist page', () => {
 
         await expect.poll(() => navigation.invalidate).toHaveBeenCalledWith(CELLAR);
         expect(sent.at(-1)).toEqual({
-            method: 'PUT',
+            method: 'PATCH',
             url: '/api/wishes/noted',
-            body: { definitionId: 'barolo', quantity: 6, note: 'Seen again' }
+            body: { definitionId: 'barolo' }
         });
     });
 
@@ -256,7 +244,7 @@ describe('the wishlist page', () => {
 
         await expect.element(dialog).not.toBeInTheDocument();
         expect(sent[0].url).toBe('/api/wishes/other');
-        expect(sent[0].body).toMatchObject({ text: 'Rioja du Test', note: 'For the winter' });
+        expect(sent[0].body).toEqual({ note: 'For the winter' });
     });
 
     // BUG-62: the edit made it a wish for a name again.
@@ -274,9 +262,9 @@ describe('the wishlist page', () => {
         await expect.element(dialog).not.toBeInTheDocument();
         expect(sent).toEqual([
             {
-                method: 'PUT',
+                method: 'PATCH',
                 url: '/api/wishes/noted',
-                body: { definitionId: 'clos', quantity: 3, note: 'Seen again' }
+                body: { note: 'Seen again' }
             }
         ]);
     });

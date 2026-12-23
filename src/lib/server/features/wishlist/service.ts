@@ -7,7 +7,7 @@ import {
     removeImageFiles
 } from '#lib/server/features/images/service.js';
 import { ConflictError, NotFoundError } from '#lib/server/http/errors.js';
-import type { WishInput } from '#lib/shared/schemas/wish.js';
+import type { WishChanges, WishInput } from '#lib/shared/schemas/wish.js';
 import {
     countWishes,
     deleteWish,
@@ -81,9 +81,9 @@ function listedWish(id: string) {
 }
 
 /** Refuses a second wish for a wine: a wine is on the wishlist once. */
-function assertNotWished(input: WishInput, tx: Tx, wishId?: string) {
-    if (!input.definitionId) return;
-    const wish = wishOfWine(input.definitionId, tx);
+function assertNotWished({ definitionId }: Partial<WishInput>, tx: Tx, wishId?: string) {
+    if (!definitionId) return;
+    const wish = wishOfWine(definitionId, tx);
     if (wish && wish.id !== wishId) {
         throw new ConflictError('duplicate_wish', 'This wine is already on the wishlist', {
             wishId: wish.id
@@ -128,11 +128,30 @@ export async function replaceWish(id: string, input: WishInput) {
     return listedWish(id);
 }
 
-/** Changes the quantity or the note of the wish, and leaves its wine or text and photo as they are. */
-export type WishChanges = Partial<Pick<WishInput, 'quantity' | 'note'>>;
-
-export function changeWish(id: string, changes: WishChanges) {
-    if (!updateWish(id, changes, db)) throw wishNotFound();
+/**
+ * Changes only the fields given. Its wine takes the place of its text and photo, as in replaceWish.
+ * A text or a photo for a wish that has its wine is refused (wish_has_wine): it comes from a page
+ * loaded before.
+ */
+export async function changeWish(id: string, changes: WishChanges) {
+    await writeWish((tx) => {
+        const former = getWish(id, tx);
+        if (!former) throw wishNotFound();
+        if (former.definitionId && (changes.text !== undefined || changes.imageId !== undefined)) {
+            throw new ConflictError(
+                'wish_has_wine',
+                'This wish is for a wine of the cellar: it takes no text or photo',
+                { definitionId: former.definitionId }
+            );
+        }
+        assertNotWished(changes, tx, id);
+        const wish = updateWish(
+            id,
+            changes.definitionId ? { ...changes, text: null, imageId: null } : changes,
+            tx
+        );
+        return former.imageId === wish?.imageId ? null : former.imageId;
+    });
     return listedWish(id);
 }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onDestroy, untrack } from 'svelte';
     import { m } from '#lib/paraglide/messages.js';
+    import { ApiError } from '#lib/api/client.js';
     import { Button } from '#lib/components/ui/button/index.js';
     import {
         Dialog,
@@ -18,12 +19,14 @@
     import { NAME_MAX_LENGTH } from '#lib/shared/text-limits.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import WishDetailFields from './WishDetailFields.svelte';
-    import { replaceWish, saveWithPhoto, type Wish } from './wishes.js';
+    import type { WishChanges } from '#lib/shared/schemas/wish.js';
+    import { changeWish, saveWithPhoto, type Wish } from './wishes.js';
 
     /**
      * Changes a wish, in the order of the form that adds one: the photo and the name of a text
      * wish, then its note and quantity. A text wish that gets its wine meanwhile is from then on
-     * edited, and saved, as a wish for that wine.
+     * edited, and saved, as a wish for that wine. Only what the user changed is sent: the rest may
+     * have been changed elsewhere since.
      */
     let { wish, onClose }: { wish: Wish; onClose: () => void } = $props();
 
@@ -42,23 +45,47 @@
     const uploads = new ImageUploads();
     onDestroy(() => uploads.close());
 
+    // Sent whatever they hold: the server may have saved them, and lost its answer.
+    let unsure: string[] = [];
+    function changes(photoId: string | null): WishChanges {
+        const opened: WishChanges = {
+            quantity: initial.quantity,
+            note: initial.note ?? '',
+            text: initial.text ?? '',
+            imageId: initial.imageId
+        };
+        const now: WishChanges = {
+            quantity: quantity ?? null,
+            note,
+            ...(!wish.wine && { text, imageId: photoId })
+        };
+        for (const field of Object.keys(now) as (keyof WishChanges)[]) {
+            if (now[field] === opened[field] && !unsure.includes(field)) delete now[field];
+        }
+        return now;
+    }
+
+    async function send(photoId: string | null) {
+        const sent = changes(photoId);
+        try {
+            return await changeWish(initial.id, sent);
+        } catch (error) {
+            const refused = error instanceof ApiError && error.status >= 400 && error.status < 500;
+            if (!refused) unsure = [...unsure, ...Object.keys(sent)];
+            throw error;
+        }
+    }
+
     async function save(event: SubmitEvent) {
         event.preventDefault();
         saving = true;
         const stillOpen = thisOpening();
         const tellLate = (outcome: string, type?: 'success') =>
             toasts.addAbout(m['wishlist.edit'](), outcome, type);
-        const fields = { quantity: quantity ?? null, note };
         const saved = await saveWithPhoto(
             uploads,
             wish.wine ? { file: null, imageId: '' } : { file, imageId },
-            (photoId) =>
-                replaceWish(
-                    initial.id,
-                    wish.wine
-                        ? { ...fields, definitionId: wish.wine.id }
-                        : { ...fields, text, imageId: photoId }
-                ),
+            send,
             (error) => (stillOpen() ? toasts.add(error) : tellLate(error))
         );
         saving = false;

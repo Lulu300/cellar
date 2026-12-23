@@ -39,7 +39,7 @@ import { producerMergeSchema, producerSchema } from '#lib/shared/schemas/produce
 import { namedSchema, wineColorBodySchema } from '#lib/shared/schemas/reference.js';
 import { containerSchema, newContainerSchema } from '#lib/shared/schemas/storage.js';
 import { wineDefinitionSchema } from '#lib/shared/schemas/wine.js';
-import { wishSchema } from '#lib/shared/schemas/wish.js';
+import { wishChangesSchema, wishSchema } from '#lib/shared/schemas/wish.js';
 
 /**
  * The OpenAPI 3.1 description of the API under /api, for tools: its request bodies come from the
@@ -351,6 +351,12 @@ const operations: Record<string, Operation> = {
         tag: 'wishlist',
         summary: 'Replaces every field of a wish, such as the wine a text wish became',
         body: json(wishSchema),
+        answers: ok
+    },
+    'PATCH /api/wishes/[id]': {
+        tag: 'wishlist',
+        summary: 'Changes only the fields given, such as the wine that a text wish became',
+        body: json(wishChangesSchema),
         answers: ok
     },
     'DELETE /api/wishes/[id]': {

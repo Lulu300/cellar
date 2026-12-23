@@ -6,14 +6,14 @@ import { m } from '#lib/paraglide/messages.js';
 import { WISHLIST } from '#lib/shared/dependencies.js';
 import { matchesEveryWord } from '#lib/shared/names.js';
 import type { Jsonified, WishDTO } from '#lib/shared/dto.js';
-import type { WishInput } from '#lib/shared/schemas/wish.js';
+import type { WishChanges, WishInput } from '#lib/shared/schemas/wish.js';
 import { toasts } from '#lib/stores/toast.svelte.js';
 
 /** A wish as the page data and the API give it, but its dates: Date objects in one, strings in the other. */
 export type Wish = Omit<Jsonified<WishDTO>, 'createdAt' | 'updatedAt'>;
 
 /** The fields of a wish as the API takes them: those left out are empty. */
-export type WishFields = Partial<WishInput>;
+type WishFields = Partial<WishInput>;
 
 /** The most wines that the name of a new wish suggests. */
 const MAX_SUGGESTIONS = 5;
@@ -34,18 +34,16 @@ export function wishSuggestions<W extends { name: string; producer: string | nul
 /** Adds a wish; throws the ApiError of a refusal. */
 const addWish = (wish: WishFields) => request<Wish>('/api/wishes', { method: 'POST', json: wish });
 
-/** Replaces every field of a wish; throws the ApiError of a refusal. */
-export const replaceWish = (id: string, wish: WishFields) =>
-    request<Wish>(`/api/wishes/${encodeURIComponent(id)}`, { method: 'PUT', json: wish });
+/** Changes only the fields given of a wish; throws the ApiError of a refusal. */
+export const changeWish = (id: string, changes: WishChanges) =>
+    request<Wish>(`/api/wishes/${encodeURIComponent(id)}`, { method: 'PATCH', json: changes });
 
 /**
- * Makes a text wish a wish for its wine, once created, with the quantity and note that the wish has
- * by then: it may have been changed since the form of the wine was opened. A wish removed since is
- * refused by the server. Throws the ApiError of a refusal.
+ * Makes a text wish a wish for its wine, once created: it keeps its quantity and note. Throws the
+ * ApiError of a refusal, such as that of a wish removed since.
  */
 export async function giveWine(id: string, definitionId: string): Promise<void> {
-    const wish = (await request<Wish[]>('/api/wishes')).find((listed) => listed.id === id);
-    await replaceWish(id, { definitionId, quantity: wish?.quantity, note: wish?.note });
+    await changeWish(id, { definitionId });
 }
 
 /**

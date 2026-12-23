@@ -138,7 +138,7 @@ export type DefinitionDTO = ReturnType<typeof listDefinitions>[number];
 /** GET /api/definition-names */
 export type DefinitionNameDTO = ReturnType<typeof listDefinitionNames>[number];
 
-/** GET /api/wishes, and POST and PUT /api/wishes/{id}: a wish with its wine or its photo. */
+/** GET and POST /api/wishes, PUT and PATCH /api/wishes/{id}: a wish with its wine or its photo. */
 export type WishDTO = ReturnType<typeof listWishes>[number];
 
 /** POST /api/definitions and PUT /api/definitions/{id}: the wine as saved. */

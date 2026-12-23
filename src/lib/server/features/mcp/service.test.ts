@@ -1027,7 +1027,7 @@ describe('the wishlist', () => {
         ]);
     });
 
-    it('changes the quantity or the note of a wish, and leaves the rest', () => {
+    it('changes the quantity or the note of a wish, and leaves the rest', async () => {
         const wish = addWish({
             definitionId: null,
             text: 'Clos Rougeard',
@@ -1035,9 +1035,13 @@ describe('the wishlist', () => {
             note: 'Saumur'
         });
 
-        expect(editWish(wish.id, { quantity: 6 })).toEqual({ ...wish, quantity: 6 });
-        expect(editWish(wish.id, { note: null })).toEqual({ ...wish, quantity: 6, note: null });
-        expect(() => editWish('nothing', { quantity: 1 })).toThrow('Wish not found');
+        expect(await editWish(wish.id, { quantity: 6 })).toEqual({ ...wish, quantity: 6 });
+        expect(await editWish(wish.id, { note: null })).toEqual({
+            ...wish,
+            quantity: 6,
+            note: null
+        });
+        await expect(editWish('nothing', { quantity: 1 })).rejects.toThrow('Wish not found');
     });
 
     it('refuses a wine twice, and removes a wish', async () => {

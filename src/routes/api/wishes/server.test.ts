@@ -12,7 +12,7 @@ import { IMAGES_DIR } from '#lib/server/paths.js';
 import { fakeEvent } from '../../../test/event';
 import { fileOf, jpegBytes } from '../../../test/image';
 import { insertBottles, insertWineDefinition } from '../../../test/wine';
-import { DELETE, PUT } from './[id]/+server';
+import { DELETE, PATCH, PUT } from './[id]/+server';
 import { GET, POST } from './+server';
 
 const WINE = 'margaux';
@@ -37,6 +37,16 @@ const put = (id: string, body: unknown) =>
     PUT(
         fakeEvent<Parameters<typeof PUT>[0]>({
             method: 'PUT',
+            routeId: '/api/wishes/[id]',
+            params: { id },
+            body
+        })
+    );
+
+const patch = (id: string, body: unknown) =>
+    PATCH(
+        fakeEvent<Parameters<typeof PATCH>[0]>({
+            method: 'PATCH',
             routeId: '/api/wishes/[id]',
             params: { id },
             body
@@ -218,6 +228,129 @@ describe('PUT /api/wishes/[id]', () => {
             code: 'missing_reference',
             details: [{ field: 'definitionId', id: 'unknown' }]
         });
+    });
+});
+
+describe('PATCH /api/wishes/[id]', () => {
+    // BUG-63: the save of the note gave back the quantity that another device had changed.
+    it('changes only the fields given', async () => {
+        const imageId = await photo('label');
+        const wish = await added({ text: 'Clos Rougeard', imageId, quantity: 2, note: 'Saumur' });
+
+        await patch(wish.id, { quantity: 6 });
+        const response = await patch(wish.id, { note: 'Seen again' });
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+            text: 'Clos Rougeard',
+            imageId,
+            quantity: 6,
+            note: 'Seen again'
+        });
+        expect(await (await patch(wish.id, { quantity: null, note: '' })).json()).toMatchObject({
+            text: 'Clos Rougeard',
+            imageId,
+            quantity: null,
+            note: null
+        });
+        expect(await (await patch(wish.id, { text: 'Clos', imageId: null })).json()).toMatchObject({
+            text: 'Clos',
+            imageId: null
+        });
+        expect(imageExists(imageId)).toBe(false);
+    });
+
+    it('gives its wine to a text wish, which keeps its quantity and note', async () => {
+        const imageId = await photo('label');
+        const wish = await added({ text: 'Margaux', imageId, quantity: 2, note: 'Médoc' });
+
+        const response = await patch(wish.id, { definitionId: WINE });
+
+        expect(await response.json()).toMatchObject({
+            text: null,
+            imageId: null,
+            quantity: 2,
+            note: 'Médoc',
+            wine: { id: WINE }
+        });
+        expect(imageExists(imageId)).toBe(false);
+    });
+
+    it('keeps the photo of the wish that its wine took', async () => {
+        const imageId = await photo('label');
+        const wish = await added({ text: 'Clos Rougeard', imageId });
+        await db.insert(wineDefinitions).values({
+            id: 'clos',
+            name: 'Clos Rougeard',
+            appellationId: 'mgx',
+            typeId: 'still',
+            colorId: 'red',
+            imageId
+        });
+
+        const response = await patch(wish.id, { definitionId: 'clos' });
+
+        expect(await response.json()).toMatchObject({ wine: { imageUrl: wish.imageUrl } });
+        expect(imageExists(imageId)).toBe(true);
+    });
+
+    it('deletes the photo that another one replaces', async () => {
+        const [first, second] = [await photo('first'), await photo('second')];
+        const wish = await added({ text: 'Clos Rougeard', imageId: first });
+
+        expect((await patch(wish.id, { imageId: second })).status).toBe(200);
+
+        expect([imageExists(first), imageExists(second)]).toEqual([false, true]);
+    });
+
+    it('refuses an unknown wine or photo, and a field that it does not know', async () => {
+        const wish = await added({ text: 'Margaux', quantity: 2 });
+
+        for (const field of ['definitionId', 'imageId']) {
+            const response = await patch(wish.id, { [field]: 'unknown' });
+            expect(response.status).toBe(409);
+            expect((await response.json()).error).toMatchObject({
+                code: 'missing_reference',
+                details: [{ field, id: 'unknown' }]
+            });
+        }
+        expect((await patch(wish.id, { notes: 'Seen again' })).status).toBe(422);
+    });
+
+    it('does not make a wish for a wine a text wish again', async () => {
+        const wish = await added({ definitionId: WINE, quantity: 2 });
+
+        for (const body of [
+            { text: 'Margaux', quantity: 3 },
+            { imageId: null, quantity: 3 }
+        ]) {
+            const response = await patch(wish.id, body);
+            expect(response.status).toBe(409);
+            expect((await response.json()).error).toMatchObject({
+                code: 'wish_has_wine',
+                details: { definitionId: WINE }
+            });
+        }
+        for (const body of [{ definitionId: null }, { text: '' }]) {
+            expect((await patch(wish.id, body)).status).toBe(422);
+        }
+        expect(await list()).toMatchObject([{ quantity: 2, text: null, wine: { id: WINE } }]);
+        expect(await (await patch(wish.id, { quantity: 3 })).json()).toMatchObject({
+            quantity: 3,
+            wine: { id: WINE }
+        });
+    });
+
+    it('refuses a wine with a text, a wine that another wish has, and an unknown wish', async () => {
+        await added({ definitionId: WINE });
+        const text = await added({ text: 'Margaux' });
+
+        const both = await patch(text.id, { definitionId: WINE, text: 'Margaux' });
+        const taken = await patch(text.id, { definitionId: WINE });
+
+        expect(both.status).toBe(422);
+        expect(await errorCode(taken)).toBe('duplicate_wish');
+        expect((await patch('unknown', { quantity: 1 })).status).toBe(404);
     });
 });
 

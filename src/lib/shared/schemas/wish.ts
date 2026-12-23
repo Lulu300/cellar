@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { longText, NAME_MAX_LENGTH, optionalId, optionalText } from './common.js';
+import { id, longText, name, NAME_MAX_LENGTH, optionalId, optionalText } from './common.js';
 
 /**
  * A wish of the wishlist: a wine of the cellar (`definitionId`), or the name of a wine not in it
@@ -29,3 +29,28 @@ export const wishSchema = z
     });
 
 export type WishInput = z.output<typeof wishSchema>;
+
+/**
+ * Some fields of a wish: a PATCH changes only those it names. A wish that takes a wine loses its
+ * text and photo, and none goes back: a page loaded before must not undo it. A field the schema does
+ * not know is refused, so that a misspelt one does not answer 200 for nothing.
+ */
+export const wishChangesSchema = z
+    .strictObject({
+        definitionId: id,
+        text: name,
+        imageId: wishSchema.shape.imageId,
+        quantity: wishSchema.shape.quantity,
+        note: wishSchema.shape.note
+    })
+    .partial()
+    .refine(
+        ({ definitionId, text, imageId }) =>
+            definitionId === undefined || (text === undefined && imageId === undefined),
+        {
+            message: 'A wish that takes a wine (definitionId) takes no text or photo',
+            path: ['definitionId']
+        }
+    );
+
+export type WishChanges = z.output<typeof wishChangesSchema>;

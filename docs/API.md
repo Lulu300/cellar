@@ -309,6 +309,7 @@ request needs one.
 | GET    | `/api/wishes`                            | no                       |
 | POST   | `/api/wishes`                            | yes                      |
 | DELETE | `/api/wishes/{id}`                       | yes                      |
+| PATCH  | `/api/wishes/{id}`                       | yes                      |
 | PUT    | `/api/wishes/{id}`                       | yes                      |
 
 ## Session and access code
@@ -1456,14 +1457,15 @@ first, then by name.
 The wishlist of the Purchases page: wines to buy. A wish is either a wine of the cellar, at most
 once, or a text, the name of a wine not in the cellar yet, with a photo of its label if wanted.
 Both take an optional quantity and note. A text wish whose wine is created becomes a wish for that
-wine ([`PUT /api/wishes/{id}`](#put-apiwishesid)), with the same quantity and note; the photo of
+wine ([`PATCH /api/wishes/{id}`](#patch-apiwishesid)), with the same quantity and note; the photo of
 the wish usually becomes the wine's main photo. Nothing leaves the wishlist by itself, not even
 when bottles of the wine are added: the app asks the user. A wish leaves only with
 [`DELETE /api/wishes/{id}`](#delete-apiwishesid), or with its wine when the wine is deleted.
 
 #### Wish fields
 
-The body of [`POST /api/wishes`](#post-apiwishes) and [`PUT /api/wishes/{id}`](#put-apiwishesid):
+The body of [`POST /api/wishes`](#post-apiwishes) and [`PUT /api/wishes/{id}`](#put-apiwishesid),
+and the fields that [`PATCH /api/wishes/{id}`](#patch-apiwishesid) takes:
 
 - `definitionId`: the id of a wine; or
 - `text`: string of 500 characters at most, trimmed: the name of a wine not in the cellar.
@@ -1557,6 +1559,24 @@ uses it, such as the wine created with it as its main photo, or another wish.
 
 ```json
 { "definitionId": "c1f4…", "quantity": 2, "note": "Seen at the wine fair" }
+```
+
+### `PATCH /api/wishes/{id}`
+
+Changes some fields of a wish, since 1.15.1: a field left out stays as it is, whoever changed it
+last. The app saves a wish this way.
+
+- **Session:** required.
+- **Body:** JSON, any of the [wish fields](#wish-fields). `definitionId` makes a text wish a wish for
+  that wine: it comes without `text` and `imageId`, which the wish loses, as with `PUT`. On a wish
+  that has a wine, it replaces that wine. `text` and `definitionId` cannot be `null` or empty here,
+  and a field that the API does not know answers `422`.
+- **Response:** `200` with the wish, as [`GET /api/wishes`](#get-apiwishes) lists it.
+- **Errors:** those of `PUT`; `409 wish_has_wine`, with `details: { "definitionId" }`, for a `text` or
+  an `imageId` when the wish has a wine: only `PUT` makes it a text wish again.
+
+```json
+{ "quantity": 3 }
 ```
 
 ### `DELETE /api/wishes/{id}`
@@ -3046,7 +3066,7 @@ one is not dropped; each one writes all or nothing.
   - **Answer:** `{ "bottles" }`: the bottles changed, as `add_bottles` answers them.
   - **Refusals:** those of `PATCH /api/bottles`, such as a case without room for them all.
 - `update_wish`: changes the quantity or the note of a wish, as
-  [`PUT /api/wishes/{id}`](#put-apiwishesid) would with the other fields unchanged.
+  [`PATCH /api/wishes/{id}`](#patch-apiwishesid) does.
   - **Parameters:** `wishId`: string, required, from `get_wishlist`; `quantity`: integer 1-10,000,
     or `null` to remove it; `note`: string of at most 5,000 characters, or `null` to remove it. One
     of the two is required; the one left out stays.

@@ -46,7 +46,7 @@ async function choosePhoto() {
 }
 
 describe('WishDialog', () => {
-    it('saves the whole wish, reloads the wishlist, then closes', async () => {
+    it('saves what was changed, reloads the wishlist, then closes', async () => {
         const { onClose } = await showDialog(noted);
         const pending = Promise.withResolvers<Response>();
         const sent = answerRequests(pending.promise);
@@ -65,16 +65,71 @@ describe('WishDialog', () => {
         expect(navigation.invalidate).toHaveBeenCalledExactlyOnceWith(WISHLIST);
         expect(sent).toEqual([
             {
-                method: 'PUT',
+                method: 'PATCH',
                 url: '/api/wishes/wish%2F1',
-                body: {
-                    text: 'Clos du Test 2020',
-                    note: 'Seen again',
-                    quantity: null,
-                    imageId: 'label'
-                }
+                body: { text: 'Clos du Test 2020', note: 'Seen again', quantity: null }
             }
         ]);
+    });
+
+    // BUG-63: the quantity changed on another device came back.
+    it('sends no field that was not changed', async () => {
+        const { onClose } = await showDialog(noted);
+        const sent = answerRequests(saved());
+
+        await note.fill('Seen again');
+        await save.click();
+
+        await expect.poll(() => onClose).toHaveBeenCalledOnce();
+        expect(sent[0].body).toEqual({ note: 'Seen again' });
+    });
+
+    it('sends again a field put back after a save whose answer was lost', async () => {
+        const { onClose } = await showDialog(noted);
+        const sent = answerRequests('lost', saved());
+
+        await note.fill('Seen again');
+        await save.click();
+        await expect.element(toast(/server could not be reached/)).toBeVisible();
+        await note.fill('Seen at the fair');
+        await save.click();
+
+        await expect.poll(() => onClose).toHaveBeenCalledOnce();
+        expect(sent[1].body).toEqual({ note: 'Seen at the fair' });
+    });
+
+    it('sends no field put back after a save that the server refused', async () => {
+        const { onClose } = await showDialog(noted);
+        const sent = answerRequests(apiRefusal(404, 'not_found'), saved());
+
+        await note.fill('Seen again');
+        await quantity.fill('6');
+        await save.click();
+        await expect.element(toast(/This item no longer exists/)).toBeVisible();
+        await quantity.fill('2');
+        await save.click();
+
+        await expect.poll(() => onClose).toHaveBeenCalledOnce();
+        expect(sent[1].body).toEqual({ note: 'Seen again' });
+    });
+
+    it('shows the wine that the wish has got since when the server refuses its name', async () => {
+        const props = await showDialog(noted);
+        const sent = answerRequests(
+            apiRefusal(409, 'wish_has_wine', { definitionId: 'clos' }),
+            saved()
+        );
+        navigation.invalidate.mockImplementation(async () => void (props.wish = ofWine));
+
+        await name.fill('Clos du Test 2020');
+        await quantity.fill('6');
+        await save.click();
+        await expect.element(toast(/has got its wine in the meantime/)).toBeVisible();
+        await expect.element(name).not.toBeInTheDocument();
+        await save.click();
+
+        await expect.poll(() => props.onClose).toHaveBeenCalledOnce();
+        expect(sent[1].body).toEqual({ quantity: 6 });
     });
 
     it('changes only the note and the quantity of a wish for a wine of the cellar', async () => {
@@ -87,11 +142,7 @@ describe('WishDialog', () => {
         await save.click();
 
         await expect.poll(() => onClose).toHaveBeenCalledOnce();
-        expect(sent[0].body).toEqual({
-            definitionId: 'clos',
-            note: 'Seen at the fair',
-            quantity: 6
-        });
+        expect(sent[0].body).toEqual({ quantity: 6 });
     });
 
     // BUG-62: the edit made it a wish for a name again.
@@ -112,9 +163,9 @@ describe('WishDialog', () => {
         await expect.poll(() => props.onClose).toHaveBeenCalledOnce();
         expect(sent).toEqual([
             {
-                method: 'PUT',
+                method: 'PATCH',
                 url: '/api/wishes/wish%2F1',
-                body: { definitionId: 'clos', note: 'Seen again', quantity: 6 }
+                body: { note: 'Seen again', quantity: 6 }
             }
         ]);
     });
@@ -232,7 +283,7 @@ describe('WishDialog', () => {
         upload.resolve(uploaded());
 
         await expect.poll(() => sent).toHaveLength(3);
-        expect(sent[1].body).toMatchObject({ definitionId: 'clos' });
+        expect(sent[1].body).toEqual({});
         expect(sent[2]).toEqual({
             method: 'DELETE',
             url: '/api/admin/images',

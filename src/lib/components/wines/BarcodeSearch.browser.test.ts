@@ -136,14 +136,33 @@ describe('BarcodeSearch', () => {
         expect(sent[0].url).toBe('/api/bottles?barcode=CAVE000007');
     });
 
-    it.fails('BUG-42: offers no bottle that has left the list', async () => {
-        const { props } = await showSearch();
+    it('offers only the bottles that the list still has, as they are now', async () => {
+        const { props, onFound } = await showSearch();
         await field.fill('CEL');
         await button('Search').click();
         await expect.element(button(/CEL0000120/)).toBeVisible();
+        const moved = { ...wines[0].bottles[0], storageCase: null };
 
-        props.wines = [];
+        // The bulk entry took the second one out, say, and the list loads again.
+        props.wines = [{ ...wines[0], bottles: [moved] }];
 
-        await expect.element(button(/CEL0000120/), { timeout: 500 }).not.toBeInTheDocument();
+        await expect.element(button(/CEL0000120/)).not.toBeInTheDocument();
+        await expect.element(page.getByRole('status')).toMatchTextContent('1 result');
+        await button(/^CEL0000012 Clos du Test \(2019\)$/).click();
+        expect(onFound).toHaveBeenCalledWith(
+            expect.objectContaining({ barcode: 'CEL0000012', storageCase: null }),
+            true
+        );
+    });
+
+    it('takes the results away once the list has none of them left', async () => {
+        const { props } = await showSearch();
+        await field.fill('CEL');
+        await button('Search').click();
+        await expect.element(page.getByRole('status')).toBeVisible();
+
+        props.wines = [wines[1]];
+
+        await expect.element(page.getByRole('status')).not.toBeInTheDocument();
     });
 });

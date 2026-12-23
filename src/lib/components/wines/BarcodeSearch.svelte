@@ -32,17 +32,22 @@
     } = $props();
 
     let error = $state('');
-    let results = $state.raw<BarcodedBottle[]>([]);
+    /** The codes of the bottles to choose among. */
+    let foundCodes = $state.raw(new Set<string>());
     let partial = $state(false);
     let source = $state<'camera' | 'keyboard'>('keyboard');
     let showScanner = $state(false);
     let showBulkDialog = $state(false);
 
     const bottles = $derived(barcodedBottles(wines));
+    // From the list as it is now: it may have loaded again since the search.
+    const results = $derived(
+        foundCodes.size ? bottles.filter(({ barcode }) => foundCodes.has(barcode)) : []
+    );
 
     function clearResults() {
         error = '';
-        results = [];
+        foundCodes = new Set();
     }
 
     function search() {
@@ -55,7 +60,7 @@
         if (found.selected) {
             onFound(found.selected, partial);
         } else if (found.matches.length) {
-            results = found.matches;
+            foundCodes = new Set(found.matches.map(({ barcode }) => barcode));
         } else {
             error = m['wines.no_bottle_found']();
         }
@@ -63,7 +68,7 @@
 
     function choose(bottle: BarcodedBottle) {
         code = bottle.barcode;
-        results = [];
+        foundCodes = new Set();
         onFound(bottle, partial);
     }
 

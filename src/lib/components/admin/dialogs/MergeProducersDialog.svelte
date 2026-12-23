@@ -2,7 +2,7 @@
     import { invalidate } from '$app/navigation';
     import { thumbnailUrl } from '#lib/shared/images.js';
     import { ADMIN_DATA, CELLAR } from '#lib/shared/dependencies.js';
-    import { errorMessage, request } from '#lib/api/client.js';
+    import { ApiError, errorMessage, request } from '#lib/api/client.js';
     import { m } from '#lib/paraglide/messages.js';
     import { Button } from '#lib/components/ui/button/index.js';
     import {
@@ -112,6 +112,10 @@
             await Promise.all([invalidate(ADMIN_DATA), invalidate(CELLAR)]);
         } catch (error) {
             toasts.add(errorMessage(error), 'error', 8000);
+            // A producer changed since the page loaded: its values now show what to choose.
+            if (error instanceof ApiError && error.code === 'merge_choice_needed') {
+                await invalidate(ADMIN_DATA);
+            }
         } finally {
             merging = false;
         }

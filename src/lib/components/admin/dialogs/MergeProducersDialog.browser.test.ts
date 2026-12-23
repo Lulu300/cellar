@@ -202,24 +202,37 @@ describe('MergeProducersDialog', () => {
         );
     });
 
-    // BUG-39: the dialog keeps the producers that it opened with.
-    it.fails('BUG-39: offers the values that another tab changed since it opened', async () => {
+    // BUG-39: the dialog kept the producers that it opened with, and showed nothing to choose.
+    it('shows the choice that the server asks for after a change elsewhere, and keeps the others', async () => {
         const props = await showDialog();
-        answerRequests(apiRefusal(409, 'merge_choice_needed', { fields: ['website'] }));
-        // What a reload of the page's data gives
-        const changed = { ...nameOnly, website: 'https://clos.example' };
-        const reload = async () => void (props.producers = [estate, typo, changed]);
-        navigation.invalidate.mockImplementation(reload);
-        navigation.invalidateAll.mockImplementation(reload);
-        await choose(keptField, 'Clos Vide');
+        const reloaded = Promise.withResolvers<void>();
+        const sent = answerRequests(
+            apiRefusal(409, 'merge_choice_needed', { fields: ['contact'] }),
+            merged()
+        );
+        navigation.invalidate.mockImplementationOnce(async () => {
+            await reloaded.promise;
+            props.producers = [{ ...estate, contact: '2 Test Street' }, typo, nameOnly];
+        });
+        await choose(keptField, 'Domaine du Test');
         await choose(mergedField, 'Dom. du Test');
+        await value('Domaine du Test Loire, France').click();
+        await value('Dom. du Test https://typo.example').click();
+        await value('Dom. du Test').click();
 
         await merge.click();
-
         await expect.element(toast(/choose the one to keep/)).toBeVisible();
-        await expect
-            .element(value('Clos Vide https://clos.example'), { timeout: 500 })
-            .toBeVisible();
+        expect(navigation.invalidate.mock.calls).toEqual([[ADMIN_DATA]]);
+        await expect.element(merge).toBeDisabled();
+        reloaded.resolve();
+        await value('Domaine du Test 2 Test Street').click();
+        await expect.element(dialog.getByRole('radio', { checked: true })).toHaveLength(4);
+        await merge.click();
+
+        await expect.element(dialog).not.toBeInTheDocument();
+        expect(sent[1].body).toMatchObject({
+            choices: { place: 'kept', website: 'merged', imageId: 'merged', contact: 'kept' }
+        });
     });
 
     it('starts without producers each time it opens', async () => {

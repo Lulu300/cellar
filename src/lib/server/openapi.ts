@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- one table of every route, in the order of docs/API.md: in parts, it
+   would need as many imports and a place to look up which part holds a route. */
 import type { RequestEvent } from '@sveltejs/kit';
 import { z } from 'zod';
 import { backupFileRequest, manualBackupRequest } from '#lib/server/features/backup/files.js';

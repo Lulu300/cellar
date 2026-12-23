@@ -102,4 +102,3 @@ tmp/
 temp/
 
 .jscpd*.json
-eslint-suppressions.json

@@ -1,7 +1,0 @@
-{
-  "src/lib/server/openapi.ts": {
-    "max-lines": {
-      "count": 1
-    }
-  }
-}

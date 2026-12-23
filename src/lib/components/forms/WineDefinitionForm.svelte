@@ -7,6 +7,7 @@
     import { DialogFooter } from '#lib/components/ui/dialog/index.js';
     import { Input } from '#lib/components/ui/input/index.js';
     import SearchableSelect from '#lib/components/forms/SearchableSelect.svelte';
+    import type { ThisOpening } from '#lib/components/layout/dialog-openings.svelte.js';
     import type { ReferencesDTO, SavedDefinitionDTO } from '#lib/shared/dto.js';
     import { wineDefinitionSchema, wineFromForm } from '#lib/shared/schemas/wine.js';
     import { formatInputNumber } from '#lib/utils/format.js';
@@ -30,6 +31,7 @@
         duplicate,
         firstBottle = false,
         imageUrl,
+        thisOpening,
         onSaved,
         onCancel
     }: {
@@ -40,8 +42,13 @@
         firstBottle?: boolean;
         /** The URL of the image of `wine` or `draft`. */
         imageUrl?: string;
-        /** The wine saved, and whether the user asked to add a bottle of it next. */
-        onSaved: (definition: SavedDefinitionDTO, addBottle: boolean) => void;
+        /** Notes the opening of its dialog when a save starts. */
+        thisOpening: ThisOpening;
+        /**
+         * The wine saved, whether the user asked to add a bottle of it next, and whether the dialog
+         * is still open since.
+         */
+        onSaved: (definition: SavedDefinitionDTO, addBottle: boolean, stillOpen: boolean) => void;
         onCancel: () => void;
     } = $props();
 
@@ -63,15 +70,23 @@
     );
     onDestroy(() => image.close());
 
+    const action = editedId
+        ? m['forms.update_wine']()
+        : untrack(() => duplicate)
+          ? m['forms.duplicate_wine']()
+          : m['forms.save_wine']();
+
     const save = new FormAction<{ definition: SavedDefinitionDTO }>({
+        dialog: { action, thisOpening: () => thisOpening() },
         read: wineFromForm,
         schema: () => wineDefinitionSchema,
         beforeSend: image.upload,
-        onSaved: ({ definition }, submitter) => {
+        onSaved: ({ definition }, submitter, stillOpen) => {
             image.saved(definition.imageId);
             onSaved(
                 definition,
-                firstBottle || (submitter as HTMLButtonElement | null)?.value === 'addBottle'
+                firstBottle || (submitter as HTMLButtonElement | null)?.value === 'addBottle',
+                stillOpen
             );
         },
         onSettled: () => image.endSave()
@@ -235,15 +250,7 @@
     {/if}
     {#if !firstBottle}
         <Button type="submit" form={formId} disabled={save.pending !== null}>
-            {#if save.pending === ''}
-                {m['forms.saving']()}
-            {:else if duplicate}
-                {m['forms.duplicate_wine']()}
-            {:else if editedId}
-                {m['forms.update_wine']()}
-            {:else}
-                {m['forms.save_wine']()}
-            {/if}
+            {save.pending === '' ? m['forms.saving']() : action}
         </Button>
     {/if}
 </DialogFooter>

@@ -137,14 +137,12 @@ describe('the wishlist page', () => {
             await wineName.fill('Rioja du Test 2020');
             late.resolve(created());
             await expect.poll(() => sent).toHaveLength(4);
-            // The form closes with it, before the next frame.
+            // A form that closed with it would do so before the next frame.
             await new Promise(requestAnimationFrame);
             return sent[3];
         }
 
         // BUG-49: it goes to the wish whose form is open by then, which loses its name and photo.
-        // Should the fix keep the form open until the answer, Cancel no longer closes it: these two
-        // would then fail in saveLate(), and have to be written again.
         it.fails('goes to its own wish', async () => {
             expect(await saveLate()).toEqual({
                 method: 'PUT',
@@ -153,7 +151,7 @@ describe('the wishlist page', () => {
             });
         });
 
-        it.fails('leaves the form of the second wish open, with what was typed', async () => {
+        it('leaves the form of the second wish open, with what was typed', async () => {
             await saveLate();
 
             await expect.element(wineName, { timeout: 500 }).toHaveValue('Rioja du Test 2020');

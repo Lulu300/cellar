@@ -173,4 +173,44 @@ describe('WineBottleDialog', () => {
         expect(sent.at(-1)?.url).toBe('/wines?/updateBottle');
         await expect.element(offer).not.toBeInTheDocument();
     });
+
+    it('only says that a bottle is saved when its answer comes once closed', async () => {
+        const late = Promise.withResolvers<Response>();
+        answerRequests(...loads(), late.promise);
+        const props = await showDialog({ selectedDefinitionId: 'clos' });
+
+        await chooseFormat();
+        await button('Save & add another').click();
+        await button('Cancel').click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        late.resolve(saved());
+
+        await expect.element(toast('Save bottle: saved')).toBeVisible();
+        // A question would come over whatever the user does by now
+        expect(offer.elements()).toHaveLength(0);
+        // The dialog does not stay open for another bottle
+        expect(props.onSaved).toHaveBeenCalledExactlyOnceWith(false);
+    });
+
+    it('leaves the form of a new bottle alone when an edit is saved late', async () => {
+        const [cases, containers, occupancy, , names] = loads();
+        const late = Promise.withResolvers<Response>();
+        answerRequests(cases, containers, occupancy, names, late.promise, ...loads());
+        const props = await showDialog({ editBottle: bottle, selectedDefinitionId: 'clos' });
+
+        await button('Update bottle').click();
+        await button('Cancel').click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        props.editBottle = null;
+        props.open = true;
+        await vintage.fill('2020');
+        late.resolve(saved());
+
+        await expect.element(toast('Update bottle: saved')).toBeVisible();
+        expect(props.open).toBe(true);
+        await expect.element(vintage).toHaveValue('2020');
+        await button('Cancel').click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        expect(offer.elements()).toHaveLength(0);
+    });
 });

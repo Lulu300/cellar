@@ -1,3 +1,6 @@
+/** Notes the opening of a dialog, and tells later whether it is still the same one. */
+export type ThisOpening = () => () => boolean;
+
 /**
  * For the answer to a request that comes once its dialog was closed, and maybe opened again for
  * something else. Call it once in the component. Before each request, call what it returns, which
@@ -11,7 +14,7 @@
  *
  * Tell the result in a toast when it is not: the dialog no longer can.
  */
-export function trackOpenings(isOpen: () => boolean): () => () => boolean {
+export function trackOpenings(isOpen: () => boolean): ThisOpening {
     let closings = 0;
     $effect(() => {
         if (!isOpen()) return;

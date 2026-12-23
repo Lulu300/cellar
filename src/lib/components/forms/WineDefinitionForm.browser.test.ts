@@ -54,7 +54,14 @@ async function showForm(props: Partial<ComponentProps<typeof WineDefinitionForm>
         ])
     );
     const [onSaved, onCancel] = [vi.fn(), vi.fn()];
-    await show(WineDefinitionForm, { wine: null, duplicate: false, onSaved, onCancel, ...props });
+    await show(WineDefinitionForm, {
+        wine: null,
+        duplicate: false,
+        thisOpening: () => () => true,
+        onSaved,
+        onCancel,
+        ...props
+    });
     await expect.element(combobox('Appellation *')).toBeVisible();
     /** What the form sent after its opening. */
     const later = () => sent.slice(1);
@@ -110,7 +117,7 @@ describe('WineDefinitionForm for a new wine', () => {
         await expect.element(save).toBeDisabled();
         answer.resolve(actionSuccess({ definition }));
 
-        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, true]]);
+        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, true, true]]);
         expect(later()).toMatchObject([{ method: 'POST', url: '/wines?/createWine' }]);
         expect(fields(later()[0].body)).toMatchObject({
             name: 'Clos du Test',
@@ -172,7 +179,7 @@ describe('WineDefinitionForm for a new wine', () => {
         expect(onSaved).not.toHaveBeenCalled();
         await save.click();
 
-        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, false]]);
+        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, false, true]]);
     });
 
     it('creates the producer, type, colour and classification that the lists lack', async () => {
@@ -222,7 +229,7 @@ describe('WineDefinitionForm for a new wine', () => {
         await chooseRequired();
         await addBottle.click();
 
-        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, true]]);
+        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, true, true]]);
         expect(fields(later()[0].body)).toMatchObject({ name: 'Clos Wished', imageId: 'label' });
         await button('Cancel').click();
         expect(onCancel).toHaveBeenCalledOnce();
@@ -324,7 +331,7 @@ describe('WineDefinitionForm for a wine', () => {
         await textbox('Description').fill('Fruity and round');
         await button('Update wine').click();
 
-        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, false]]);
+        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, false, true]]);
         expect(later()).toMatchObject([{ url: '/wines?/updateWine' }]);
         const body = later()[0].body as URLSearchParams;
         expect(body.getAll('grapeVarieties')).toEqual(['Merlot', 'Malbec']);
@@ -344,7 +351,7 @@ describe('WineDefinitionForm for a wine', () => {
 
         await button('Duplicate wine').click();
 
-        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, false]]);
+        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, false, true]]);
         expect(later()).toMatchObject([{ url: '/wines?/createWine' }]);
         const body = later()[0].body as URLSearchParams;
         expect(fields(body)).not.toHaveProperty('id');

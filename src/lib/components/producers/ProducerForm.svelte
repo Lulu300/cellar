@@ -12,6 +12,7 @@
     import SearchableSelect from '#lib/components/forms/SearchableSelect.svelte';
     import { FormAction } from '#lib/components/forms/form-action.svelte.js';
     import { FormImage } from '#lib/components/forms/form-image.svelte.js';
+    import type { ThisOpening } from '#lib/components/layout/dialog-openings.svelte.js';
     import type { ProducerDTO, ReferencesDTO } from '#lib/shared/dto.js';
     import { producerFromForm, producerSchema } from '#lib/shared/schemas/producer.js';
 
@@ -24,13 +25,17 @@
     let {
         producer,
         imageUrl,
+        thisOpening,
         onSaved,
         onCancel
     }: {
         producer: Producer | null;
         /** The URL of the photo of `producer`. */
         imageUrl?: string;
-        onSaved: (producer: ProducerDTO) => void;
+        /** Notes the opening of its dialog when a save starts. */
+        thisOpening: ThisOpening;
+        /** The producer saved, and whether the dialog is still open since. */
+        onSaved: (producer: ProducerDTO, stillOpen: boolean) => void;
         onCancel: () => void;
     } = $props();
 
@@ -71,12 +76,16 @@
     onDestroy(() => image.close());
 
     const save = new FormAction<{ producer: ProducerDTO }>({
+        dialog: {
+            action: initial ? m['producers.edit']() : m['producers.add'](),
+            thisOpening: () => thisOpening()
+        },
         read: producerFromForm,
         schema: () => producerSchema,
         beforeSend: image.upload,
-        onSaved: ({ producer }) => {
+        onSaved: ({ producer }, _, stillOpen) => {
             image.saved(producer.imageId);
-            onSaved(producer);
+            onSaved(producer, stillOpen);
         },
         onSettled: () => image.endSave()
     });

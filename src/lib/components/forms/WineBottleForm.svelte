@@ -13,6 +13,7 @@
     import * as Select from '#lib/components/ui/select/index.js';
     import LocaleDateInput from '#lib/components/forms/LocaleDateInput.svelte';
     import SearchableSelect from '#lib/components/forms/SearchableSelect.svelte';
+    import type { ThisOpening } from '#lib/components/layout/dialog-openings.svelte.js';
     import { BottleAvailability } from '#lib/shared/bottle-availability.js';
     import type {
         BottleDTO,
@@ -46,14 +47,20 @@
         bottle,
         duplicate,
         definitionId: chosenDefinitionId,
+        thisOpening,
         onSaved,
         onCancel
     }: {
         bottle: BottleFormSource | null;
         duplicate: boolean;
         definitionId?: string;
-        /** The bottles saved, and whether the user asked to add another one next. */
-        onSaved: (bottles: BottleDTO[], addAnother: boolean) => void;
+        /** Notes the opening of its dialog when a save starts. */
+        thisOpening: ThisOpening;
+        /**
+         * The bottles saved, whether the user asked to add another one next, and whether the dialog
+         * is still open since.
+         */
+        onSaved: (bottles: BottleDTO[], addAnother: boolean, stillOpen: boolean) => void;
         onCancel: () => void;
     } = $props();
 
@@ -138,14 +145,25 @@
         }
     }
 
+    const action = editedId
+        ? m['forms.update_bottle']()
+        : untrack(() => duplicate)
+          ? m['forms.duplicate_bottle']()
+          : m['forms.save_bottle']();
+
     const save = new FormAction<{ bottles: BottleDTO[] }>({
+        dialog: { action, thisOpening: () => thisOpening() },
         read: bottleFromForm,
         schema: () => (editedId ? bottleChangesSchema : newBottlesSchema),
         prepare: (form) => {
             if (editedId) dropUnchanged(form, initial);
         },
-        onSaved: ({ bottles }, submitter) =>
-            onSaved(bottles, (submitter as HTMLButtonElement | null)?.value === 'another')
+        onSaved: ({ bottles }, submitter, stillOpen) =>
+            onSaved(
+                bottles,
+                (submitter as HTMLButtonElement | null)?.value === 'another',
+                stillOpen
+            )
     });
     const errors = $derived(save.errors);
     const cannotSave = $derived(save.pending !== null || (splitQuantity > 1 && invalidSplit));
@@ -409,14 +427,6 @@
         </Button>
     {/if}
     <Button type="submit" form={formId} disabled={cannotSave}>
-        {#if save.pending === ''}
-            {m['forms.saving']()}
-        {:else if duplicate}
-            {m['forms.duplicate_bottle']()}
-        {:else if editedId}
-            {m['forms.update_bottle']()}
-        {:else}
-            {m['forms.save_bottle']()}
-        {/if}
+        {save.pending === '' ? m['forms.saving']() : action}
     </Button>
 </DialogFooter>

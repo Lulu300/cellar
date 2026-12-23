@@ -41,6 +41,7 @@ async function showForm(producer: Producer = null) {
     await show(ProducerForm, {
         producer,
         imageUrl: producer ? '/uploads/estate.jpg' : undefined,
+        thisOpening: () => () => true,
         onSaved,
         onCancel: () => {}
     });
@@ -59,7 +60,7 @@ describe('ProducerForm', () => {
         await expect.element(country).toHaveValue('Italy');
         await save.click();
 
-        await expect.poll(() => onSaved).toHaveBeenCalledWith(producer);
+        await expect.poll(() => onSaved).toHaveBeenCalledWith(producer, true);
         expect(sent).toMatchObject([{ method: 'POST', url: '/producers?/createProducer' }]);
         expect(Object.fromEntries(sent[0].body as URLSearchParams)).toMatchObject({
             name: 'Domaine du Test',
@@ -95,7 +96,7 @@ describe('ProducerForm', () => {
         await expect.element(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
         pending.resolve(actionSuccess({ producer: saved }));
 
-        await expect.poll(() => onSaved).toHaveBeenCalledWith(saved);
+        await expect.poll(() => onSaved).toHaveBeenCalledWith(saved, true);
         expect(sent).toMatchObject([{ method: 'POST', url: '/producers?/updateProducer' }]);
         expect(Object.fromEntries(sent[0].body as URLSearchParams)).toEqual({
             ...estate,
@@ -186,6 +187,6 @@ describe('ProducerForm', () => {
         expect(onSaved).not.toHaveBeenCalled();
         await save.click();
 
-        await expect.poll(() => onSaved).toHaveBeenCalledWith(producer);
+        await expect.poll(() => onSaved).toHaveBeenCalledWith(producer, true);
     });
 });

@@ -204,8 +204,34 @@ describe('FormAction', () => {
         expect(action.pending).toBe('another');
         await callback!({ result: { type: 'success', status: 200, data: { bottles: [] } } });
 
-        expect(onSaved).toHaveBeenCalledWith({ bottles: [] }, { value: 'another' });
+        expect(onSaved).toHaveBeenCalledWith({ bottles: [] }, { value: 'another' }, true);
         expect(action.pending).toBeNull();
+    });
+
+    it.each([
+        [
+            'saved',
+            { type: 'success', status: 200, data: { bottles: [] } },
+            `Update bottle: ${m['toast.saved']()}`
+        ],
+        [
+            'refused',
+            { type: 'failure', status: 409, data: { error: { code: 'duplicate_barcode' } } },
+            `Update bottle: ${m['errors.duplicate_barcode']()}`
+        ]
+    ])('names what was %s once the dialog of the form is closed', async (_, result, told) => {
+        let open = true;
+        const dialog = { action: 'Update bottle', thisOpening: () => () => open };
+        const { action, onSaved } = bottleAction({ dialog });
+        const field = fieldInError();
+        const { callback } = await submit(action, bottle, '', field);
+
+        open = false;
+        await callback!({ result });
+
+        expect(shownToasts()).toEqual([told]);
+        expect(field.focus).not.toHaveBeenCalled();
+        for (const [, , stillOpen] of onSaved.mock.calls) expect(stillOpen).toBe(false);
     });
 
     // Found during BUG-01: the message of a prefix used up never reached the user.

@@ -11,6 +11,7 @@
     import { page } from '$app/state';
     import { m } from '#lib/paraglide/messages.js';
     import { errorMessage } from '#lib/api/client.js';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import {
         Dialog,
@@ -36,10 +37,12 @@
         duplicateMode?: boolean;
         /**
          * Called after each save, with whether the dialog stays open for another bottle: it
-         * closes itself otherwise.
+         * closes itself otherwise, unless it was closed before the answer came.
          */
         onSaved: (addAnother: boolean) => void;
     } = $props();
+
+    const thisOpening = trackOpenings(() => open);
 
     let Form = $state.raw<FormComponent | null>(cachedForm);
 
@@ -71,7 +74,10 @@
     // (ConfirmDialog).
     let addedTo: string[] = [];
 
-    function saved(bottles: BottleDTO[], addAnother: boolean) {
+    function saved(bottles: BottleDTO[], addAnother: boolean, stillOpen: boolean) {
+        // Closed before the answer came, it may show another bottle by now, and a question would
+        // come out of nowhere: the form has said in a toast that the bottle is saved.
+        if (!stillOpen) return onSaved(false);
         if (addsBottles(!!editBottle, duplicateMode)) {
             addedTo.push(...bottles.map((bottle) => bottle.definitionId));
         }
@@ -108,6 +114,7 @@
                     bottle={editBottle}
                     duplicate={duplicateMode}
                     definitionId={selectedDefinitionId}
+                    {thisOpening}
                     onSaved={saved}
                     onCancel={() => (open = false)}
                 />

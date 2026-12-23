@@ -9,6 +9,7 @@
 <script lang="ts">
     import { m } from '#lib/paraglide/messages.js';
     import { errorMessage } from '#lib/api/client.js';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import {
         Dialog,
@@ -28,9 +29,14 @@
         open?: boolean;
         producer?: ComponentProps<typeof ProducerForm>['producer'];
         imageUrl?: string;
-        /** Called once the dialog has closed on the producer saved. */
-        onSaved: (producer: ProducerDTO) => void;
+        /**
+         * Called once the dialog has closed on the producer saved, or was closed before the answer
+         * came (`late`), which a toast then says.
+         */
+        onSaved: (producer: ProducerDTO, late: boolean) => void;
     } = $props();
+
+    const thisOpening = trackOpenings(() => open);
 
     let Form = $state.raw<FormComponent | null>(cachedForm);
 
@@ -53,9 +59,9 @@
         };
     });
 
-    function saved(saved: ProducerDTO) {
-        open = false;
-        onSaved(saved);
+    function saved(saved: ProducerDTO, stillOpen: boolean) {
+        if (stillOpen) open = false;
+        onSaved(saved, !stillOpen);
     }
 </script>
 
@@ -66,7 +72,13 @@
         </DialogHeader>
         <!-- Mounted at each opening: the form starts from the producer as it is then. -->
         {#if Form}
-            <Form {producer} {imageUrl} onSaved={saved} onCancel={() => (open = false)} />
+            <Form
+                {producer}
+                {imageUrl}
+                {thisOpening}
+                onSaved={saved}
+                onCancel={() => (open = false)}
+            />
         {/if}
     </DialogContent>
 </Dialog>

@@ -65,10 +65,10 @@
 
     let showDialog = $state(false);
 
-    async function added(producer: ProducerDTO) {
-        toasts.add(m['producers.added'](), 'success');
+    async function added(producer: ProducerDTO, late: boolean) {
+        if (!late) toasts.add(m['producers.added'](), 'success');
         await invalidate(CELLAR);
-        await goto(`/producers/${producer.id}`);
+        if (!late) await goto(`/producers/${producer.id}`);
     }
 
     // Its ::after covers the row, which must be positioned: a click anywhere opens the producer.

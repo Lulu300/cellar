@@ -9,6 +9,7 @@
 <script lang="ts">
     import { m } from '#lib/paraglide/messages.js';
     import { errorMessage } from '#lib/api/client.js';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import {
         Dialog,
@@ -39,9 +40,14 @@
         loading?: boolean;
         /** The URL of the image of `editDefinition` or `draft`, for its preview. */
         imageUrl?: string;
-        /** Called once the dialog has closed on the wine saved, with whether to add a bottle to it. */
+        /**
+         * Called with the wine saved, and whether to add a bottle to it. The dialog has closed, but
+         * may show another wine since, if it was closed before the answer came: no bottle then.
+         */
         onSaved: (definition: SavedDefinitionDTO, addBottle: boolean) => void;
     } = $props();
+
+    const thisOpening = trackOpenings(() => open);
 
     let Form = $state.raw<FormComponent | null>(cachedForm);
 
@@ -76,9 +82,9 @@
         }
     }
 
-    function saved(definition: SavedDefinitionDTO, addBottle: boolean) {
-        open = false;
-        onSaved(definition, addBottle);
+    function saved(definition: SavedDefinitionDTO, addBottle: boolean, stillOpen: boolean) {
+        if (stillOpen) open = false;
+        onSaved(definition, addBottle && stillOpen);
     }
 </script>
 
@@ -106,6 +112,7 @@
                     duplicate={duplicateMode}
                     {firstBottle}
                     {imageUrl}
+                    {thisOpening}
                     onSaved={saved}
                     onCancel={() => (open = false)}
                 />

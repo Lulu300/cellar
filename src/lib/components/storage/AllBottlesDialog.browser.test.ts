@@ -276,8 +276,7 @@ describe('a bottle edited from AllBottlesDialog', () => {
         await expect.element(editor).not.toBeInTheDocument();
     });
 
-    // BUG-40: the late answer closes the dialog, now that of another bottle.
-    it.fails('leaves the form of the next bottle open when its answer comes late', async () => {
+    it('leaves the form of the next bottle open when its answer comes late', async () => {
         await showDialog(Response.json(cellar));
         await openEditor('Clos');
         const late = Promise.withResolvers<Response>();
@@ -291,8 +290,9 @@ describe('a bottle edited from AllBottlesDialog', () => {
         answerRequests(Response.json(cellar));
         late.resolve(actionSuccess({ bottles: [{ id: 'Clos', definitionId: 'Clos' }] }));
         await expect.poll(() => navigation.invalidate).toHaveBeenCalledOnce();
+        await expect.element(toast('Update bottle: saved')).toBeVisible();
         await frames();
 
-        expect(editor.query()).not.toBeNull();
+        await expect.element(editor).toHaveAttribute('data-state', 'open');
     });
 });

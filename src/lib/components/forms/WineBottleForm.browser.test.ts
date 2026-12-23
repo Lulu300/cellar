@@ -90,7 +90,8 @@ async function showForm({
     appPage.data = { ...appPage.data, references };
     const sent = answerRequests(...answers);
     const onSaved = vi.fn();
-    await show(WineBottleForm, { bottle, duplicate, onSaved, onCancel: vi.fn() });
+    const thisOpening = () => () => true;
+    await show(WineBottleForm, { bottle, duplicate, thisOpening, onSaved, onCancel: vi.fn() });
     await expect.element(wine).toBeVisible();
     await expect.poll(() => sent.length).toBe(answers.length);
     /** What the form sent after its opening. */
@@ -135,7 +136,7 @@ describe('WineBottleForm for new bottles', () => {
 
         await expect
             .poll(() => onSaved.mock.calls)
-            .toEqual([[[{ id: 'one' }, { id: 'two' }], true]]);
+            .toEqual([[[{ id: 'one' }, { id: 'two' }], true, true]]);
         const [, sent] = later();
         expect(sent).toMatchObject({ method: 'POST', url: '/wines?/createBottles' });
         expect(fields(sent.body)).toMatchObject({
@@ -184,7 +185,7 @@ describe('WineBottleForm for new bottles', () => {
         expect(onSaved).not.toHaveBeenCalled();
         await save.click();
 
-        await expect.poll(() => onSaved.mock.calls).toEqual([[[{ id: 'one' }], false]]);
+        await expect.poll(() => onSaved.mock.calls).toEqual([[[{ id: 'one' }], false, true]]);
     });
 
     it('sends a split between cases, and shows why it is refused until it changes', async () => {
@@ -331,7 +332,7 @@ describe('WineBottleForm for a bottle', () => {
         await textbox('Notes').fill('With friends');
         await button('Update bottle').click();
 
-        await expect.poll(() => onSaved.mock.calls).toEqual([[[{ id: 'bottle' }], false]]);
+        await expect.poll(() => onSaved.mock.calls).toEqual([[[{ id: 'bottle' }], false, true]]);
         expect(later()).toMatchObject([{ method: 'POST', url: '/wines?/updateBottle' }]);
         expect(fields(later()[0].body)).toEqual({
             id: 'bottle',

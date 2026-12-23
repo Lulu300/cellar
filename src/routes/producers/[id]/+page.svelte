@@ -39,8 +39,8 @@
     const headerButton = cn(iconButton, 'size-10');
     const deleteHintId = $props.id();
 
-    async function saved() {
-        toasts.add(m['producers.saved'](), 'success');
+    async function saved(_: unknown, late: boolean) {
+        if (!late) toasts.add(m['producers.saved'](), 'success');
         await invalidate(CELLAR);
     }
 

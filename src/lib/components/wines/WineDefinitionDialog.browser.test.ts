@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { show, toast } from '../../../test/browser/render.svelte';
 import { actionRefusal, actionSuccess, answerRequests } from '../../../test/browser/requests';
 import { page as appPage } from '../../../test/browser/sveltekit.svelte';
@@ -154,27 +154,40 @@ describe('WineDefinitionDialog', () => {
         expect(props.onSaved).not.toHaveBeenCalled();
     });
 
-    // BUG-40 (#65): the late answer closes the dialog, now that of another wine. Should the fix keep
-    // the dialog open until the answer, or no longer call onSaved for a dialog closed, this has to be
-    // written again.
-    it.fails('stays open for another wine when the first one is saved late', async () => {
+    it('leaves the form of another wine open when the first one is saved late', async () => {
         const late = Promise.withResolvers<Response>();
         const { props } = await showDialog(
-            { editDefinition: clos },
+            { editDefinition: null },
             appellations(),
             late.promise,
             appellations()
         );
 
-        await button('Update wine').click();
+        await name.fill('Clos du Test');
+        for (const [field, value] of [
+            ['Appellation *', 'Chinon'],
+            ['Type *', 'Still'],
+            ['Color *', 'Red']
+        ]) {
+            await dialog.getByRole('combobox', { name: field }).fill(value);
+            await userEvent.keyboard('{Enter}');
+        }
+        await button('Save & add bottle').click();
+        await expect.element(button('Saving…')).toBeVisible();
         await button('Cancel').click();
         await expect.element(dialog).not.toBeInTheDocument();
         props.editDefinition = { ...clos, id: 'barolo', name: 'Barolo du Test' };
         props.open = true;
         await name.fill('Barolo du Test 2020');
         late.resolve(saved());
-        await expect.poll(() => props.onSaved).toHaveBeenCalled();
 
+        await expect.element(toast('Save wine: saved')).toBeVisible();
+        // No bottle dialog over the form of the other wine
+        expect(props.onSaved).toHaveBeenCalledExactlyOnceWith(
+            { id: 'clos', imageId: 'label' },
+            false
+        );
         expect(props.open).toBe(true);
+        await expect.element(name).toHaveValue('Barolo du Test 2020');
     });
 });

@@ -1,5 +1,6 @@
 import type { SubmitFunction } from '$app/forms';
 import { tick } from 'svelte';
+import type { ThisOpening } from '#lib/components/layout/dialog-openings.svelte.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { z } from 'zod';
 import type { ApiErrorCode } from '#lib/shared/api-error.js';
@@ -19,6 +20,11 @@ const CODE_OF_STATUS: Record<number, ApiErrorCode> = {
 };
 
 interface FormActionOptions<Saved> {
+    /**
+     * For a form in a dialog, which may be closed before the answer: a toast then says what became
+     * of `action`.
+     */
+    dialog?: { action: string; thisOpening: ThisOpening };
     /** What the action reads from the form: the same reader as on the server. */
     read: (form: FormData) => unknown;
     /** The schema that the action checks it with. */
@@ -30,8 +36,15 @@ interface FormActionOptions<Saved> {
      * its own failures, and answers false to cancel.
      */
     beforeSend?: (form: FormData) => Promise<boolean>;
-    /** Gets what the action answered, and the button that sent the form. */
-    onSaved: (saved: Saved, submitter: HTMLElement | null) => void | Promise<void>;
+    /**
+     * Gets what the action answered, the button that sent the form, and whether its dialog is
+     * still open since.
+     */
+    onSaved: (
+        saved: Saved,
+        submitter: HTMLElement | null,
+        stillOpen: boolean
+    ) => void | Promise<void>;
     /** Runs once a save that passed the check has ended, saved or not, after onSaved. */
     onSettled?: () => void;
 }
@@ -70,7 +83,7 @@ export class FormAction<Saved> {
     };
 
     submit: SubmitFunction = async ({ formElement, formData, cancel, submitter }) => {
-        const { read, schema, prepare, beforeSend, onSaved, onSettled } = this.options;
+        const { read, schema, dialog, prepare, beforeSend, onSaved, onSettled } = this.options;
         prepare?.(formData);
         const checking = schema();
         const checked = checking.safeParse(read(formData));
@@ -81,6 +94,7 @@ export class FormAction<Saved> {
             await showFirstError(formElement);
             return;
         }
+        const stillOpen = dialog?.thisOpening() ?? (() => true);
         this.pending = (submitter as HTMLButtonElement | null)?.value ?? '';
         if (beforeSend && !(await beforeSend(formData))) {
             cancel();
@@ -92,8 +106,10 @@ export class FormAction<Saved> {
             this.pending = null;
             if (result.type === 'success') {
                 this.errors = {};
+                const open = stillOpen();
+                if (dialog && !open) toasts.addAbout(dialog.action, m['toast.saved'](), 'success');
                 try {
-                    await onSaved(result.data as Saved, submitter);
+                    await onSaved(result.data as Saved, submitter, open);
                 } finally {
                     onSettled?.();
                 }
@@ -106,8 +122,12 @@ export class FormAction<Saved> {
                     ? result.data
                     : { error: { code: CODE_OF_STATUS[status] ?? 'internal_error' } };
             this.errors = refusalErrors(body);
-            toasts.add(apiErrorMessage(body), 'error', 5000);
             onSettled?.();
+            if (dialog && !stillOpen()) {
+                toasts.addAbout(dialog.action, apiErrorMessage(body));
+                return;
+            }
+            toasts.add(apiErrorMessage(body), 'error', 5000);
             await showFirstError(formElement);
         };
     };

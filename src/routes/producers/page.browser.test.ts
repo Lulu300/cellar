@@ -143,6 +143,46 @@ describe('the list of the producers', () => {
         expect(sent).toMatchObject([{ url: '/producers?/createProducer' }]);
     });
 
+    it.each([
+        [
+            'saved',
+            actionSuccess({ producer: producer('Delta') }),
+            'New producer: saved',
+            [[CELLAR]]
+        ],
+        [
+            'refused',
+            actionRefusal(409, 'duplicate_name'),
+            'New producer: An item with this name already exists.',
+            []
+        ]
+    ])(
+        'tells that a producer was %s once its form is closed, and leaves the one opened since',
+        async (_, late, told, reloads) => {
+            await showList();
+            const answer = Promise.withResolvers<Response>();
+            const sent = answerRequests(answer.promise);
+            const dialog = page.getByRole('dialog', { name: 'New producer' });
+            const name = dialog.getByRole('textbox', { name: 'Producer name *' });
+
+            await page.getByRole('button', { name: 'New producer' }).click();
+            await name.fill('Delta');
+            await dialog.getByRole('button', { name: 'Save' }).click();
+            await expect.poll(() => sent).toHaveLength(1);
+            await dialog.getByRole('button', { name: 'Cancel' }).click();
+            await expect.element(dialog).not.toBeInTheDocument();
+            await page.getByRole('button', { name: 'New producer' }).click();
+            await name.fill('Epsilon');
+            answer.resolve(late);
+
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(name).toHaveValue('Epsilon');
+            await expect.element(dialog).toHaveAttribute('data-state', 'open');
+            await expect.poll(() => navigation.invalidate.mock.calls).toEqual(reloads);
+            expect(navigation.goto).not.toHaveBeenCalled();
+        }
+    );
+
     it('sorts on each column, from the first page, and the other way round once it is sorted', async () => {
         await showList('?page=2');
         const header = (name: string) => page.getByRole('button', { name });

@@ -1020,6 +1020,7 @@
   "admin.merge_done": "{merged} merged into {kept}: {count, plural, one {# wine moved} other {# wines moved}}",
   "admin.merge_place": "Country and region",
   "admin.edit_producer": "Edit the producer name",
+  "toast.saved": "saved",
   "toast.downloaded_barcodes": "Downloaded {count, plural, one {# barcode} other {# barcodes}} starting from {barcode}",
   "toast.failed_to_generate_csv": "Failed to generate CSV: {error}",
   "toast.error_generating_csv": "Error generating CSV file",

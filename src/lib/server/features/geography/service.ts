@@ -2,7 +2,7 @@ import { appellations, countries, regions, wineDefinitions } from '#lib/server/d
 import { createLookupCrud } from '#lib/server/features/shared/lookup-crud.js';
 import { appellationSchema, regionSchema } from '#lib/shared/schemas/geography.js';
 import { namedSchema } from '#lib/shared/schemas/reference.js';
-import { appellationsWithRegion, regionsWithCountry } from './repository';
+import { appellationsWithRegion, placeProducers, regionsWithCountry } from './repository';
 
 export const countryHandlers = createLookupCrud({
     table: countries,
@@ -17,6 +17,8 @@ export const regionHandlers = createLookupCrud({
     schema: regionSchema,
     parent: 'countryId',
     rows: regionsWithCountry,
+    // The producers of a region are in its country.
+    updated: ({ id, countryId }, tx) => placeProducers(id, countryId as string, tx),
     usage: { column: appellations.regionId, usedBy: 'appellations' }
 });
 

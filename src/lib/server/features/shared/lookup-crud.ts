@@ -53,6 +53,8 @@ export interface LookupConfig<Table extends SQLiteTable> {
      * insert or an update. Throws an ApiError to refuse them.
      */
     prepare?: (fields: Fields, tx: Tx) => Fields;
+    /** What an update of the row changes in other tables, in its transaction. */
+    updated?: (row: LookupRow, tx: Tx) => void;
     /** The foreign key of the rows that use this table, which keeps a used row from deletion. */
     usage: {
         column: AnySQLiteColumn;
@@ -175,7 +177,9 @@ function lookupRows<Table extends SQLiteTable>(config: LookupConfig<Table>) {
                 } as Partial<Table['$inferInsert']>)
                 .where(eq(idColumn, id))
                 .run();
-            return getRow(id, tx)!;
+            const row = getRow(id, tx)!;
+            config.updated?.(row, tx);
+            return row;
         });
     }
 

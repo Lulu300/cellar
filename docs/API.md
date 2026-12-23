@@ -1294,7 +1294,7 @@ Adds a row to a reference table, or finds the row that already has the name.
 ### `PUT /api/{table}/{id}`
 
 Renames a row of a reference table, for regions and appellations sets its parent, and for wine
-colors its colour.
+colors its colour. Saving a region puts its producers in its country.
 
 - **Session:** required.
 - **Body:** JSON, as for [`POST /api/{table}`](#post-apitable): every field required, the parent id

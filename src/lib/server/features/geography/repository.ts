@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, ne, or } from 'drizzle-orm';
 import type { Tx } from '#lib/server/db/connection.js';
-import { appellations, countries, regions } from '#lib/server/db/schema.js';
+import { appellations, countries, producers, regions } from '#lib/server/db/schema.js';
 
 /** Regions with the name of their country. */
 export const regionsWithCountry = (tx: Tx) =>
@@ -34,3 +34,16 @@ export const appellationsWithRegion = (tx: Tx) =>
         .innerJoin(regions, eq(appellations.regionId, regions.id))
         .innerJoin(countries, eq(regions.countryId, countries.id))
         .$dynamic();
+
+/** Puts the producers of region `regionId` in country `countryId`, those already there left as is. */
+export function placeProducers(regionId: string, countryId: string, tx: Tx): void {
+    tx.update(producers)
+        .set({ countryId, updatedAt: new Date() })
+        .where(
+            and(
+                eq(producers.regionId, regionId),
+                or(isNull(producers.countryId), ne(producers.countryId, countryId))
+            )
+        )
+        .run();
+}

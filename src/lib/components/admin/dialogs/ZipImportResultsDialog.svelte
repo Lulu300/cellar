@@ -136,7 +136,7 @@
                         <p class="text-success">
                             ✅ {m['admin.all_images_imported_successfully']()}
                         </p>
-                    {:else if zipImportResults.successful === 0 && zipImportResults.skipped > 0}
+                    {:else if zipImportResults.successful === 0 && zipImportResults.skipped > 0 && zipImportResults.errors === 0}
                         <p class="text-warning">
                             <!-- eslint-disable-next-line svelte/no-at-html-tags -- markup from our own locale files, no user data -->
                             ℹ️ {@html m['admin.all_images_skipped_no_match']({

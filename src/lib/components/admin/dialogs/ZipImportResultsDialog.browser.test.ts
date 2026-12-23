@@ -70,18 +70,11 @@ describe('ZipImportResultsDialog', () => {
         ['all images imported', ['success', 'success'], 'All images imported successfully!'],
         ['no image known', ['skipped', 'skipped'], /All images were skipped because/],
         ['only errors', ['error'], 'Import failed.'],
+        ['an error among images not known', ['skipped', 'error'], 'Import failed.'],
         ['some images imported', ['success', 'error'], 'Import completed with mixed results.']
     ] as const)('sums up %s', async (_outcome, statuses, message) => {
         await showReport(...statuses);
 
         await expect.element(dialog).toMatchTextContent(message);
-    });
-
-    it.fails('BUG-31: does not say that every image was skipped when one failed', async () => {
-        await showReport('skipped', 'error');
-
-        await expect
-            .element(dialog, { timeout: 500 })
-            .not.toMatchTextContent('All images were skipped');
     });
 });

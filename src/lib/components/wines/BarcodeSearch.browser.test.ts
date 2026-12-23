@@ -94,6 +94,16 @@ describe('BarcodeSearch', () => {
         expect(onFound).not.toHaveBeenCalled();
     });
 
+    it('finds nothing with an empty field, not even the only bottle', async () => {
+        const { props, onFound } = await showSearch();
+        props.wines = [wines[1]];
+
+        await button('Search').click();
+
+        await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+        expect(onFound).not.toHaveBeenCalled();
+    });
+
     it('opens the bottle scanned', async () => {
         const { props, found } = await showSearch();
 
@@ -153,6 +163,20 @@ describe('BarcodeSearch', () => {
             expect.objectContaining({ barcode: 'CEL0000012', storageCase: null }),
             true
         );
+    });
+
+    it('offers a bottle that was not found, once the list has it', async () => {
+        const { props, found } = await showSearch();
+        props.wines = [wines[0]];
+        await field.fill('CAVE000007');
+        await button('Search').click();
+        await expect.element(page.getByRole('alert')).toHaveTextContent('No bottle found');
+
+        props.wines = wines;
+
+        await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+        await button(/^CAVE000007/).click();
+        expect(found()).toEqual([['CAVE000007', '', false]]);
     });
 
     it('takes the results away once the list has none of them left', async () => {

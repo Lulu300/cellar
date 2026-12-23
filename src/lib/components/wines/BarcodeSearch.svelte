@@ -31,44 +31,31 @@
         onBottlesChanged: () => Promise<void> | void;
     } = $props();
 
-    let error = $state('');
-    /** The codes of the bottles to choose among. */
-    let foundCodes = $state.raw(new Set<string>());
-    let partial = $state(false);
+    /** The code last searched for: empty once the field is typed in, or a bottle has opened. */
+    let asked = $state('');
     let source = $state<'camera' | 'keyboard'>('keyboard');
     let showScanner = $state(false);
     let showBulkDialog = $state(false);
 
     const bottles = $derived(barcodedBottles(wines));
-    // From the list as it is now: it may have loaded again since the search.
-    const results = $derived(
-        foundCodes.size ? bottles.filter(({ barcode }) => foundCodes.has(barcode)) : []
+    // From the field and the list as they are now: the parent may have emptied the one, and loaded
+    // the other again, since the search.
+    const answer = $derived(
+        asked && asked === code.trim() ? barcodeSearch(bottles, asked, source) : null
     );
 
-    function clearResults() {
-        error = '';
-        foundCodes = new Set();
-    }
-
     function search() {
-        clearResults();
         const term = code.trim();
         if (!term) return;
 
-        const found = barcodeSearch(bottles, term, source);
-        partial = found.partial;
-        if (found.selected) {
-            onFound(found.selected, partial);
-        } else if (found.matches.length) {
-            foundCodes = new Set(found.matches.map(({ barcode }) => barcode));
-        } else {
-            error = m['wines.no_bottle_found']();
-        }
+        const { selected, partial } = barcodeSearch(bottles, term, source);
+        asked = selected ? '' : term;
+        if (selected) onFound(selected, partial);
     }
 
-    function choose(bottle: BarcodedBottle) {
+    function choose(bottle: BarcodedBottle, partial: boolean) {
         code = bottle.barcode;
-        foundCodes = new Set();
+        asked = '';
         onFound(bottle, partial);
     }
 
@@ -96,7 +83,7 @@
                 class="basis-full sm:flex-1 sm:max-w-xs"
                 oninput={() => {
                     source = 'keyboard';
-                    clearResults();
+                    asked = '';
                 }}
             />
             <Button type="submit" variant="outline" size="sm">
@@ -123,28 +110,30 @@
                 <ListChecks class="h-4 w-4" aria-hidden="true" />
             </Button>
         </form>
-        {#if error}
-            <p class="text-sm text-destructive font-medium" role="alert">{error}</p>
+        {#if answer && !answer.matches.length}
+            <p class="text-sm text-destructive font-medium" role="alert">
+                {m['wines.no_bottle_found']()}
+            </p>
         {/if}
         <!-- Under the field rather than inside it, where it did not fit on a phone -->
         <p id="barcode-hint" class="text-xs text-muted-foreground">
             {m['wines.barcode_search_hint']()}
         </p>
 
-        {#if results.length > 0}
+        {#if answer?.matches.length}
             <div class="mt-2 p-3 bg-muted/50 rounded-lg border max-w-lg">
                 <p class="text-sm text-muted-foreground mb-2" role="status">
-                    {#if partial}
+                    {#if answer.partial}
                         <strong>{m['wines.partial_barcode']()}</strong> ·
                     {/if}
-                    {m['wines.multiple_results_found']({ count: results.length })}
+                    {m['wines.multiple_results_found']({ count: answer.matches.length })}
                 </p>
                 <div class="space-y-1 max-h-48 overflow-y-auto">
-                    {#each results as bottle (bottle.barcode)}
+                    {#each answer.matches as bottle (bottle.barcode)}
                         <button
                             type="button"
                             class="w-full text-left px-3 py-2 rounded-md text-sm flex flex-wrap justify-between items-center gap-x-2 [overflow-wrap:anywhere] {quietButton}"
-                            onclick={() => choose(bottle)}
+                            onclick={() => choose(bottle, answer.partial)}
                         >
                             <span class="font-mono text-primary-text">{bottle.barcode}</span>
                             <span class="text-muted-foreground">

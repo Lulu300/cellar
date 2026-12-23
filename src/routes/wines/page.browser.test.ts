@@ -283,6 +283,35 @@ describe('the list of the wines', () => {
         await expect.element(dialog.getByText('PRICED', { exact: true })).not.toBeInTheDocument();
     });
 
+    it('empties the barcode search, results included, once the bottles of a wine are closed', async () => {
+        const bottles = ['CEL-1', 'CEL-2'].map((barcode) => ({
+            ...cellar[0].bottles[0],
+            id: barcode,
+            barcode
+        }));
+        const clos = { ...cellar[0], bottles } as unknown as Wine;
+        navigation.preloadData.mockResolvedValueOnce({
+            type: 'loaded',
+            status: 200,
+            data: { wineDefinition: clos.definition, bottles, photos: [] }
+        });
+        await showPage([clos]);
+        const field = page.getByRole('textbox', { name: 'Barcode search' });
+        const result = page.getByRole('button', { name: /^CEL-1/ });
+
+        await field.fill('CEL');
+        await button('Search').click();
+        await expect.element(result).toBeVisible();
+        await button('2 bottles').click();
+        await page
+            .getByRole('dialog', { name: 'Clos' })
+            .getByRole('button', { name: 'Close' })
+            .click();
+
+        await expect.element(field).toHaveValue('');
+        await expect.element(result).not.toBeInTheDocument();
+    });
+
     it('never shows the bottles of a wine closed before they came', async () => {
         const loaded = ({ definition, bottles }: Wine, barcode: string) => ({
             type: 'loaded',

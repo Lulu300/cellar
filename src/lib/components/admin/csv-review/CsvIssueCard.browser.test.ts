@@ -112,6 +112,49 @@ describe('CsvIssueCard', () => {
             expect(onAnswer).toHaveBeenCalledExactlyOnceWith({ action: 'create', value: 'Still' });
         });
 
+        it.each(['Take a value of the cellar', 'Create'])(
+            'takes the answer back while the value of "%s" is missing',
+            async (name) => {
+                const { onAnswer } = await showCard(
+                    { ...region, open: false },
+                    { action: 'ignore' }
+                );
+
+                await choice(name).click();
+
+                await expect.element(choice(name)).toBeChecked();
+                expect(onAnswer).toHaveBeenCalledExactlyOnceWith(undefined);
+            }
+        );
+
+        it('takes the answer back once the value chosen is cleared', async () => {
+            const { onAnswer } = await showCard(
+                { ...region, open: false },
+                { action: 'set', value: 'Rioja', parent: 'Spain' }
+            );
+
+            await page.getByRole('combobox', { name: 'Take a value of the cellar' }).click();
+            await page.getByRole('option', { name: 'Clear selection' }).click();
+
+            expect(onAnswer).toHaveBeenCalledExactlyOnceWith(undefined);
+        });
+
+        it('takes the answer back once the name to create is cleared', async () => {
+            const { onAnswer, props } = await showCard(
+                { ...region, open: false },
+                { action: 'create', value: 'Bordelais', parent: 'France' }
+            );
+            const name = page.getByRole('textbox', { name: 'Create' });
+
+            await name.fill('');
+            await userEvent.keyboard('{Tab}');
+            expect(onAnswer).toHaveBeenCalledExactlyOnceWith(undefined);
+            props.answer = undefined;
+
+            await expect.element(choice('Create')).toBeChecked();
+            await expect.element(name).toHaveValue('');
+        });
+
         it('can leave the cell blank, or its rows out', async () => {
             const { onAnswer } = await showCard({ ...region, count: 25 });
 
@@ -185,6 +228,24 @@ describe('CsvIssueCard', () => {
             });
         });
 
+        it('takes the answer back while no other wine is chosen', async () => {
+            const { onAnswer } = await showCard(bottles, { action: 'wine', wine: { id: 'red' } });
+
+            await choice('Another wine').click();
+
+            await expect.element(choice('Another wine')).toBeChecked();
+            expect(onAnswer).toHaveBeenCalledExactlyOnceWith(undefined);
+        });
+
+        it('takes the answer back once the other wine is cleared', async () => {
+            const { onAnswer } = await showCard(bottles, { action: 'wine', wine: { id: 'other' } });
+
+            await page.getByRole('combobox', { name: 'Another wine' }).click();
+            await page.getByRole('option', { name: 'Clear selection' }).click();
+
+            expect(onAnswer).toHaveBeenCalledExactlyOnceWith(undefined);
+        });
+
         it('takes any other wine of the cellar', async () => {
             const { onAnswer, props } = await showCard(bottles);
 
@@ -242,13 +303,38 @@ describe('CsvIssueCard', () => {
             await expect.element(correction).toHaveValue('2021');
         });
 
-        it.fails('BUG-29: is no longer ignored once a correction is chosen', async () => {
+        it('is no longer ignored once a correction is chosen', async () => {
             const { onAnswer } = await showCard({ ...vintage, open: false }, { action: 'ignore' });
 
             await choice('Correct the value').click();
             await expect.element(choice('Correct the value')).toBeChecked();
 
             expect(onAnswer).toHaveBeenCalledExactlyOnceWith(undefined);
+        });
+
+        it('takes a correction typed before at once when it is chosen again', async () => {
+            const { onAnswer, props } = await showCard(vintage, { action: 'set', value: '2021' });
+            const correct = choice('Correct the value');
+            await expect.element(correct).toBeChecked();
+            props.answer = { action: 'ignore' };
+            await expect.element(correct).not.toBeChecked();
+
+            await correct.click();
+
+            expect(onAnswer).toHaveBeenCalledExactlyOnceWith({ action: 'set', value: '2021' });
+        });
+
+        it('takes the answer back once the correction is cleared', async () => {
+            const { onAnswer } = await showCard(
+                { ...vintage, open: false },
+                { action: 'set', value: '2021' }
+            );
+
+            await page.getByRole('textbox', { name: 'Correct the value' }).fill('');
+            await userEvent.keyboard('{Tab}');
+
+            expect(onAnswer).toHaveBeenCalledExactlyOnceWith(undefined);
+            await expect.element(choice('Correct the value')).toBeChecked();
         });
 
         it('can be left blank only when the column can be', async () => {

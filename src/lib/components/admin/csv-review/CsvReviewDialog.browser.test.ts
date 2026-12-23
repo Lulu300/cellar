@@ -424,16 +424,255 @@ describe('CsvReviewDialog', () => {
         expect(onImported).not.toHaveBeenCalled();
     });
 
-    // It should offer to check again too.
-    it.fails('BUG-29: no longer shows a first check that failed as running', async () => {
-        answerRequests('lost');
+    it('says that a first check failed, and checks the same files again', async () => {
+        const answer = Promise.withResolvers<Response>();
+        const sent = answerRequests('lost', answer.promise);
         await review();
+        const part = page.getByRole('tabpanel');
 
         await expect
             .element(dialog.getByRole('alert'))
             .toMatchTextContent('The server could not be reached');
-        await expect
-            .element(page.getByRole('tabpanel'), { timeout: 500 })
-            .not.toMatchTextContent('Checking…');
+        await expect.element(part).toMatchTextContent('The files could not be checked.');
+        await expect.element(part).not.toMatchTextContent('Checking…');
+        await dialog.getByRole('button', { name: 'Try again' }).click();
+        await expect.element(part).toMatchTextContent('Checking…');
+        await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
+        answer.resolve(answerWith());
+
+        await expect.element(tab(/Ready to import/)).toHaveAttribute('aria-selected', 'true');
+        await expect.element(importRows).toBeEnabled();
+        const files = sent.map(({ body }) => ((body as FormData).get('files') as File).name);
+        expect(files).toEqual(['wineBottles.csv', 'wineBottles.csv']);
+    });
+
+    it('shows what is to settle when the second try finds some', async () => {
+        answerRequests('lost', answerWith([vintage]));
+        await review();
+
+        await dialog.getByRole('button', { name: 'Try again' }).click();
+
+        await expect.element(dialog).toMatchTextContent('1 problem left to settle');
+        await expect.element(tab(/To settle/)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('checks again with the answers of earlier imports when their check failed', async () => {
+        const suggestion = { action: 'set', value: '2021' } as const;
+        const sent = answerRequests(
+            answerWith([{ ...vintage, suggestion }]),
+            'lost',
+            answerWith([{ ...vintage, open: false }])
+        );
+        await review();
+
+        await expect.element(dialog).toMatchTextContent('The files could not be checked.');
+        await dialog.getByRole('button', { name: 'Try again' }).click();
+
+        await expect.element(importRows).toBeEnabled();
+        await expect.element(dialog).not.toMatchTextContent('The files could not be checked.');
+        await expect.element(tab(/To settle/)).toHaveAttribute('aria-selected', 'true');
+        expect(asked(sent)[2].choices).toEqual({ vintage: suggestion });
+    });
+
+    it('takes no other answer while it imports', async () => {
+        const answer = Promise.withResolvers<Response>();
+        const settled = { ...vintage, open: false, answer: { action: 'ignore' } as const };
+        answerRequests(answerWith([vintage]), answerWith([settled]), answer.promise);
+        await review();
+        await page.getByRole('radio', { name: 'Ignore this row' }).click();
+
+        await importRows.click();
+
+        // Where the user would click, whether the radio takes it or not
+        await page.getByRole('radio', { name: 'Correct the value' }).click({ force: true });
+        answer.resolve(apiRefusal(500, 'internal_error'));
+
+        await expect.element(dialog.getByRole('alert')).toBeVisible();
+        await expect.element(page.getByRole('radio', { name: 'Ignore this row' })).toBeChecked();
+        await expect.element(importRows).toBeEnabled();
+    });
+
+    describe('with a correction chosen but not typed yet', () => {
+        const correct = page.getByRole('radio', { name: 'Correct the value' }).first();
+        const correction = page.getByRole('textbox', { name: 'Correct the value' });
+        const ignored = { ...vintage, open: false, answer: { action: 'ignore' } as const };
+
+        const corrected = { vintage: { action: 'set', value: '2021' } };
+
+        it('waits for it, with nothing to check before it is typed', async () => {
+            const sent = answerRequests(
+                answerWith([vintage]),
+                answerWith([ignored]),
+                answerWith([{ ...vintage, open: false }])
+            );
+            await review();
+            await page.getByRole('radio', { name: 'Ignore this row' }).click();
+            await expect.element(importRows).toBeEnabled();
+
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            try {
+                await correct.click();
+                await expect.element(dialog).toMatchTextContent('1 problem left to settle');
+                vi.runAllTimers();
+            } finally {
+                vi.useRealTimers();
+            }
+            expect(sent).toHaveLength(2);
+            await expect.element(importRows).toBeDisabled();
+            await expect.element(correct).toBeChecked();
+            await correction.fill('2021');
+            await userEvent.keyboard('{Tab}');
+
+            await expect.poll(() => sent).toHaveLength(3);
+            await expect.element(importRows).toBeEnabled();
+            expect(asked(sent)[2].choices).toEqual(corrected);
+        });
+
+        it('keeps what is typed when a check under way ends', async () => {
+            const again = Promise.withResolvers<Response>();
+            const sent = answerRequests(
+                answerWith([vintage]),
+                again.promise,
+                answerWith([{ ...vintage, open: false }])
+            );
+            await review();
+            await page.getByRole('radio', { name: 'Ignore this row' }).click();
+            await expect.poll(() => sent).toHaveLength(2);
+
+            await correct.click();
+            await correction.fill('2021');
+            again.resolve(answerWith([ignored]));
+
+            await expect.element(tab('0 To settle')).toBeVisible();
+            await expect.element(dialog).toMatchTextContent('1 problem left to settle');
+            await expect.element(importRows).toBeDisabled();
+            await expect.element(correct).toBeChecked();
+            await expect.element(correction).toHaveValue('2021');
+            await userEvent.keyboard('{Tab}');
+
+            await expect.poll(() => sent).toHaveLength(3);
+            await expect.element(importRows).toBeEnabled();
+            expect(asked(sent)[2].choices).toEqual(corrected);
+        });
+
+        it('leaves ignored the other rows that "Ignore the rows left" settled', async () => {
+            const other = { ...vintage, key: 'other', value: '2O22' };
+            const others = { ...other, open: false, answer: ignored.answer };
+            const sent = answerRequests(
+                answerWith([vintage, other]),
+                answerWith([ignored, others]),
+                answerWith([{ ...vintage, open: false }, others])
+            );
+            await review();
+            await dialog.getByRole('button', { name: 'Ignore the rows left' }).click();
+            await expect.element(importRows).toBeEnabled();
+
+            await correct.click();
+
+            await expect.element(dialog).toMatchTextContent('1 problem left to settle');
+            await expect.element(importRows).toBeDisabled();
+            await correction.fill('2021');
+            await userEvent.keyboard('{Tab}');
+
+            await expect.poll(() => sent).toHaveLength(3);
+            await expect.element(importRows).toBeEnabled();
+            expect(asked(sent)[2].choices).toEqual({ '*': { action: 'ignore' }, ...corrected });
+        });
+
+        it('waits for it when it is chosen before the rows left are checked', async () => {
+            const again = Promise.withResolvers<Response>();
+            const sent = answerRequests(answerWith([vintage]), again.promise);
+            await review();
+            await dialog.getByRole('button', { name: 'Ignore the rows left' }).click();
+            await expect
+                .element(page.getByRole('radio', { name: 'Ignore this row' }))
+                .toBeChecked();
+
+            await correct.click();
+            await expect.poll(() => sent).toHaveLength(2);
+            again.resolve(answerWith([ignored]));
+
+            await expect.element(tab('0 To settle')).toBeVisible();
+            await expect.element(correct).toBeChecked();
+            await expect.element(importRows).toBeDisabled();
+        });
+
+        it('is ignored after all with the rows left', async () => {
+            const sent = answerRequests(
+                answerWith([vintage]),
+                answerWith([{ ...vintage, open: false }]),
+                answerWith([ignored])
+            );
+            await review();
+            await page.getByRole('radio', { name: 'Leave blank' }).click();
+            await expect.element(importRows).toBeEnabled();
+            await correct.click();
+
+            await dialog.getByRole('button', { name: 'Ignore the rows left' }).click();
+
+            await expect.poll(() => sent).toHaveLength(3);
+            await expect.element(importRows).toBeEnabled();
+            await expect
+                .element(page.getByRole('radio', { name: 'Ignore this row' }))
+                .toBeChecked();
+            expect(asked(sent)[2].choices).toEqual({ '*': { action: 'ignore' } });
+        });
+    });
+
+    it('stays on what is to settle when the answer of an earlier import is changed meanwhile', async () => {
+        const again = Promise.withResolvers<Response>();
+        const suggestion = { action: 'set', value: '2021' } as const;
+        const sent = answerRequests(answerWith([{ ...vintage, suggestion }]), again.promise);
+        await review();
+        await expect.poll(() => sent).toHaveLength(2);
+
+        const correction = page.getByRole('textbox', { name: 'Correct the value' });
+        await correction.fill('');
+        await userEvent.keyboard('{Tab}');
+        again.resolve(answerWith([{ ...vintage, open: false, answer: suggestion }]));
+
+        await expect.element(tab('0 To settle')).toHaveAttribute('aria-selected', 'true');
+        await expect.element(dialog).toMatchTextContent('1 problem left to settle');
+        await expect.element(importRows).toBeDisabled();
+        await expect.element(correction).toHaveValue('');
+    });
+
+    it('does not suggest again the answer of an earlier import once it is taken back', async () => {
+        const suggestion = { action: 'wine', wine: { id: 'old' } } as const;
+        const wine: CsvIssueDTO = { ...vintage, kind: 'wine', value: 'Clos', suggestion };
+        const wineReport = (open: boolean) => {
+            const report = reportOf([{ ...wine, open }]);
+            const old = { wine: { id: 'old' }, name: 'Old wine', producer: null } as const;
+            report.review!.wines = [
+                {
+                    ...old,
+                    appellation: null,
+                    region: null,
+                    classification: null,
+                    type: null,
+                    color: null,
+                    rating: null,
+                    grapeVarieties: [],
+                    description: null
+                }
+            ];
+            return Response.json(report);
+        };
+        const again = Promise.withResolvers<Response>();
+        const sent = answerRequests(wineReport(true), wineReport(false), again.promise);
+        await review();
+        await expect.element(importRows).toBeEnabled();
+        const another = page.getByRole('radio', { name: 'Another wine' });
+        await expect.element(another).toBeChecked();
+
+        await page.getByRole('radio', { name: 'Ignore this row' }).click();
+        await expect.poll(() => sent).toHaveLength(3);
+        await another.click();
+        again.resolve(wineReport(true));
+
+        await expect.element(tab('1 To settle')).toBeVisible();
+        await expect.element(another).toBeChecked();
+        await expect.element(importRows).toBeDisabled();
+        expect(sent).toHaveLength(3);
     });
 });

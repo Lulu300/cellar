@@ -690,6 +690,7 @@
   "admin.csv_review_ignored": "Ignorées",
   "admin.csv_review_settled": "Réglé",
   "admin.csv_review_checking": "Vérification…",
+  "admin.csv_review_not_checked": "Les fichiers n’ont pas pu être vérifiés.",
   "admin.csv_review_no_row": "Aucune ligne.",
   "admin.csv_review_open_count": "{count, plural, one {# problème reste à régler} other {# problèmes restent à régler}}",
   "admin.csv_review_all_settled": "Toutes les lignes sont réglées : rien n’est écrit avant « Importer ».",

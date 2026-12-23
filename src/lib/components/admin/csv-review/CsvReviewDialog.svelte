@@ -38,19 +38,23 @@
         const started = new CsvReview(request);
         review = started;
         part = 'settle';
-        void started.check().then(() => {
-            if (started.closed) return;
-            // A file with nothing to settle opens on what is ready, unless answers of earlier
-            // imports were pre-filled: they are shown before they can be imported.
-            if (!started.report?.review?.open && started.suggested.size === 0) part = 'ready';
-        });
+        void check(started);
         return () => started.dispose();
     });
+
+    async function check(started: CsvReview) {
+        const first = !started.report;
+        await started.check();
+        if (!first || !started.report) return;
+        // A file with nothing to settle opens on what is ready, unless answers of earlier
+        // imports were pre-filled: they are shown before they can be imported.
+        if (!started.report.review?.issues.length) part = 'ready';
+    }
 
     const report = $derived(review?.report);
     const reviewed = $derived(report?.review);
     const results = $derived(report?.results ?? []);
-    const openIssues = $derived(reviewed?.issues.filter((issue) => issue.open) ?? []);
+    const openIssues = $derived(review?.issues.filter((issue) => issue.open) ?? []);
     const summary = $derived(report?.summary);
     const titleOf = (result: CsvImportDTO['results'][number]) =>
         result.table ? `${CSV_TABLE_TEXTS[result.table].label()} (${result.file})` : result.file;
@@ -159,13 +163,22 @@
             role="tabpanel"
             aria-labelledby="{uid}-tab-{part}"
             aria-busy={review?.checking}
+            inert={review?.importing}
             class="space-y-3 py-2"
         >
+            {#if review?.checkFailed}
+                <p class="text-sm">{m['admin.csv_review_not_checked']()}</p>
+                <Button size="sm" variant="outline" onclick={() => review && check(review)}>
+                    {m['common.retry']()}
+                </Button>
+            {/if}
             {#if !report}
-                <p class="flex items-center gap-2 text-sm text-muted-foreground">
-                    <LoaderCircle class="h-4 w-4 animate-spin" />
-                    {m['admin.csv_review_checking']()}
-                </p>
+                {#if !review?.checkFailed}
+                    <p class="flex items-center gap-2 text-sm text-muted-foreground">
+                        <LoaderCircle class="h-4 w-4 animate-spin" />
+                        {m['admin.csv_review_checking']()}
+                    </p>
+                {/if}
             {:else if part === 'settle'}
                 {#if openIssues.length > 0}
                     <Button
@@ -176,13 +189,14 @@
                         {m['admin.csv_review_ignore_others']()}
                     </Button>
                 {/if}
-                {#each reviewed?.issues ?? [] as issue (issue.key)}
+                {#each review!.issues as issue (issue.key)}
                     <CsvIssueCard
                         {issue}
                         review={reviewed!}
-                        answer={review!.answers[issue.key] ?? issue.answer}
+                        answer={review!.answerTo(issue)}
                         suggested={review!.suggested.has(issue.key)}
-                        onAnswer={(answer) => review!.answer(issue.key, answer)}
+                        onAnswer={(answer) =>
+                            answer ? review!.answer(issue.key, answer) : review!.wait(issue.key)}
                     />
                 {:else}
                     <p class="text-sm text-muted-foreground">{m['admin.csv_review_no_row']()}</p>

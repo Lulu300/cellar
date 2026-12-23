@@ -690,6 +690,7 @@
   "admin.csv_review_ignored": "Ignored",
   "admin.csv_review_settled": "Settled",
   "admin.csv_review_checking": "Checking…",
+  "admin.csv_review_not_checked": "The files could not be checked.",
   "admin.csv_review_no_row": "No row.",
   "admin.csv_review_open_count": "{count, plural, one {# problem left to settle} other {# problems left to settle}}",
   "admin.csv_review_all_settled": "Every row is settled: nothing is written before you click Import.",

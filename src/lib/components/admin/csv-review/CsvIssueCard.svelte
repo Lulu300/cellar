@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { Snippet } from 'svelte';
+    import { untrack, type Snippet } from 'svelte';
     import { CircleCheck, CircleAlert, History } from '@lucide/svelte';
     import { Badge } from '#lib/components/ui/badge/index.js';
     import { Button } from '#lib/components/ui/button/index.js';
@@ -56,17 +56,23 @@
     const sameWine = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
 
     // A choice that needs a value, such as a name to create, is shown before it is complete: the
-    // answer is sent once it is.
+    // answer is sent once it is, and the one given before is taken back meanwhile.
     let picked = $state<Mode | undefined>();
     const mode = $derived(picked ?? modeOf(answer));
-    let createName = $state('');
-    let createParent = $state('');
-    let correction = $state('');
+    let createName = $state(untrack(() => issue.value ?? ''));
+    let createParent = $state(untrack(() => issue.parent ?? ''));
+    let correction = $state(untrack(() => issue.value ?? ''));
+    // Only an answer replaces what is typed, not a new check of the files. It may come from
+    // elsewhere, such as "Ignore the rows left", and ends a choice not complete.
     $effect.pre(() => {
-        createName = answer?.action === 'create' ? answer.value : (issue.value ?? '');
-        createParent = answer?.action === 'create' ? (answer.parent ?? '') : (issue.parent ?? '');
-        correction =
-            answer?.action === 'set' && issue.kind === 'cell' ? answer.value : (issue.value ?? '');
+        if (!answer) return;
+        picked = undefined;
+        if (answer.action === 'create') {
+            createName = answer.value;
+            createParent = answer.parent ?? '';
+        } else if (answer.action === 'set' && answer.value) {
+            correction = answer.value;
+        }
     });
 
     /** A name of the list with that of its parent, as an option of a list with search. */
@@ -94,14 +100,21 @@
     );
 
     function choose(next: Mode) {
-        picked = next;
         if (next === 'ignore') send({ action: 'ignore' });
         else if (next === 'blank') send({ action: 'set', value: '' });
         else if (next === 'create') sendCreate();
         // The text of the file is not valid: a correction is sent once it is typed.
+        else if (next === 'correct' && correction !== (issue.value ?? '')) sendCorrection();
+        else waitForValue(next);
     }
 
-    function send(next: CsvAnswer | undefined) {
+    /** Shows the choice `next`, whose value is missing: its rows are to settle until it is given. */
+    function waitForValue(next: Mode) {
+        picked = next;
+        if (answer) onAnswer(undefined);
+    }
+
+    function send(next: CsvAnswer) {
         picked = undefined;
         onAnswer(next);
     }
@@ -112,19 +125,21 @@
     }
 
     function useOption(id: string) {
-        if (!id) return;
+        if (!id) return waitForValue('use');
         const [value, parent] = JSON.parse(id) as [string, string | null];
         send({ action: 'set', value, ...(parent !== null && { parent }) });
     }
 
     function sendCreate() {
         const value = createName.trim();
-        if (!value || (issue.parentTarget && !createParent)) return;
+        if (!value || (issue.parentTarget && !createParent)) return waitForValue('create');
         send({ action: 'create', value, ...(issue.parentTarget && { parent: createParent }) });
     }
 
     function sendCorrection() {
-        send({ action: 'set', value: correction.trim() });
+        const value = correction.trim();
+        if (!value) return waitForValue('correct');
+        send({ action: 'set', value });
     }
 
     const name = `${uid}-choice`;
@@ -286,7 +301,10 @@
                         autoFocus={false}
                         bind:value={
                             () => otherWine,
-                            (id) => id && send({ action: 'wine', wine: JSON.parse(id) })
+                            (id) =>
+                                id
+                                    ? send({ action: 'wine', wine: JSON.parse(id) })
+                                    : waitForValue('other-wine')
                         }
                     />
                 {/snippet}

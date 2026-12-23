@@ -132,6 +132,30 @@ describe('WineDefinitionForm for a new wine', () => {
         });
     });
 
+    // BUG-59: Enter presses the first submit button of the form, "Save & add bottle".
+    it.fails('is saved by Enter as by its main button', async () => {
+        const { onSaved } = await showForm();
+        await fillRequired();
+        answerRequests(actionSuccess({ definition }));
+
+        await name.click();
+        await userEvent.keyboard('{Enter}');
+
+        await expect.poll(() => onSaved).toHaveBeenCalledOnce();
+        expect(onSaved).toHaveBeenCalledWith(definition, false, true);
+    });
+
+    it('goes on with its first bottle by Enter too, when that is its only button', async () => {
+        const { onSaved } = await showForm({ firstBottle: true });
+        await fillRequired();
+        answerRequests(actionSuccess({ definition }));
+
+        await name.click();
+        await userEvent.keyboard('{Enter}');
+
+        await expect.poll(() => onSaved.mock.calls).toEqual([[definition, true, true]]);
+    });
+
     it('sends nothing without the required fields, and names each one', async () => {
         const { later } = await showForm();
 

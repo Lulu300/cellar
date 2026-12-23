@@ -154,6 +154,20 @@ describe('WineBottleForm for new bottles', () => {
         });
     });
 
+    // BUG-59: Enter presses the first submit button of the form, "Save & add another".
+    it.fails('is saved by Enter as by its main button', async () => {
+        const { later, onSaved } = await showForm();
+        await fillRequired();
+        answerRequests(actionSuccess({ bottles: [] }));
+
+        await quantity.click();
+        await userEvent.keyboard('{Enter}');
+
+        await expect.poll(later).toHaveLength(2);
+        await expect.poll(() => onSaved).toHaveBeenCalledOnce();
+        expect(onSaved).toHaveBeenCalledWith([], false, true);
+    });
+
     it('keeps what was typed when the server refuses it or is lost, to save again', async () => {
         const { onSaved } = await showForm();
         await fillRequired();

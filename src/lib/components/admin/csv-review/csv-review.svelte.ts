@@ -26,6 +26,8 @@ export class CsvReview {
     importing = $state(false);
     imported = $state(false);
     error = $state<string | null>(null);
+    /** Whether its dialog has closed, or shows another review: it may still be importing. */
+    closed = false;
     private timer: ReturnType<typeof setTimeout> | undefined;
     /** The number of the latest check sent: an older one that answers late is dropped. */
     private latest = 0;
@@ -115,6 +117,7 @@ export class CsvReview {
     }
 
     dispose(): void {
+        this.closed = true;
         clearTimeout(this.timer);
         this.latest++;
     }

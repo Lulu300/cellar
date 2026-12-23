@@ -1089,6 +1089,8 @@
   "toast.export_too_large": "This export is larger than an import from this page accepts (2 GiB uncompressed, 10,000 files): it cannot be imported. A backup can still be restored by hand.",
   "toast.failed_to_create_full_export": "Failed to create full export: {error}",
   "toast.csv_export_completed": "CSV export done: {count, plural, one {# record} other {# records}} exported in {files, plural, one {# file} other {# files}}.",
+  "toast.failed_to_import_csv": "Failed to import the CSV files: {error}",
+  "toast.csv_import_to_settle": "Nothing was imported from the CSV files: some rows are still to settle. Import the files again to settle them.",
   "toast.invalid_csv_files": "Only CSV files are supported: {files}",
   "toast.invalid_backup_file": "Invalid file type. Please upload a .zip backup file.",
   "toast.database_restored": "Database restored.",

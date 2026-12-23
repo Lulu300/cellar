@@ -8,6 +8,7 @@
     import { m } from '#lib/paraglide/messages.js';
     import { CSV_OTHERS_KEY, csvRowKey } from '#lib/shared/csv-import.js';
     import type { CsvImportDTO } from '#lib/shared/dto.js';
+    import { toasts } from '#lib/stores/toast.svelte.js';
     import { saveBlob } from '#lib/utils/download.js';
     import { skipReasonText } from '#lib/utils/import-problems.js';
     import CsvIssueCard from './CsvIssueCard.svelte';
@@ -38,6 +39,7 @@
         review = started;
         part = 'settle';
         void started.check().then(() => {
+            if (started.closed) return;
             // A file with nothing to settle opens on what is ready, unless answers of earlier
             // imports were pre-filled: they are shown before they can be imported.
             if (!started.report?.review?.open && started.suggested.size === 0) part = 'ready';
@@ -78,14 +80,28 @@
     ]);
 
     async function importFiles() {
-        if (!review) return;
-        if (await review.import()) {
-            // The rows ignored are where they can be downloaded.
-            part = review.report?.summary.totalIgnored ? 'ignored' : 'ready';
-            await onImported();
-        } else {
-            part = 'settle';
+        const started = review;
+        if (!started) return;
+        const imported = await started.import();
+        if (started.closed) tellResult(started);
+        // The rows ignored are where they can be downloaded.
+        else if (imported) part = started.report?.summary.totalIgnored ? 'ignored' : 'ready';
+        else part = 'settle';
+        if (imported) await onImported();
+    }
+
+    /** Says what became of an import whose review was closed before it ended. */
+    function tellResult({ imported, report, error }: CsvReview) {
+        if (imported) {
+            const count = report?.summary.totalImported ?? 0;
+            toasts.add(m['toast.json_import_completed']({ count }), 'success', 8000);
+            return;
         }
+        // Import waits for every problem to be settled: only its refusal can report one left.
+        const message = report?.review?.open
+            ? m['toast.csv_import_to_settle']()
+            : m['toast.failed_to_import_csv']({ error: error ?? '' });
+        toasts.add(message, 'error', 10000);
     }
 
     function download(result: CsvImportDTO['results'][number]) {

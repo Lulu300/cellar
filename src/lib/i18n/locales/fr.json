@@ -1089,6 +1089,8 @@
   "toast.export_too_large": "Cet export dépasse ce qu’un import depuis cette page accepte (2 Gio décompressés, 10 000 fichiers) : il ne pourra pas être importé. Une sauvegarde peut toujours être restaurée à la main.",
   "toast.failed_to_create_full_export": "Échec de la création de l’export complet : {error}",
   "toast.csv_export_completed": "Export CSV terminé : {count, plural, one {# enregistrement exporté} other {# enregistrements exportés}} dans {files, plural, one {# fichier} other {# fichiers}}.",
+  "toast.failed_to_import_csv": "Échec de l’import des fichiers CSV : {error}",
+  "toast.csv_import_to_settle": "Rien n’a été importé des fichiers CSV : des lignes restent à régler. Importez de nouveau les fichiers pour les régler.",
   "toast.invalid_csv_files": "Seuls les fichiers CSV sont acceptés : {files}",
   "toast.invalid_backup_file": "Type de fichier non valide : choisissez une sauvegarde .zip.",
   "toast.database_restored": "Base de données restaurée.",

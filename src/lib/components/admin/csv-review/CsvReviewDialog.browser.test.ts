@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { csvRowKey } from '#lib/shared/csv-import.js';
 import type { CsvImportDTO, CsvIssueDTO } from '#lib/shared/dto.js';
-import { show } from '../../../../test/browser/render.svelte';
+import { toasts } from '#lib/stores/toast.svelte.js';
+import { removeShown, show, toast } from '../../../../test/browser/render.svelte';
 import { answerRequests, apiRefusal, downloads } from '../../../../test/browser/requests';
 import CsvReviewDialog from './CsvReviewDialog.svelte';
 
@@ -251,6 +252,106 @@ describe('CsvReviewDialog', () => {
         await expect.element(importRows).toBeEnabled();
     });
 
+    describe('closed while it imports', () => {
+        const cancel = dialog.getByRole('button', { name: 'Cancel' });
+        /** Closes the review once it has sent the import, which answers when the test says so. */
+        async function closeWhileImporting(
+            close: () => Promise<unknown> = () => cancel.click(),
+            ...next: Response[]
+        ) {
+            const answer = Promise.withResolvers<Response>();
+            answerRequests(answerWith(), answer.promise, ...next);
+            const shown = await review();
+            await importRows.click();
+            await close();
+            await expect.element(dialog).not.toBeInTheDocument();
+            expect(shown.onImported).not.toHaveBeenCalled();
+            return { ...shown, answer };
+        }
+
+        it.each<[string, () => Promise<unknown>]>([
+            ['Cancel', () => cancel.click()],
+            ['the cross', () => dialog.getByRole('button', { name: 'Close' }).click()],
+            ['Escape', () => userEvent.keyboard('{Escape}')]
+        ])('with %s, says what was imported and reloads the page', async (_way, close) => {
+            const { onImported, answer } = await closeWhileImporting(close);
+
+            answer.resolve(importedWith());
+
+            await expect.element(toast('Import done: 2 records imported.')).toBeVisible();
+            expect(onImported).toHaveBeenCalledOnce();
+            await expect.element(done).not.toBeInTheDocument();
+        });
+
+        it('says so once the page is left too', async () => {
+            const { onImported, answer } = await closeWhileImporting(removeShown);
+
+            answer.resolve(importedWith());
+
+            await expect.poll(() => onImported).toHaveBeenCalledOnce();
+            expect(toasts.items).toMatchObject([{ message: 'Import done: 2 records imported.' }]);
+        });
+
+        it('says why nothing was imported', async () => {
+            const { onImported, answer } = await closeWhileImporting();
+
+            answer.resolve(
+                apiRefusal(422, 'import_row_refused', { file: 'wineBottles.csv', row: 3 })
+            );
+
+            await expect
+                .element(toast(/Failed to import the CSV files: .* row 3 of wineBottles.csv/))
+                .toBeVisible();
+            expect(onImported).not.toHaveBeenCalled();
+        });
+
+        it('says that rows are left to settle, and to import again', async () => {
+            const { onImported, answer } = await closeWhileImporting();
+            const left = { ...reportOf([vintage]), success: false, dryRun: false };
+
+            answer.resolve(apiRefusal(409, 'rows_to_settle', left));
+
+            await expect
+                .element(toast(/some rows are still to settle. Import the files again/))
+                .toBeVisible();
+            expect(onImported).not.toHaveBeenCalled();
+        });
+
+        it('leaves the review opened since as it is', async () => {
+            const { onImported, props, answer } = await closeWhileImporting(
+                undefined,
+                answerWith([vintage])
+            );
+            props.open = true;
+            await expect.element(dialog).toMatchTextContent('1 problem left to settle');
+
+            answer.resolve(importedWith());
+
+            await expect.element(toast('Import done: 2 records imported.')).toBeVisible();
+            expect(onImported).toHaveBeenCalledOnce();
+            await expect.element(tab(/To settle/)).toHaveAttribute('aria-selected', 'true');
+            await expect.element(dialog).toMatchTextContent('1 problem left to settle');
+            expect(props.open).toBe(true);
+        });
+    });
+
+    it('leaves the review as it is when the check of one closed before it ends', async () => {
+        const late = Promise.withResolvers<Response>();
+        const lateAnswer = answerWith();
+        const read = vi.spyOn(lateAnswer, 'json');
+        answerRequests(late.promise, answerWith([vintage]));
+        const { props } = await review();
+
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        props.open = true;
+        await expect.element(dialog).toMatchTextContent('1 problem left to settle');
+        late.resolve(lateAnswer);
+        await expect.poll(() => read).toHaveResolved();
+
+        await expect.element(tab(/To settle/)).toHaveAttribute('aria-selected', 'true');
+    });
+
     it('counts the problems that it does not list', async () => {
         answerRequests(answerWith([vintage], {}, 3));
         await review();
@@ -312,12 +413,12 @@ describe('CsvReviewDialog', () => {
         try {
             await ignore.click();
             await dialog.getByRole('button', { name: 'Cancel' }).click();
+            await expect.element(dialog).not.toBeInTheDocument();
             vi.runAllTimers();
         } finally {
             vi.useRealTimers();
         }
 
-        await expect.element(dialog).not.toBeInTheDocument();
         expect(props.open).toBe(false);
         expect(sent).toHaveLength(1);
         expect(onImported).not.toHaveBeenCalled();

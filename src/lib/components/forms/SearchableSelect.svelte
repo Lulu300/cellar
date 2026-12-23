@@ -52,8 +52,9 @@
     // whole field, which says it.
     const newItemMissing = $derived(!newItemName.trim() && !disabled);
     // The last creation asked for, until its item comes: whether it runs or was refused, and whether
-    // its item will be chosen. It no longer will once the user did something else in this list, which
-    // keeps their last choice. Leaving the field is not something else.
+    // it is still wanted, so that its item is chosen or its name kept. It no longer is once the user
+    // did something else in this list, which keeps their last choice. Leaving the field is not
+    // something else.
     let creation = $state<{
         name: string;
         create: typeof onCreate;
@@ -316,11 +317,12 @@
     }
 
     // Leaving the field, with Tab or a click elsewhere, closes the list and puts back the name of
-    // the chosen value, or nothing if none was chosen. A click on the list does not blur the
+    // the chosen value, or nothing if none was chosen. The name being created, or that
+    // the server refused, stays to be corrected or sent again. A click on the list does not blur the
     // field, as the list keeps the focus away from itself.
     function handleBlur() {
         close();
-        searchTerm = displayValue;
+        if (!creation?.wanted) searchTerm = displayValue;
     }
 
     // Fixed to the input so that a dialog or a scrolling parent does not clip the list.

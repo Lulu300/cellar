@@ -257,6 +257,45 @@ describe('the creation of a name in a SearchableSelect', () => {
         await expect.poll(() => props.value).toBe('new');
     });
 
+    // BUG-60: leaving the field forgot the name before the answer.
+    it('keeps the name refused after the field was left, to send it again', async () => {
+        const { onCreate, props } = await showCreating();
+        const refused = Promise.withResolvers<Option>();
+        onCreate.mockReturnValueOnce(refused.promise);
+        onCreate.mockResolvedValueOnce({ id: 'new', name: 'Mas Neuf' });
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await userEvent.tab();
+        await expect.element(field).not.toHaveFocus();
+        await expect.element(field).toHaveValue('Mas Neuf');
+        refused.reject(new Error('refused'));
+        await new Promise(requestAnimationFrame);
+        await expect.element(field).toHaveValue('Mas Neuf');
+        expect(props.value).toBe('');
+        await field.click();
+        await userEvent.tab();
+        await expect.element(field).toHaveValue('Mas Neuf');
+        await field.click();
+        await userEvent.keyboard('{Enter}');
+
+        await expect.poll(() => props.value).toBe('new');
+        expect(onCreate.mock.calls).toEqual([['Mas Neuf'], ['Mas Neuf']]);
+    });
+
+    it('forgets a refused name once another text is typed', async () => {
+        const { onCreate } = await showCreating();
+        onCreate.mockRejectedValueOnce(new Error('refused'));
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await expect.poll(() => onCreate).toHaveBeenCalledOnce();
+        await userEvent.keyboard('x');
+        await userEvent.tab();
+
+        await expect.element(field).toHaveValue('');
+    });
+
     it('asks for the name of a new item in its own field, and goes back to the search', async () => {
         const { onCreate, props } = await showCreating();
         const created = Promise.withResolvers<Option>();

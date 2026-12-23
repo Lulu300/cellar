@@ -103,28 +103,49 @@ describe('ProducerForm', () => {
         });
     });
 
-    // BUG-27: the region gives its country back at once. The timeouts only shorten the failure.
-    it.fails(
-        'BUG-27: keeps another country chosen, and clears the region that is not in it',
-        async () => {
-            await showForm(estate);
+    // BUG-27: the region gave its country back at once.
+    it('keeps another country chosen, and clears the region that is not in it', async () => {
+        await showForm(estate);
+        const sent = answerRequests(actionSuccess({ producer: estate }));
 
-            await country.fill('Italy');
-            await userEvent.keyboard('{Enter}');
+        await country.fill('Italy');
+        await userEvent.keyboard('{Enter}');
 
-            await expect.element(country, { timeout: 500 }).toHaveValue('Italy');
-            await expect.element(region, { timeout: 500 }).toHaveValue('');
-        }
-    );
+        await expect.element(country).toHaveValue('Italy');
+        await expect.element(region).toHaveValue('');
+        await save.click();
+        await expect.poll(() => sent).toHaveLength(1);
+        expect(Object.fromEntries(sent[0].body as URLSearchParams)).toMatchObject({
+            countryId: 'italy',
+            regionId: ''
+        });
+    });
 
-    it.fails('BUG-27: clears the region with its country', async () => {
+    it('clears the region with its country', async () => {
         await showForm(estate);
 
         await country.click();
         await page.getByRole('option', { name: 'Clear selection' }).click();
 
-        await expect.element(country, { timeout: 500 }).toHaveValue('');
-        await expect.element(region, { timeout: 500 }).toHaveValue('');
+        await expect.element(country).toHaveValue('');
+        await expect.element(region).toHaveValue('');
+    });
+
+    it('keeps the region when its own country is chosen again in the list', async () => {
+        await showForm(estate);
+
+        await country.click();
+        await page.getByRole('option', { name: 'France' }).click();
+
+        await expect.element(page.getByRole('option')).toHaveLength(0);
+        await expect.element(region).toHaveValue('Bordeaux');
+    });
+
+    it('starts from the country of the region, which may have moved to another one', async () => {
+        await showForm({ ...estate!, countryId: 'italy' });
+
+        await expect.element(country).toHaveValue('France');
+        await expect.element(region).toHaveValue('Bordeaux');
     });
 
     it('offers the regions of the country chosen', async () => {

@@ -38,22 +38,31 @@
     const initial = untrack(() => producer);
     const references: ReferencesDTO = $derived(page.data.references);
 
-    let countryId = $state(initial?.countryId ?? '');
-    let regionId = $state(initial?.regionId ?? '');
+    const countryOf = (region: string) =>
+        references.regions.find(({ id }) => id === region)?.countryId;
 
-    // The regions of the country chosen; a region chosen first gives its country.
+    let regionId = $state(initial?.regionId ?? '');
+    // That of the region first, which may have moved to another country since
+    let countryId = $state(untrack(() => countryOf(regionId)) ?? initial?.countryId ?? '');
+
+    // The regions of the country chosen
     const regions = $derived(
         countryId
             ? references.regions.filter((region) => region.countryId === countryId)
             : references.regions
     );
-    $effect(() => {
-        const region = references.regions.find((region) => region.id === regionId);
-        if (region && region.countryId !== countryId) countryId = region.countryId;
-    });
-    $effect(() => {
-        if (regionId && !regions.some((region) => region.id === regionId)) regionId = '';
-    });
+
+    /** Clears the region that is not in the country chosen. */
+    function chooseCountry(id: string) {
+        countryId = id;
+        if (countryOf(regionId) !== id) regionId = '';
+    }
+
+    /** A region chosen first gives its country. */
+    function chooseRegion(id: string) {
+        regionId = id;
+        countryId = countryOf(id) ?? countryId;
+    }
 
     const image = new FormImage(
         initial?.imageId,
@@ -100,7 +109,7 @@
         <FormField label={m['common.country']()} error={errors.countryId}>
             <SearchableSelect
                 name="countryId"
-                bind:value={countryId}
+                bind:value={() => countryId, chooseCountry}
                 options={references.countries}
                 placeholder={m['placeholders.search_countries']()}
                 valueField="id"
@@ -109,7 +118,7 @@
         <FormField label={m['common.region']()} error={errors.regionId}>
             <SearchableSelect
                 name="regionId"
-                bind:value={regionId}
+                bind:value={() => regionId, chooseRegion}
                 options={regions}
                 placeholder={m['placeholders.search_regions']()}
                 valueField="id"

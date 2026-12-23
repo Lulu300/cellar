@@ -87,8 +87,7 @@ describe('LoginDialog, before any access code is set', () => {
         ]);
     });
 
-    // BUG-37
-    it.fails('does not call the token wrong when Cellar is opened at another address', async () => {
+    it('does not call the token wrong when Cellar is opened at another address', async () => {
         await open();
         answerRequests(apiRefusal(403, 'cross_site_request'));
 
@@ -97,8 +96,7 @@ describe('LoginDialog, before any access code is set', () => {
         await setupToken.fill('TEST-TEST-TEST');
         await save.click();
 
-        await expect.element(error).toBeVisible();
-        expect(error.element().textContent).toMatch(/came from another site/);
+        await expect.element(error).toMatchTextContent(/came from another site/);
         await expect.element(code).toHaveValue('a-code');
         await expect.element(setupToken).toHaveValue('TEST-TEST-TEST');
     });
@@ -281,16 +279,14 @@ describe('LoginDialog', () => {
         expect(auth.isAuthenticated).toBe(true);
     });
 
-    // BUG-37
-    it.fails('does not call the code wrong when Cellar is opened at another address', async () => {
+    it('does not call the code wrong when Cellar is opened at another address', async () => {
         await open();
         answerRequests(apiRefusal(403, 'cross_site_request'));
 
         await code.fill('a-code');
         await logIn.click();
 
-        await expect.element(error).toBeVisible();
-        expect(error.element().textContent).toMatch(/came from another site/);
+        await expect.element(error).toMatchTextContent(/came from another site/);
         await expect.element(code).toHaveValue('a-code');
     });
 });

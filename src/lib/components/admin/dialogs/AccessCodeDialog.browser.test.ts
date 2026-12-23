@@ -142,16 +142,16 @@ describe('AccessCodeDialog', () => {
         expect(dialog.getByText('Invalid access code').query()).toBeNull();
     });
 
-    // BUG-37
-    it.fails('does not call the code wrong when Cellar is opened at another address', async () => {
+    it('does not call the code wrong when Cellar is opened at another address', async () => {
         await open();
         answerRequests(apiRefusal(403, 'cross_site_request'));
 
         await fill('old-code', 'new-code');
         await change.click();
 
-        await expect.element(dialog.getByText(/Invalid|another site/)).toBeVisible();
-        expect(dialog.getByText(/another site/).query()).not.toBeNull();
+        await expect.element(dialog.getByText(/came from another site/)).toBeVisible();
+        await expect.element(currentCode).toHaveValue('old-code');
         await expect.element(newCode).toHaveValue('new-code');
+        await expect.element(confirmation).toHaveValue('new-code');
     });
 });

@@ -47,6 +47,8 @@ export function refusalMessage(error: unknown, wrong: string, failed: string): s
             return m['auth.restore_in_progress']();
         case 'access_code_already_set':
             return m['auth.access_code_already_set']();
+        case 'cross_site_request': // Cellar opened at another address than its ORIGIN
+            return m['errors.cross_site_request']();
         default:
             return failed;
     }

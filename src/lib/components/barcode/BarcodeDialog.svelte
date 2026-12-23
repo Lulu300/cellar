@@ -122,7 +122,9 @@
 
             <div class="flex flex-col items-center w-full">
                 <h3 class="text-sm font-medium mb-2">{m['barcode.qr_code']()}</h3>
-                <canvas bind:this={qrCanvas} width="300" height="300" class="max-w-full h-auto"
+                <!-- `!`: the drawing gives the canvas a height in px, which would stretch it on a
+                     narrow screen. -->
+                <canvas bind:this={qrCanvas} width="300" height="300" class="max-w-full h-auto!"
                 ></canvas>
                 <p class="text-xs mt-2 font-mono">{barcodeValue}</p>
                 <Button variant="outline" size="sm" class="mt-2" onclick={downloadQRCode}>

@@ -56,6 +56,19 @@ describe('BarcodeDialog', () => {
         await expect.element(download('Download QR code')).toBeEnabled();
     });
 
+    it.each([320, 360, 390, 1280])('keeps the QR code square at %i px', async (width) => {
+        await page.viewport(width, 740);
+        await showDialog('CEL0000042');
+        const canvas = document.querySelector('canvas')!;
+        // Set by the drawing
+        await expect.poll(() => canvas.style.width).toBe('300px');
+
+        const box = canvas.getBoundingClientRect();
+
+        expect(box.height).toBeCloseTo(box.width, 1);
+        expect(box.right).toBeLessThanOrEqual(width);
+    });
+
     it('tells the page that it was closed', async () => {
         const { props, onClose } = await showDialog('CEL0000042');
 

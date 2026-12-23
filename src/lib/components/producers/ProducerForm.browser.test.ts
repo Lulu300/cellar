@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { show, toast } from '../../../test/browser/render.svelte';
@@ -6,9 +7,24 @@ import { page as appPage } from '../../../test/browser/sveltekit.svelte';
 import ProducerForm from './ProducerForm.svelte';
 
 const name = page.getByRole('textbox', { name: 'Producer name *' });
+const country = page.getByRole('combobox', { name: 'Country' });
+const region = page.getByRole('combobox', { name: 'Region' });
 const save = page.getByRole('button', { name: 'Save' });
 
-async function showForm() {
+type Producer = ComponentProps<typeof ProducerForm>['producer'];
+
+const estate: Producer = {
+    id: 'estate',
+    name: 'Domaine du Test',
+    countryId: 'france',
+    regionId: 'bordeaux',
+    website: 'https://estate.example',
+    contact: '1 Test Street',
+    description: 'By the river',
+    imageId: 'photo'
+};
+
+async function showForm(producer: Producer = null) {
     const references = {
         ...appPage.data.references,
         countries: [
@@ -22,7 +38,12 @@ async function showForm() {
     };
     appPage.data = { ...appPage.data, references };
     const onSaved = vi.fn();
-    await show(ProducerForm, { producer: null, onSaved, onCancel: () => {} });
+    await show(ProducerForm, {
+        producer,
+        imageUrl: producer ? '/uploads/estate.jpg' : undefined,
+        onSaved,
+        onCancel: () => {}
+    });
     return onSaved;
 }
 
@@ -33,9 +54,9 @@ describe('ProducerForm', () => {
         const sent = answerRequests(actionSuccess({ producer }));
 
         await name.fill('Domaine du Test');
-        await page.getByRole('combobox', { name: 'Region' }).click();
+        await region.click();
         await userEvent.keyboard('pied{ArrowDown}{Enter}');
-        await expect.element(page.getByRole('combobox', { name: 'Country' })).toHaveValue('Italy');
+        await expect.element(country).toHaveValue('Italy');
         await save.click();
 
         await expect.poll(() => onSaved).toHaveBeenCalledWith(producer);
@@ -60,5 +81,90 @@ describe('ProducerForm', () => {
         await expect.element(name).toHaveValue('Domaine du Test');
         await expect.element(save).toBeEnabled();
         expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it('edits a producer from its values, and sends those left as they are too', async () => {
+        const onSaved = await showForm(estate);
+        const saved = { ...estate, name: 'Clos du Test' };
+        const pending = Promise.withResolvers<Response>();
+        const sent = answerRequests(pending.promise);
+
+        await expect.element(name).toHaveValue('Domaine du Test');
+        await name.fill('Clos du Test');
+        await save.click();
+        await expect.element(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+        pending.resolve(actionSuccess({ producer: saved }));
+
+        await expect.poll(() => onSaved).toHaveBeenCalledWith(saved);
+        expect(sent).toMatchObject([{ method: 'POST', url: '/producers?/updateProducer' }]);
+        expect(Object.fromEntries(sent[0].body as URLSearchParams)).toEqual({
+            ...estate,
+            name: 'Clos du Test'
+        });
+    });
+
+    // BUG-27: the region gives its country back at once. The timeouts only shorten the failure.
+    it.fails(
+        'BUG-27: keeps another country chosen, and clears the region that is not in it',
+        async () => {
+            await showForm(estate);
+
+            await country.fill('Italy');
+            await userEvent.keyboard('{Enter}');
+
+            await expect.element(country, { timeout: 500 }).toHaveValue('Italy');
+            await expect.element(region, { timeout: 500 }).toHaveValue('');
+        }
+    );
+
+    it.fails('BUG-27: clears the region with its country', async () => {
+        await showForm(estate);
+
+        await country.click();
+        await page.getByRole('option', { name: 'Clear selection' }).click();
+
+        await expect.element(country, { timeout: 500 }).toHaveValue('');
+        await expect.element(region, { timeout: 500 }).toHaveValue('');
+    });
+
+    it('offers the regions of the country chosen', async () => {
+        await showForm();
+
+        await country.fill('Italy');
+        await userEvent.keyboard('{Enter}');
+        await region.click();
+
+        await expect.element(page.getByRole('option')).toMatchTextContent('Piedmont');
+    });
+
+    it('sends nothing while a field is wrong, and forgets the error once it is changed', async () => {
+        await showForm();
+        const sent = answerRequests();
+        const website = page.getByRole('textbox', { name: 'Website' });
+
+        await name.fill('Domaine du Test');
+        await website.fill('estate');
+        await save.click();
+
+        await expect.element(website).toHaveFocus();
+        await expect.element(website).toHaveAttribute('aria-invalid', 'true');
+        await website.fill('https://estate.example');
+        await expect.element(website).not.toHaveAttribute('aria-invalid');
+        expect(sent).toEqual([]);
+    });
+
+    it('keeps what was typed when the network is lost, and saves again', async () => {
+        const onSaved = await showForm();
+        const producer = { id: 'saved', name: 'Domaine du Test', imageId: null };
+        answerRequests('lost', actionSuccess({ producer }));
+
+        await name.fill('Domaine du Test');
+        await save.click();
+        await expect.element(toast(/Something went wrong/)).toBeVisible();
+        await expect.element(name).toHaveValue('Domaine du Test');
+        expect(onSaved).not.toHaveBeenCalled();
+        await save.click();
+
+        await expect.poll(() => onSaved).toHaveBeenCalledWith(producer);
     });
 });

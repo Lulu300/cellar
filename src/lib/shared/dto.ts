@@ -20,7 +20,7 @@ import type {
 } from '#lib/server/features/backup/service.js';
 import type { BackupFile } from '#lib/server/features/backup/files.js';
 import type { createStoredToken } from '#lib/server/bearer-token.js';
-import type { getSingleTokenView } from '#lib/server/features/mcp/single-token.js';
+import type { createMcpToken, listMcpTokens } from '#lib/server/features/mcp/tokens.js';
 import type {
     BarcodeConflictInfo,
     getBarcodeSettings,
@@ -207,14 +207,17 @@ export type WipeDTO = Awaited<ReturnType<typeof wipeDatabase>>;
 /** POST /api/admin/export-csv: the files themselves, as nothing is written on the server. */
 export type CsvExportDTO = { success: true; message: string } & ReturnType<typeof exportCsvTables>;
 
-/** POST /api/admin/backup-token and /api/admin/mcp-token: the new token, shown this once. */
+/** POST /api/admin/backup-token: the new token, shown this once. */
 export type NewTokenDTO = { token: ReturnType<typeof createStoredToken> };
 
 /** GET /api/admin/backup-settings */
 export type BackupSettingsDTO = ReturnType<typeof getBackupSettingsView>;
 
-/** PUT /api/admin/mcp-token, and the page data of Admin › Settings */
-export type McpTokenDTO = ReturnType<typeof getSingleTokenView>;
+/** The page data of Admin › Settings: GET /api/admin/mcp-tokens gives its dates as strings. */
+export type McpTokenDTO = ReturnType<typeof listMcpTokens>[number];
+
+/** POST /api/admin/mcp-tokens: the token created, with its secret, shown this once. */
+export type NewMcpTokenDTO = Jsonified<ReturnType<typeof createMcpToken>>;
 
 /** GET /api/admin/barcode-settings */
 export type BarcodeSettingsDTO = ReturnType<typeof getBarcodeSettings>;

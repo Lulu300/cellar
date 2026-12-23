@@ -11,7 +11,7 @@ async function showSettings() {
         ...appPage.data,
         settings: { sessionTimeoutHours: 12 },
         barcodeSettings: { autoGeneration: true, prefix: 'CAVE', startNumber: 5 },
-        mcpToken: { hasToken: false, write: false }
+        mcpTokens: []
     };
     await show(Settings, { data, params: {} } as unknown as ComponentProps<typeof Settings>);
 }

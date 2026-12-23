@@ -35,7 +35,9 @@ export const iconButton = buttonVariants({
  */
 export async function refocus(target: () => HTMLElement | null | undefined): Promise<void> {
     await tick();
-    // A removed element may stay the active one until the browser next renders.
+    // A removed or disabled element may stay the active one until the browser next renders.
     const active = document.activeElement;
-    if (!active || active === document.body || !active.isConnected) target()?.focus();
+    if (!active || active === document.body || !active.isConnected || active.matches(':disabled')) {
+        target()?.focus();
+    }
 }

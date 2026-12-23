@@ -85,7 +85,7 @@
         </CardContent>
     </Card>
 
-    <McpTokenCard mcpToken={data.mcpToken} />
+    <McpTokenCard tokens={data.mcpTokens} />
 </div>
 
 <SessionTimeoutDialog bind:open={showSessionTimeout} hours={data.settings.sessionTimeoutHours} />

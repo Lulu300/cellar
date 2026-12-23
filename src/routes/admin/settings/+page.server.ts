@@ -1,5 +1,5 @@
 import { getBarcodeSettings } from '#lib/server/features/barcode/service.js';
-import { getSingleTokenView } from '#lib/server/features/mcp/single-token.js';
+import { listMcpTokens } from '#lib/server/features/mcp/tokens.js';
 import { getSettings } from '#lib/server/features/settings/service.js';
 import { redirectWithoutSession } from '#lib/server/session.js';
 import { ADMIN_SETTINGS } from '#lib/shared/dependencies.js';
@@ -12,6 +12,6 @@ export const load: PageServerLoad = ({ depends, locals }) => {
     return {
         settings: getSettings(),
         barcodeSettings: getBarcodeSettings(),
-        mcpToken: getSingleTokenView()
+        mcpTokens: listMcpTokens()
     };
 };

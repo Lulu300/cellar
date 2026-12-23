@@ -1,7 +1,20 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.js';
 import { addWine, logIn, logInAgain, openFromMenu } from './helpers.js';
 import { test } from './test.js';
+
+/** The status that /mcp answers to an assistant that sends `token`. */
+async function mcpStatus(page: Page, token: string) {
+    const response = await page.request.post('/mcp', {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json, text/event-stream',
+            'MCP-Protocol-Version': '2025-06-18'
+        },
+        data: { jsonrpc: '2.0', id: 1, method: 'tools/list' }
+    });
+    return response.status();
+}
 
 test('back up, wipe the cellar, then restore the backup from the list', async ({ page }) => {
     await logIn(page);
@@ -17,6 +30,40 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
     await barcodeSettings.getByRole('button', { name: 'Save' }).click();
     await expect(barcodeSettings).toBeHidden();
     await expect(page.getByText('Generated automatically, prefix E2E')).toBeVisible();
+
+    // A token for an assistant, from its dialog, then its rights, from the list.
+    await page.getByRole('button', { name: 'Create a token' }).click();
+    const newToken = page.getByRole('dialog', { name: 'Create a token' });
+    await expectAccessible(page);
+    await newToken.getByLabel('Token name').fill('Journey');
+    await newToken.getByRole('button', { name: 'Create a token' }).click();
+    await expect(newToken).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Copy' })).toBeFocused();
+    const token = (
+        await page
+            .locator('code')
+            .filter({ hasText: /^\s*[\w-]{43}\s*$/ })
+            .innerText()
+    ).trim();
+    const listed = page.getByRole('listitem').filter({ hasText: 'Journey' });
+    await expect(listed).toContainText('Read only');
+    await expect(listed).toContainText(`…${token.slice(-4)}`);
+    await expect(listed).toContainText('Never used');
+    await expectAccessible(page);
+    await page.getByRole('button', { name: 'Edit the token Journey' }).click();
+    const editToken = page.getByRole('dialog', { name: 'Edit the token' });
+    await editToken.getByLabel('Allow changes').check();
+    await expectAccessible(page);
+    await editToken.getByRole('button', { name: 'Save' }).click();
+    await expect(listed).toContainText('Read and write');
+    await expect(page.getByRole('button', { name: 'Edit the token Journey' })).toBeFocused();
+    expect(await mcpStatus(page, token)).toBe(200);
+    // Another one, revoked once the backup holds it.
+    const headers = { Origin: new URL(page.url()).origin };
+    const lost = await (
+        await page.request.post('/api/admin/mcp-tokens', { headers, data: { name: 'Lost phone' } })
+    ).json();
+    expect(await mcpStatus(page, lost.token)).toBe(200);
 
     await page.getByRole('link', { name: 'Backups' }).click();
     // The dialog of the automatic backups says why the server refuses a setting, and starts from
@@ -43,6 +90,9 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
     await backupDialog.getByRole('button', { name: 'Create backup' }).click();
     const backup = page.getByRole('listitem').filter({ hasText: 'e2e-journey' });
     await expect(backup).toBeVisible();
+    await expect(
+        await page.request.delete(`/api/admin/mcp-tokens/${lost.id}`, { headers })
+    ).toBeOK();
 
     // The kind filter of the list, chosen from the keyboard: the exports alone hide the backup.
     const manualList = page
@@ -201,4 +251,7 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
 
     await cellar.click();
     await expect(wine).toBeVisible();
+    // The assistants keep their access, but for the one revoked since the backup.
+    expect(await mcpStatus(page, token)).toBe(200);
+    expect(await mcpStatus(page, lost.token)).toBe(401);
 });

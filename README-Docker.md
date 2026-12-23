@@ -529,8 +529,9 @@ Restoring a backup from the admin page refuses one made by a newer version of Ce
 version older than a mandatory stop that this version passed: the message names the version to
 restore it with. A restore keeps what belongs to this installation rather than to the data: the
 access code, the automatic backup settings and the cron token, so that automatic backups go on as
-before, the MCP token and its write option, so that the assistant keeps its access, and for each barcode prefix the higher last number given, so that new labels never repeat
-a number printed since the backup. The upgrade actions of this installation stay too, and those of
+before, the MCP tokens with their names and rights, so that your assistants keep their access and a
+token revoked since the backup does not come back, and for each barcode prefix the higher last
+number given, so that new labels never repeat a number printed since the backup. The upgrade actions of this installation stay too, and those of
 the versions between the backup's and this one are added to them, marked "may already be done",
 since some concern the data, such as labels to print again: tick the ones you have already taken.
 
@@ -706,10 +707,19 @@ Each tool also declares the shape of its answer and answers it as structured dat
 text: an assistant that works by writing a small program against the tools (« Code Mode ») knows
 the fields of every answer in advance.
 
-1. In Cellar, open Admin › Settings › MCP access and create the token. Copy it: it is shown once.
-   It is read-only unless you allow changes there.
+1. In Cellar, open Admin › Settings › MCP access and create a token. Name it after the assistant
+   that will use it, such as « Claude on my phone », and choose whether it may change the cellar: it
+   is read-only otherwise. Copy the token: it is shown once.
 2. Give the assistant the address `http://<NAS-IP>:3005/mcp` (your `ORIGIN` followed by `/mcp`) and
    the header `Authorization: Bearer <token>`.
+
+Create one token per assistant, up to 20. The list shows the last characters of each one, what it
+may do and when it was last used (to the hour). You can rename a token or change its rights there
+without touching the assistant, whose next request follows them, and revoke one without cutting off
+the others.
+
+The token that you used before 1.15.0 keeps working with the same rights. It is listed as « MCP
+token », without its last characters, which Cellar never stored: rename it as you like.
 
 With Claude Code:
 

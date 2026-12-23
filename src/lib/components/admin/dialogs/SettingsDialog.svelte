@@ -14,6 +14,8 @@
         description,
         error,
         saving,
+        missing,
+        saveLabel = m['common.save'](),
         onSave,
         children
     }: {
@@ -24,9 +26,14 @@
         /** Why the server refused the settings. */
         error: string;
         saving: boolean;
+        /** What the form lacks: Save is greyed until then, and this line says why. */
+        missing?: string;
+        saveLabel?: string;
         onSave: () => void;
         children: Snippet;
     } = $props();
+
+    const missingId = $props.id();
 </script>
 
 <Dialog bind:open>
@@ -43,6 +50,9 @@
                     <div class="space-y-4" {@attach lockWhile(() => saving)}>
                         {@render children()}
                     </div>
+                    {#if missing}
+                        <p id={missingId} class="mt-4 text-xs text-muted-foreground">{missing}</p>
+                    {/if}
                 </div>
             </div>
         </div>
@@ -50,7 +60,13 @@
             <Button variant="outline" onclick={() => (open = false)}>
                 {m['common.cancel']()}
             </Button>
-            <Button onclick={onSave} disabled={saving}>{m['common.save']()}</Button>
+            <Button
+                onclick={onSave}
+                disabled={saving || !!missing}
+                aria-describedby={missing ? missingId : undefined}
+            >
+                {saveLabel}
+            </Button>
         {/snippet}
     </ScrollingDialogContent>
 </Dialog>

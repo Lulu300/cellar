@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectAccessible } from './accessibility.js';
 import { addWine, logIn, logInAgain, openFromMenu } from './helpers.js';
 
 test('back up, wipe the cellar, then restore the backup from the list', async ({ page }) => {
@@ -50,6 +51,7 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
     await kind.focus();
     await kind.press('Enter');
     await expect(page.getByRole('option', { name: 'All (1)' })).toHaveAttribute('data-highlighted');
+    await expectAccessible(page);
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('option', { name: 'Full export (0)' })).toHaveAttribute(
@@ -111,11 +113,13 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
     await typo.getByLabel('Take a value of the cellar').check();
     await typo.getByRole('button', { name: 'France', exact: true }).click();
     await expect(typo.getByText('Settled')).toBeVisible();
+    await expectAccessible(page);
     await review.getByRole('button', { name: 'Ignore the rows left' }).click();
     await expect(review.getByText(/Every row is settled/)).toBeVisible();
     await review.getByRole('button', { name: 'Import', exact: true }).click();
     const imported = page.getByRole('dialog', { name: 'Import finished' });
     await expect(imported.getByRole('tab', { name: /^1\s*Imported$/ })).toBeVisible();
+    await expectAccessible(page);
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         imported.getByRole('button', { name: 'Download the ignored rows' }).click()
@@ -161,6 +165,7 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
             .getByRole('dialog', { name: 'Access code required' })
             .getByText('Your session has expired. Please log in again.')
     ).toBeVisible();
+    await expectAccessible(page);
     await logInAgain(page);
     // The toasts of the wipe cover the pages of the menu for a few seconds, not the name of the
     // section, which opens its first page.
@@ -187,6 +192,8 @@ test('back up, wipe the cellar, then restore the backup from the list', async ({
     await page.goBack();
     await backup.getByRole('button', { name: 'Restore database from this backup' }).click();
     const restoreDialog = page.getByRole('dialog', { name: 'Database restore' });
+    await expect(restoreDialog).toBeVisible();
+    await expectAccessible(page);
     await restoreDialog.getByRole('button', { name: 'Restore database' }).click();
     await expect(restoreDialog).toBeHidden();
     await expect(page.getByText('Database restored.')).toBeVisible();

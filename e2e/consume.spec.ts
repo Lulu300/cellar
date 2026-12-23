@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectAccessible } from './accessibility.js';
 import { addWine, logIn, openFromMenu } from './helpers.js';
 
 test('consume a bottle with a note from the wine page, then find it in the history', async ({
@@ -45,15 +46,18 @@ test('consume a bottle with a note from the wine page, then find it in the histo
     const dialog = page.getByRole('dialog', { name: 'Change the status of 1 bottle' });
     await expect(dialog.getByLabel('Change status to:')).toHaveText('Consumed');
     await dialog.getByLabel('Notes (optional)').fill('Shared with friends');
+    await expectAccessible(page);
     await dialog.getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText('1 bottle in stock')).toBeVisible();
     await expect(page.getByText('Consumed bottles (1)')).toBeVisible();
+    await expectAccessible(page);
     expect(reloads).toEqual(['nodes 11', '/references']);
     await page.getByRole('button', { name: 'Edit wine' }).click();
     const wineDialog = page.getByRole('dialog', { name: 'Edit wine' });
     await wineDialog.getByPlaceholder('Search a producer').fill('Ailleurs');
     await expect(page.getByRole('option', { name: 'Domaine Ailleurs' })).toBeVisible();
+    await expectAccessible(page);
     await page.keyboard.press('Escape');
     await wineDialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(wineDialog).toBeHidden();
@@ -66,4 +70,5 @@ test('consume a bottle with a note from the wine page, then find it in the histo
         .filter({ hasText: 'Shared with friends' });
     await expect(consumed).toHaveCount(1);
     await expect(consumed.getByRole('cell', { name: 'Consumed', exact: true })).toBeVisible();
+    await expectAccessible(page);
 });

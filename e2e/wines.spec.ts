@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectAccessible } from './accessibility.js';
 import {
     addWine,
     addWineThenBottle,
@@ -96,6 +97,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(wish).toBeVisible();
     await expect(wish).toContainText('Seen at the wine fair');
     await expect(wish).toContainText('2 bottles to buy');
+    await expectAccessible(page);
     await expect(page.getByLabel('Wine name')).toBeFocused();
     // Without a wine in shortage, Purchases shows a dot, named by the number of wishes.
     await expect(
@@ -184,6 +186,8 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await page.keyboard.type('Ro');
     const options = page.getByRole('listbox').getByRole('option');
     await expect(options).toHaveCount(2);
+    // The list of a filter closes with a resize.
+    await expectAccessible(page, { phone: false });
     const presses = (await options.allTextContents()).indexOf('Rouge') + 1;
     for (let i = 0; i < presses; i++) await page.keyboard.press('ArrowDown');
     await expect(options.filter({ hasText: 'Rouge' })).toHaveAttribute('aria-selected', 'true');
@@ -217,6 +221,8 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     // Half a turn keeps the photo upright: both buttons turn it
     await preview.getByRole('button', { name: 'Rotate right' }).click();
     await preview.getByRole('button', { name: 'Rotate right' }).click();
+    await expect(preview.getByRole('button', { name: 'Use this photo' })).toBeEnabled();
+    await expectAccessible(page);
     await preview.getByRole('button', { name: 'Use this photo' }).click();
     await expect(preview).toBeHidden();
     const shown = page.getByRole('img', { name: 'Château Journey' });
@@ -277,6 +283,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(wine).toBeInViewport();
     await expect(wine).toHaveAttribute('aria-invalid', 'true');
     await expect(wine).toHaveAccessibleDescription(/Required/);
+    await expectAccessible(page);
 
     // Even when closed after entry, the invalid section must reopen and announce the error.
     await pick(wine, 'Château Cancelled');
@@ -396,6 +403,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Next', exact: true }).first().click();
     await expect(original).toBeVisible();
+    await expectAccessible(page);
     await page.getByRole('radio', { name: 'List', exact: true }).click();
     await expect.poll(() => query().get('view')).toBe('list');
     await expect.poll(() => query().get('page')).toBe('2');
@@ -436,6 +444,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(page.getByRole('link', { name: 'Château Cancelled', exact: true })).toHaveCount(0);
     await scan(labelCode);
     await expect(tagged.getByRole('checkbox')).toBeChecked();
+    await expectAccessible(page);
 
     // The list holds only the start of a long description: the forms load the whole wine, say so
     // when they cannot, and never save the text as the list cuts it.
@@ -459,6 +468,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await page.route(wordyData, (route) => route.abort(), { times: 1 });
     await editWine.click();
     await expect(page.getByText('This wine could not be loaded')).toBeVisible();
+    await expectAccessible(page);
     await expect(wineForm).toHaveCount(0);
 
     // Closing the dialog of a slow answer, or going elsewhere before it, opens no form later.
@@ -552,6 +562,8 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await page.keyboard.press('Escape');
     await expect(wineForm).toHaveCount(0);
     await page.getByRole('button', { name: 'More actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Duplicate wine' })).toBeVisible();
+    await expectAccessible(page);
     await page.getByRole('menuitem', { name: 'Duplicate wine' }).click();
     const copy = page.getByRole('dialog', { name: 'Duplicate wine' });
     await copy.getByLabel('Wine name').fill('Clos Bavard Copy');
@@ -597,6 +609,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await expect(bulk).toContainText('Château Journey');
     await expect(bulk).toContainText('Not found');
     await expect(bulk).toContainText('Already in the list');
+    await expectAccessible(page);
     await bulk.getByRole('button', { name: /^Take out of cellar/ }).click();
     await bulk.getByRole('button', { name: /^Take 1 bottle/ }).click();
     await expect(bulk).toBeHidden();
@@ -611,6 +624,7 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
     await page.route(journeyData, (route) => route.abort(), { times: 1 });
     await scan(barcode);
     await expect(page.getByRole('dialog').getByRole('alert')).toContainText('could not be loaded');
+    await expectAccessible(page);
     await page.keyboard.press('Escape');
 
     const release = Promise.withResolvers<void>();
@@ -635,6 +649,69 @@ test('log in, add a wine and two bottles from the wine list, and buy a wine of t
 
     await details.getByRole('button', { name: 'Château Cancelled', exact: true }).click();
     await expect(page).toHaveURL(`/wines/${emptyWine.definition.id}`);
+});
+
+// Runs after the journey above, on the same server, whose cellar it reads.
+test('check the accessibility of the pages that no other journey checks, with the wines of the first', async ({
+    page
+}) => {
+    await logIn(page);
+    const wines: {
+        definition: Record<'id' | 'name' | 'appellationId' | 'typeId' | 'colorId', string>;
+    }[] = await (await page.request.get('/api/wines')).json();
+    const definition = wines.find((wine) => wine.definition.name === 'Château Journey')?.definition;
+    if (!definition)
+        throw new Error('Run the whole file: this journey needs the wines of the first');
+    // The shortage page lists the wines under their target.
+    const { appellationId, typeId, colorId } = definition;
+    await expect(
+        await page.request.post('/api/definitions', {
+            headers: { Origin: new URL(page.url()).origin },
+            data: { name: 'Clos Short', appellationId, typeId, colorId, targetQuantity: 6 }
+        })
+    ).toBeOK();
+    await page.goto('/producers', { waitUntil: 'networkidle' });
+    const producer = page.getByRole('link', { name: 'Domaine du Voyage' });
+    const producerPath = (await producer.getAttribute('href'))!;
+
+    // A path, a text that shows its data, then the buttons that each open a dialog.
+    const pages: [string, string, ...string[]][] = [
+        ['/producers', 'Domaine du Voyage', 'New producer'],
+        [producerPath, 'Clos Wished'],
+        [`/wines/${definition.id}`, 'Main photo'],
+        ['/out-of-cellar', 'Château Journey'],
+        ['/purchases/shortage', 'Clos Short'],
+        ['/statistics', 'Domaine du Voyage'],
+        ['/barcode', 'Barcode'],
+        ['/preferences', 'Default wine list view'],
+        ['/admin/settings', 'Barcode settings', 'Change session timeout', 'Change access code'],
+        ['/admin/images', 'Rename', 'Rename', 'Delete image'],
+        ['/admin/data/producers', 'Domaine du Voyage', 'Edit'],
+        ['/admin/data/wines', 'Château Journey'],
+        ['/no-such-page', 'Back to']
+    ];
+    for (const [path, text, ...buttons] of pages) {
+        await page.goto(path, { waitUntil: 'networkidle' });
+        await expect(page.getByRole('main').getByText(text).first()).toBeVisible();
+        await expectAccessible(page);
+        for (const name of buttons) {
+            await page.getByRole('main').getByRole('button', { name }).first().click();
+            await expect(page.getByRole('dialog')).toBeVisible();
+            await expectAccessible(page);
+            await page.keyboard.press('Escape');
+            await expect(page.getByRole('dialog')).toBeHidden();
+        }
+    }
+
+    // The menus: under a section of the top bar, then behind the button of a phone.
+    const menu = page.getByRole('navigation', { name: 'Menu' });
+    await menu.getByRole('link', { name: 'Cellar', exact: true }).hover();
+    await expect(menu.getByRole('link', { name: 'My wines' })).toBeVisible();
+    await expectAccessible(page, { phone: false });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(menu.getByRole('link', { name: 'My wines' })).toBeVisible();
+    await expectAccessible(page, { phone: false });
 });
 
 test('leave the wine list during a check of the bulk entry, whose failure does not show on the next page', async ({

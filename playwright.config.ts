@@ -7,8 +7,9 @@ const { workers, baseURL, webServer } = await e2eServers();
 export default defineConfig({
     testDir: 'e2e',
     workers,
-    // The longest journey takes about 30 s, Playwright's default, on the runners of CI. Each
-    // assertion still has 5 s.
+    // On the runners of CI, the longest journeys took 32 s (wines) and 27 s (storage), over or near
+    // Playwright's default of 30 s, before the accessibility checks. On a Mac these add 3 to 6 s to
+    // each, and the journey of the other pages takes 20 s. Each assertion still has 5 s.
     timeout: 60_000,
     forbidOnly: true,
     reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',

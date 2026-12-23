@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectAccessible } from './accessibility.js';
 import { addWine, logIn, logInAgain, openFromMenu, pick } from './helpers.js';
 
 /**
@@ -41,6 +42,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await expect(containerDialog.getByLabel('Container name')).toHaveAccessibleDescription(
         'Enter a name to save the container.'
     );
+    await expectAccessible(page);
     await containerDialog.getByLabel('Container name').fill('Rack');
     await containerDialog.getByLabel('Number of cases').fill('3');
     await containerDialog.getByLabel('Capacity:').nth(2).fill('2');
@@ -51,12 +53,10 @@ test('add a container on the storage page, put bottles in its cases, move three 
 
     await page.getByRole('button', { name: 'View all bottles' }).click();
     const bottles = page.getByRole('dialog', { name: 'All bottles' });
-    await bottles
-        .getByRole('row')
-        .filter({ hasText: 'Cuvée Stored' })
-        .first()
-        .getByRole('button', { name: 'Edit' })
-        .click();
+    const firstStored = bottles.getByRole('row').filter({ hasText: 'Cuvée Stored' }).first();
+    await expect(firstStored).toBeVisible();
+    await expectAccessible(page);
+    await firstStored.getByRole('button', { name: 'Edit' }).click();
     const bottleDialog = page.getByRole('dialog', { name: 'Edit wine bottle' });
     await pick(bottleDialog.getByPlaceholder('Search storage cases'), 'Rack1');
     await bottleDialog.getByRole('button', { name: 'Update bottle' }).click();
@@ -73,6 +73,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await editDialog.getByRole('button', { name: 'Delete container' }).click();
     const confirmation = page.getByRole('dialog', { name: 'Confirm' });
     await expect(confirmation).toContainText('delete the container "Rack"');
+    await expectAccessible(page);
     await confirmation.getByRole('button', { name: 'Cancel' }).click();
     await expect(confirmation).toBeHidden();
     await expect(editDialog).toBeVisible();
@@ -146,6 +147,8 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await rack2.getByRole('button', { name: 'Actions for Cuvée Stored 2018' }).first().click();
     await page.getByRole('menuitem', { name: 'Drinking window' }).click();
     const dating = page.getByRole('dialog', { name: 'Drinking window' });
+    await expect(dating).toBeVisible();
+    await expectAccessible(page);
     await dating.getByRole('button', { name: /^This month/ }).click();
     await expect(dating).toBeHidden();
     await page.keyboard.press('Escape');
@@ -158,6 +161,13 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await expect(
         page.getByRole('button', { name: 'Rack2: 2 of 5 bottles. To drink: 1 this month' })
     ).toBeVisible();
+    await expectAccessible(page);
+    await page.getByRole('button', { name: 'Grid', exact: true }).click();
+    await expect(
+        page.getByRole('button', { name: 'Rack2: 2 of 5 bottles. To drink: 1 this month' })
+    ).toBeVisible();
+    await expectAccessible(page);
+    await page.getByRole('button', { name: 'Table', exact: true }).click();
     await marker.click();
     await page.getByRole('button', { name: 'Rack2: 2 of 5 bottles' }).click();
 
@@ -171,6 +181,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await expect(
         page.getByRole('button', { name: 'Rack2: 2 of 5 bottles, holds the wine shown' })
     ).toBeVisible();
+    await expectAccessible(page);
     await expect(page.getByRole('button', { name: 'Rack3: 0 of 2 bottles' })).toBeVisible();
     await page.getByRole('button', { name: 'Show all' }).click();
     await expect(page).toHaveURL(/\/storage$/);
@@ -187,6 +198,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await expect(
         page.getByRole('region', { name: 'This month' }).getByRole('link', { name: /Cuvée Stored/ })
     ).toBeVisible();
+    await expectAccessible(page);
 
     // The banner leads to the page of every bottle to drink, which finds it among this month's
     // (FEAT-18).
@@ -208,6 +220,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await review.click();
     const remove = page.getByRole('button', { name: /^Remove from selection/ });
     await expect(remove).toHaveAccessibleName(/Cuvée Stored 2018.*Rack2/);
+    await expectAccessible(page);
     await remove.click();
     await expect(review).toBeHidden();
     await rows.getByRole('checkbox').check();
@@ -297,6 +310,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await expect(page.getByText('Nothing matches your search.')).toBeVisible();
     await bottleSearch.fill('cuvee stored');
     await expect(storedBottles.first()).toBeVisible();
+    await expectAccessible(page);
     await expect(page).toHaveURL(/\?search=cuvee\+stored$/);
     await bottlesLink.click();
     await expect(bottleSearch).toHaveValue('');
@@ -321,6 +335,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     const save = purchase.getByRole('button', { name: 'Save bottle' });
     await counts.nth(1).fill('1');
     await expect(save).toBeDisabled();
+    await expectAccessible(page);
     await counts.nth(1).fill('2');
     await save.click();
     await expect(purchase).toBeHidden();
@@ -379,6 +394,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     expect(elsewhere.ok()).toBe(true);
     await correct.click();
     await expect(count.getByRole('alert')).toContainText('This bottle changed');
+    await expectAccessible(page);
     await expect(caseMove).toBeHidden();
     await expect(count).toContainText('Unexpected bottles (1)');
     await expect(correct).toBeHidden();
@@ -456,6 +472,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
     await expect(bulkRows.getByRole('checkbox', { checked: true })).toHaveCount(50);
     await bulkRows.first().getByRole('checkbox').uncheck();
     await expect(selectionCount).toHaveText('99 bottles selected');
+    await expectAccessible(page);
     await expect(everyBottle).toBeChecked({ indeterminate: true });
     // A sort starts again from the first page and keeps the selection.
     await bulkCase.getByRole('columnheader', { name: 'Wine' }).getByRole('button').click();

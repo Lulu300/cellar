@@ -599,6 +599,195 @@ describe('the answers of a review', () => {
         expect(fulls).toMatchObject([{ key: full.key, open: true, count: 2 }]);
     });
 
+    describe('a bottle in the cellar whose case is full', () => {
+        const ROW_KEY = JSON.stringify(['row', 'wineBottles.csv', 1]);
+        const ANYWAY = { [ROW_KEY]: { action: 'import' } };
+        const toCase = (value: string) => ({ action: 'set', value, parent: 'Cave' });
+        const bottleRow = (barcode = '') =>
+            `Les Grèves,Joseph Drouhin,Beaune,Still,Red,75 cl,2010,${barcode},Cave,Small`;
+        const reportOf = (answer: Awaited<ReturnType<typeof check>>) =>
+            answer.results.find((result) => result.table === 'wineBottles')!;
+        /** The bottles of the wine, as their cases, without the one that is in none. */
+        const casesOf = async (wine: string) =>
+            (await bottlesOf(wine)).flatMap(({ storageCaseId }) => storageCaseId ?? []).toSorted();
+
+        /** Puts the bottle of `bottleRow` in Small, which is then full; Mid and Big are empty. */
+        async function fillSmall(barcode: string | null) {
+            await db.insert(storageCases).values([
+                {
+                    id: 'small',
+                    name: 'Small',
+                    containerId: 'cave',
+                    capacity: 1,
+                    position: 2,
+                    ...at
+                },
+                { id: 'mid', name: 'Mid', containerId: 'cave', capacity: 1, position: 3, ...at },
+                { id: 'big', name: 'Big', containerId: 'cave', capacity: 10, position: 4, ...at }
+            ]);
+            // A wine that a file tells apart, unlike the two of the seed.
+            await db.insert(wineDefinitions).values({
+                id: 'greves',
+                name: 'Les Grèves',
+                producerId: 'drouhin',
+                appellationId: 'beaune',
+                typeId: 'still',
+                colorId: 'red',
+                ...at
+            });
+            await db.insert(wineBottles).values(inCase('small', barcode));
+        }
+        const inCase = (storageCaseId: string, barcode: string | null) => ({
+            id: `in-${storageCaseId}`,
+            definitionId: 'greves',
+            formatId: '75',
+            vintage: 2010,
+            barcode,
+            storageCaseId,
+            availability: 'available' as const,
+            ...at
+        });
+        /** The key of the full case, that the bottle meets once it is imported anyway. */
+        async function fullCaseKey(files: { WINES: string; BOTTLES: string }, answers = {}) {
+            const issues = await issueOf({ ...answers, ...ANYWAY }, files);
+            const full = issues.find((issue) => issue.problem?.code === 'case_full')!;
+            expect(full).toMatchObject({ value: 'Small', open: true, count: 1 });
+            return full.key;
+        }
+
+        it.each([
+            { by: 'its barcode', barcode: 'IN-1', reason: { code: 'same_barcode' } },
+            { by: 'its columns', barcode: null, reason: { code: 'same_bottle' } }
+        ])(
+            'goes to the case chosen when it is imported anyway, known by $by',
+            async ({ barcode, reason }) => {
+                await fillSmall(barcode);
+                const files = bottleFile(bottleRow(barcode ?? ''));
+                const answers = { ...ANYWAY, [await fullCaseKey(files)]: toCase('Big') };
+
+                for (const dryRun of [true, false]) {
+                    const answer = await check(answers, dryRun, files);
+                    expect(answer.review!.open).toBe(false);
+                    expect(reportOf(answer)).toMatchObject({
+                        successfulImports: 1,
+                        skippedImports: 0,
+                        failedImports: 0,
+                        skipped: [{ row: 1, reason, imported: true }]
+                    });
+                }
+                expect(await casesOf('greves')).toEqual(['big', 'small']);
+                const added = (await bottlesOf('greves')).find((b) => b.storageCaseId === 'big');
+                expect(added!.barcode).toBeNull();
+            }
+        );
+
+        it('goes to the case chosen even when that case has a bottle alike', async () => {
+            await fillSmall(null);
+            await db.insert(wineBottles).values(inCase('big', null));
+            // The second row is the bottle that Big has: it stays in the cellar.
+            const files = bottleFile(bottleRow(), bottleRow().replace('Small', 'Big'));
+            const answers = { ...ANYWAY, [await fullCaseKey(files)]: toCase('Big') };
+
+            const answer = await check(answers, false, files);
+
+            expect(reportOf(answer)).toMatchObject({
+                successfulImports: 1,
+                skippedImports: 1,
+                skipped: [
+                    { row: 1, reason: { code: 'same_bottle' }, imported: true },
+                    { row: 2, reason: { code: 'same_bottle' } }
+                ]
+            });
+            expect(await casesOf('greves')).toEqual(['big', 'big', 'small']);
+        });
+
+        it('goes to the case chosen when only that case has a bottle alike', async () => {
+            await fillSmall('IN-1');
+            await db.insert(wineBottles).values(inCase('big', null));
+            const files = bottleFile(bottleRow());
+            const answers = { [await fullCaseKey(files)]: toCase('Big') };
+
+            const left = await check(answers, true, files);
+            expect(reportOf(left)).toMatchObject({ successfulImports: 0, skippedImports: 1 });
+
+            const added = await check({ ...answers, ...ANYWAY }, false, files);
+            expect(reportOf(added)).toMatchObject({
+                successfulImports: 1,
+                skippedImports: 0,
+                skipped: [{ row: 1, reason: { code: 'same_bottle' }, imported: true }]
+            });
+            expect(await casesOf('greves')).toEqual(['big', 'big', 'small']);
+        });
+
+        it('goes to the wine and the case chosen together', async () => {
+            await fillSmall('IN-1');
+            const files = bottleFile(bottleRow('IN-1').replace('Les Grèves', 'Clos des Mouches'));
+            const wine = (await issueOf(ANYWAY, files)).find((issue) => issue.kind === 'wine')!;
+            const chosen = { [wine.key]: { action: 'wine', wine: { id: 'mouches-3' } } };
+            const answers = { ...ANYWAY, ...chosen };
+            const key = await fullCaseKey(files, chosen);
+
+            const answer = await check({ ...answers, [key]: toCase('Big') }, false, files);
+
+            expect(reportOf(answer)).toMatchObject({ successfulImports: 1, skippedImports: 0 });
+            expect(await casesOf('mouches-3')).toEqual(['big']);
+            expect(await casesOf('greves')).toEqual(['small']);
+        });
+
+        it('stays in the cellar when it is not imported anyway', async () => {
+            await fillSmall('IN-1');
+            const files = bottleFile(bottleRow('IN-1'));
+            const answers = { [await fullCaseKey(files)]: toCase('Big') };
+
+            const answer = await check(answers, false, files);
+
+            expect(reportOf(answer)).toMatchObject({
+                successfulImports: 0,
+                skippedImports: 1,
+                skipped: [{ row: 1, reason: { code: 'same_barcode', barcode: 'IN-1' } }]
+            });
+            expect(reportOf(answer).skipped[0]).not.toHaveProperty('imported');
+            expect(await casesOf('greves')).toEqual(['small']);
+        });
+
+        it('is still to settle when the case chosen is full too', async () => {
+            await fillSmall('IN-1');
+            await db.insert(wineBottles).values(inCase('mid', 'IN-2'));
+            const files = bottleFile(bottleRow('IN-1'));
+            const key = await fullCaseKey(files);
+            const answers = { ...ANYWAY, [key]: toCase('Mid') };
+
+            const answer = await check(answers, true, files);
+
+            expect(reportOf(answer)).toMatchObject({
+                successfulImports: 0,
+                skippedImports: 0,
+                failedImports: 1,
+                errors: [{ row: 1, problems: [{ code: 'case_full', name: 'Mid', capacity: 1 }] }]
+            });
+            expect(answer.review!.issues).toMatchObject([{ key, open: true, count: 1 }]);
+            await expect(check(answers, false, files)).rejects.toMatchObject({
+                code: 'rows_to_settle'
+            });
+        });
+
+        it('is left out when the full case is ignored', async () => {
+            await fillSmall('IN-1');
+            const files = bottleFile(bottleRow('IN-1'));
+            const key = await fullCaseKey(files);
+
+            const answer = await check({ ...ANYWAY, [key]: { action: 'ignore' } }, false, files);
+
+            expect(reportOf(answer)).toMatchObject({
+                successfulImports: 0,
+                skippedImports: 0,
+                ignoredImports: 1,
+                ignored: [{ row: 1, key }]
+            });
+            expect(await casesOf('greves')).toEqual(['small']);
+        });
+    });
+
     it('ignores a file whose name names no table when told to', async () => {
         const send = (choices: object) =>
             importCsv(

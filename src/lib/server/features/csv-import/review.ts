@@ -4,7 +4,7 @@ import { normalized } from '#lib/server/features/shared/names.js';
 import { CSV_OTHERS_KEY, csvRowKey } from '#lib/shared/csv-import.js';
 import { id } from '#lib/shared/schemas/common.js';
 import { UnevenLine, type CsvRecord } from './parse';
-import { unevenRow, type Outcome, type RowProblem } from './pipeline';
+import { unevenRow, type Outcome, type RowProblem, type SkipReason } from './pipeline';
 import type { KeptChoice } from './choices';
 import type { ReferenceIndex, Row } from './referenceIndex';
 import { keyOfName, parentOf, TABLES, type Reference, type TableName } from './tables';
@@ -212,6 +212,8 @@ interface RowInReview {
     record: CsvRecord;
     /** The issues whose answers the row has. */
     applied: IssueFound[];
+    /** Why a bottle imported anyway is already in the cellar, once a try tells. */
+    kept?: SkipReason;
     attempts: Attempts;
 }
 
@@ -351,7 +353,7 @@ export class Review {
         const notCreated = this.createNamed(row, creates);
         if (notCreated) return notCreated;
         const tried = this.attempt(row, choice, rowAction);
-        const outcome = this.changeFullCase(row, choice, tried);
+        const outcome = this.changeFullCase(row, choice, tried, rowAction);
         if ('ignored' in outcome) return outcome;
         if ('failed' in outcome) return this.failed(row, outcome.failed);
         for (const issue of row.applied) {
@@ -423,16 +425,26 @@ export class Review {
     /** Tries the row, again to keep a bottle that the cellar has when it is imported anyway. */
     private attempt(row: RowInReview, choice: RowChoice, rowAction?: Answer['action']): Outcome {
         const { table, record, attempts } = row;
-        const outcome = attempts.attempt(record, choice);
-        if (!('skipped' in outcome) || table !== 'wineBottles' || rowAction !== 'import') {
-            return outcome;
+        // Once known to be in the cellar, it is not looked for again in the case that an answer
+        // chose: it would be taken for a bottle alike there, which a later row may be.
+        if (!row.kept) {
+            const tried = attempts.attempt(record, choice);
+            if (!('skipped' in tried) || table !== 'wineBottles' || rowAction !== 'import') {
+                return tried;
+            }
+            row.kept = tried.skipped;
         }
-        const kept = attempts.attempt(record, { ...choice, keep: true });
-        return 'imported' in kept ? { ...kept, kept: outcome.skipped } : kept;
+        const outcome = attempts.attempt(record, { ...choice, keep: true });
+        return 'imported' in outcome ? { ...outcome, kept: row.kept } : outcome;
     }
 
     /** Puts a bottle that its case cannot hold where the answer to its case says. */
-    private changeFullCase(row: RowInReview, choice: RowChoice, outcome: Outcome): Settled {
+    private changeFullCase(
+        row: RowInReview,
+        choice: RowChoice,
+        outcome: Outcome,
+        rowAction?: Answer['action']
+    ): Settled {
         const { table, record, attempts } = row;
         const full = 'failed' in outcome ? outcome.failed.find(isCaseFull) : undefined;
         const answer = full && this.answers[fullKey(record)];
@@ -445,7 +457,7 @@ export class Review {
             storageCaseName: answer.value,
             containerName: answer.parent ?? record.containerName
         };
-        return attempts.attempt(row.record, choice);
+        return this.attempt(row, choice, rowAction);
     }
 
     /** Leaves the row out, as the answer to the issue `key` says. */

@@ -95,19 +95,18 @@
     async function merge() {
         if (!complete || merging || !kept || !merged) return;
         merging = true;
+        // Another producer may be chosen before the answer comes.
+        const done = m['admin.merge_done']({
+            merged: merged.name,
+            kept: kept.name,
+            count: merged.wineCount
+        });
         try {
             await request('/api/admin/merge-producers', {
                 method: 'POST',
                 json: { keptId, mergedId, choices }
             });
-            toasts.add(
-                m['admin.merge_done']({
-                    merged: merged.name,
-                    kept: kept.name,
-                    count: merged.wineCount
-                }),
-                'success'
-            );
+            toasts.add(done, 'success');
             open = false;
             await Promise.all([invalidate(ADMIN_DATA), invalidate(CELLAR)]);
         } catch (error) {

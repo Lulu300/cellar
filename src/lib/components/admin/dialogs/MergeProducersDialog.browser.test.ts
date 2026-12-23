@@ -202,6 +202,25 @@ describe('MergeProducersDialog', () => {
         );
     });
 
+    // BUG-56: the message named the producers chosen when the answer came.
+    it('names the producers and the wines of the merge sent, whatever is chosen meanwhile', async () => {
+        await showDialog();
+        const pending = Promise.withResolvers<Response>();
+        const sent = answerRequests(pending.promise);
+        await choose(keptField, 'Domaine du Test');
+        await choose(mergedField, 'Clos Vide');
+
+        await merge.click();
+        await expect.poll(() => sent).toHaveLength(1);
+        await choose(mergedField, 'Dom. du Test');
+        await choose(keptField, 'Clos Vide');
+        pending.resolve(merged());
+
+        await expect
+            .element(toast('Clos Vide merged into Domaine du Test: 1 wine moved'))
+            .toBeVisible();
+    });
+
     // BUG-39: the dialog kept the producers that it opened with, and showed nothing to choose.
     it('shows the choice that the server asks for after a change elsewhere, and keeps the others', async () => {
         const props = await showDialog();

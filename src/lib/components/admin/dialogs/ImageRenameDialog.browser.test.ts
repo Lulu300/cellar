@@ -88,13 +88,15 @@ describe('ImageRenameDialog', () => {
         await expect.element(name).toHaveValue('label.jpg');
     });
 
-    // BUG-36: the late answer closes the dialog, now that of another image.
-    it.fails(
-        'stays open for another image when the answer for the first one comes late',
-        async () => {
+    it.each([
+        ['success', renamed(), 'Image renamed successfully'],
+        ['refusal', apiRefusal(500, 'internal_error'), /^\s*label\.jpg: Something went wrong/]
+    ])(
+        'tells a %s that comes once cancelled, and leaves the dialog opened since for another image',
+        async (_, late, told) => {
             const props = await showDialog();
-            const late = Promise.withResolvers<Response>();
-            answerRequests(late.promise);
+            const answer = Promise.withResolvers<Response>();
+            answerRequests(answer.promise);
 
             await name.fill('clos.jpg');
             await rename.click();
@@ -103,9 +105,10 @@ describe('ImageRenameDialog', () => {
             props.image = { id: 'cork', filename: 'cork.jpg' };
             props.open = true;
             await name.fill('bouchon.jpg');
-            late.resolve(renamed());
-            await expect.element(toast('Image renamed successfully')).toBeVisible();
+            answer.resolve(late);
 
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(rename).toBeEnabled();
             expect(props.open).toBe(true);
             await expect.element(name).toHaveValue('bouchon.jpg');
         }

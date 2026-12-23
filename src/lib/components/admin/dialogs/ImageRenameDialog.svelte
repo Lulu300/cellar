@@ -10,6 +10,7 @@
     import { Button } from '#lib/components/ui/button/index.js';
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { errorMessage, request } from '#lib/api/client.js';
@@ -22,6 +23,8 @@
         open: boolean;
         image: { id: string; filename: string } | null;
     } = $props();
+
+    const thisOpening = trackOpenings(() => open);
 
     let newName = $state('');
     let renaming = $state(false);
@@ -37,11 +40,13 @@
     async function rename(event: SubmitEvent) {
         event.preventDefault();
         if (!image || !changed || renaming) return;
+        const { id, filename } = image;
+        const stillOpen = thisOpening();
         renaming = true;
         try {
             const result = await request<ImageRenameDTO>('/api/admin/images', {
                 method: 'PUT',
-                json: { imageId: image.id, newFilename: newName.trim() }
+                json: { imageId: id, newFilename: newName.trim() }
             });
             toasts.add(
                 result.wines.length > 0
@@ -49,10 +54,11 @@
                     : m['toast.image_renamed_successfully'](),
                 'success'
             );
-            open = false;
+            if (stillOpen()) open = false;
             await invalidate(ADMIN_IMAGES);
         } catch (error) {
-            toasts.add(errorMessage(error), 'error');
+            if (stillOpen()) toasts.add(errorMessage(error), 'error');
+            else toasts.addAbout(filename, errorMessage(error));
         } finally {
             renaming = false;
         }

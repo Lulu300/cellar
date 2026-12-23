@@ -4,6 +4,224 @@
 
 Upgrade actions are also collected in [UPGRADING.md](UPGRADING.md).
 
+## 1.14.0
+
+Cellar 1.14.0 makes large cellars and photo libraries much faster to browse, above all on a phone.
+
+Cards, tables and the photo picker now show small copies of your photos, made the first time that a page shows them: the first view of a photo takes a little longer, and the originals stay untouched. A photo replaced by an image ZIP import now shows at once instead of staying in the browser’s cache. For this, the address of a photo that was renamed or replaced now ends with `?v=` and a number, in the API too: a script that reads the file name from it must ignore that part. The wine list loads and refreshes with about half the data or less, and the « To drink » page, the case count, the wine selector of the bottle form, the producer and reference lists and the photo picker load less too. Edit and Duplicate now load the whole wine when you click them, and the check of the bulk barcode entry needs the network.
+
+Cellar stays responsive while it checks a CSV import or prepares a large sheet of labels, CSV imports are faster, and CSV exports use less memory and always hold files that agree with each other. The history page, the next automatic barcode and the wine search of the MCP assistants are faster on large cellars. In the admin, the bottle table stays fast however many bottles you have drunk, and its search and filters survive a reload. A storage case holding hundreds of bottles opens about four times faster: it shows them 50 at a time, and selecting all of them still covers the whole case.
+
+Photos added in Admin › Images, by a script or by an image ZIP import are now stored without their metadata, such as the position where they were taken; the picture itself does not change. The app already did so for the photos you take or choose for a wine. Photos from a backup or an export that you restore or import now lose it too. For the photos already stored, a new button in Admin › Images, « Remove GPS positions », does the same when you decide to. In all these cases, the short video or the HDR data that some phones add to a photo goes too. The button cannot be undone; the backups you already have keep the photos as they were. If a reverse proxy or a CDN in front of Cellar caches the photos, empty its cache afterwards; a browser that has already opened a photo may also keep its old copy. Deleting or renaming a photo during a backup, an export or an image download no longer makes it fail.
+
+This version also fixes about forty defects, most of them seen when an answer is slow or when something changed in the meantime.
+
+- **Forms and dialogs:** while a form is being saved, its fields are locked, so nothing typed in the meantime is lost. Closing a form or a dialog before the answer no longer disturbs the one opened next, and a message tells whether the first one was saved. Closing a form while its photo uploads no longer saves it. A new name that you add from a list, such as a producer or a region, is no longer lost when you leave the field or save the form before the server has answered; if it is refused, it stays in the field, marked « Not added ». A date can be corrected in the middle without changing by itself.
+- **Enter key:** in the form of a new bottle or wine, Enter now does what the main button does; until now it pressed « Save & add another » or « Save & add bottle ». When you enter the barcodes by hand, a barcode reader that ends with Enter therefore saves the bottle and closes the form. To add several bottles in a row, set the reader not to send Enter and click « Save & add another ».
+- **Bottles and barcodes:** « Change location » can only be confirmed once the storage cases are loaded, so a quick click no longer takes bottles out of their case. The selection and the barcode search no longer keep bottles that have left the list, the barcode button only appears on bottles that have a code, and the QR code is no longer stretched on very narrow screens.
+- **Producers and regions:** the country of a producer can be changed or cleared even when it has a region, which is then cleared too. Moving a region to another country, in the admin or through the API, moves its producers with it. If you moved a region before this version, save it once more to correct its producers. When a producer was changed elsewhere in the meantime, the merge of two producers now shows the value left to choose. Deleting a producer leads straight to the list.
+- **Wishlist:** a wine created from a wish always goes to that wish, which keeps the quantity and the note changed in the meantime. When the wishlist was changed elsewhere, a refused click on the bookmark of a wine now shows its real state.
+- **Login and admin:** the login no longer calls the access code wrong when the server could not check it, and says so when Cellar is opened at another address than its `ORIGIN`. Closing the review of a CSV import while it runs no longer hides its result, and files that could not be checked can be checked again without choosing them again. The access code, session duration, backup, image and upgrade screens now report what was really done.
+
+In a CSV import, a bottle already in the cellar that you choose to import anyway is now imported when you also pick another case because its own is full. If the settings cannot be read after an automatic backup, Cellar keeps running and tries every minute to plan the next one. Screen readers now name the checkboxes of the bulk barcode entry, and « Choose a case » is easier to read in dark mode.
+
+After upgrading, reload the Cellar tabs that were already open: until then, one of them may show an error once. The Docker image grows by about 8 MB, for the library that makes the small photos.
+
+### Upgrade actions
+
+None.
+
+### Changes
+
+#### Features
+
+- **images:** Store the photos without their metadata (fb5572f)
+- **images:** Remove the metadata of stored, restored and imported photos (272ae1c)
+
+#### Bug fixes
+
+- **deps:** Remove legacy esbuild loader and use patched glob matching for archives (2124d42)
+- **ci:** Support the pnpm shell launcher in dependency audits (2be51b7)
+- **backup:** Read the tables of a CSV export in one transaction (42ff731)
+- **images:** Load a photo again after a ZIP import replaced it (0d10165)
+- **wines:** Focus the wine form when it opens after a slow answer (4635bb9)
+- **barcode:** Drop the error of a bulk check once its page is left (ddb4af9)
+- **images:** Keep the image files that an archive being written needs (e4439c5)
+- **backup:** Keep the server up when the next backup cannot be planned (015823b)
+- **csv:** Import anyway a bottle whose full case is changed too (5e5220d)
+- **ui:** Name the bulk entry's checkboxes, and what axe finds with data (3dc64eb)
+- **bottles:** Keep the hint of the case to choose readable in the dark theme (e74ed6b)
+- **barcodes:** Name the codes of the CSV that was made (be1b4ef)
+- **wines:** Offer only the bottles that the list still has (c7aa8fb)
+- **barcodes:** Keep the QR code of a bottle square on a narrow screen (0e37043)
+- **csv:** Tell what became of an import closed before its end (7e95efd)
+- **csv:** Import only what the review shows, and check again after a failure (fd3cae1)
+- **backup:** Remember the token made in the backup settings (1e69326)
+- **images:** Tell the errors of a ZIP import from the images skipped (9042701)
+- **auth:** Say that a login failed when the server did not check the code (c524abd)
+- **auth:** Name a wrong ORIGIN when it makes the server refuse a code (d4e415c)
+- **admin:** Match the messages of the access code and session dialogs to what was done (af6698e)
+- **images:** Leave the rename of another image alone when an answer comes late (802a19e)
+- **admin:** Show an upgrade step as the server saved it (220b467)
+- **producers:** Let the country change once a region is chosen (3598309)
+- **producers:** Go straight to the list after a deletion (a652d45)
+- **admin:** Show the choice that a merge of producers still needs (d52d69e)
+- **forms:** Load the stored images again after a failure (3d9367d)
+- **admin:** Name the producers of the merge that was sent (1358a82)
+- **regions:** Move the producers of a region with it (1fd3f67)
+- **admin:** Leave a dialog opened since alone when an answer comes late (1e18b84)
+- **settings:** Tell what became of settings and presets closed before the answer (98484b7)
+- **forms:** Leave the form opened since alone when another is saved late (4e1e909)
+- **wishlist:** Leave the dialog of another wish alone when an answer comes late (a090489)
+- **wishlist:** Change the wish that the new wine was started from (1dbfe0c)
+- **wishlist:** Show the wishlist as it is after a refused bookmark (de06f0d)
+- **wishlist:** Keep the keyboard focus on the bookmark (17f6a58)
+- **bottles:** Count only the ticked bottles that the list still has (0fd3422)
+- **wines:** Offer the label of a bottle only when it has a code (aba0332)
+- **wines:** Keep the barcode results in step with the field and the list (9ba1b06)
+- **wishlist:** Save nothing once a wish is closed during its photo upload (2b384d0)
+- **wishlist:** Keep the changes of a wish while its wine is created (3675ed4)
+- **forms:** Leave a date as it is typed until its field is left (6cebece)
+- **forms:** Create a new name once when Enter is pressed twice (3258352)
+- **forms:** Keep what is chosen while a new name is being created (849db08)
+- **forms:** Keep a new name that the server refuses once its field is left (5889efd)
+- **forms:** Save nothing once a form is closed during its photo upload (acfa21f)
+- **storage:** Show the last load of all the bottles, whichever ends last (c7a1358)
+- **forms:** Save by Enter as the main button of the form does (1eb7fae)
+- **bottles:** Change the location only once the cases are loaded (fa2b9b1)
+- **forms:** Say under its field that a refused name was not added (b8a153d)
+- **forms:** Have a form sent while a name is being added wait for it (911d361)
+- **forms:** Lock the fields of a form while its save runs (b1312d9)
+- **wishlist:** Keep what is typed for the next wish (7993537)
+
+#### Performance
+
+- **bottles:** Load only wine names in the bottle form selector (adf1248)
+- Stop resending the reference lists and the wine list after small changes (79825ad)
+- **backup:** Build CSV exports without copying every row (eec9093)
+- **to-drink:** Share repeated wines and cases in the page data (b5c015b)
+- **admin:** Page the bottle table on the server (b4f770d)
+- **mcp:** Load only the stock columns for the wine search (30bb3f5)
+- **storage:** Count a case from a compact index of the labels (ab55bd1)
+- **barcode:** Read only the codes of the prefix from the barcode index (3127b19)
+- **history:** Sort every bottle without the availability filter (886086b)
+- **images:** State at most 32 image files at once when listing them (7c6c273)
+- **images:** Skip the layout and paint of picker photos out of view (d84af53)
+- **csv-import:** Serve other requests while a CSV import is checked (b9bf95b)
+- **labels:** Serve other requests while a label PDF is drawn (5a30925)
+- **csv-import:** Prepare each insert of an import once (cc52814)
+- **images:** Show small copies of the photos in the pages (49f0279)
+- **wines:** Send only what the wine list shows of each wine (3facc56)
+- **wines:** Leave the ids of the bottles out of the wine list (bc101e2)
+- **ci:** Run the i18n and Knip checks before the tests (2b8d408)
+- **storage:** Show a large case 50 bottles at a time (d287a6f)
+
+#### Refactoring
+
+- Refuse functions that return on some paths only (5c2604a)
+- **admin:** Share the frame of the settings dialogs (2e8413a)
+- **bottles:** Share the frame of the dialogs that change bottles (192365a)
+- **forms:** Share the image that a form uploads when it saves (377dd2c)
+- **wishlist:** Share the note and quantity fields of a wish (e9d9261)
+- **bottles:** Name once the columns that two lists of bottles give (3c0d1d6)
+- **i18n:** Split the reading of expressions out of the markup scan (f672296)
+- **forms:** Start a new bottle from named empty values (95e4146)
+- **csv:** Find the row of each reference on its own (d0e84a0)
+- **csv:** Settle a row of the review one kind of answer at a time (eea327e)
+- **server:** Split the compression of a response (02b8bf9)
+- **mcp:** Declare the tools apart from the server (552421c)
+- **bottles:** Give the admin list and the statistics their own queries (e824772)
+- **backup:** Give each table of the CSV export its own query (c731ad3)
+- **lookups:** Separate the rows of a table from its routes (086d865)
+- **csv:** Collect what became of the rows of a file in one place (a2b099c)
+- **benchmark:** Name the steps of the benchmark (2a5a43c)
+- **openapi:** Keep the table of routes whole, and say why (2662174)
+- **forms:** Remove the reset of a list, which nothing calls (40edb6a)
+
+#### Documentation
+
+- Define the single-correction review policy for owner pull requests (c9eefb1)
+- Clarify review limits and exclusions for automated integration (d632674)
+- List the release checks in their new order (2efdc69)
+- Ship the licences of the libraries that make the thumbnails (52dfd46)
+- **release:** Describe what 1.14.0 brings (daef9fe)
+- **release:** Add the photo metadata and the large cases to 1.14.0 (4ffe6a0)
+- **release:** Tell how to clean the stored photos in 1.14.0 (c13bd53)
+- **release:** Add the CSV, backup and accessibility fixes to 1.14.0 (dda741d)
+- **release:** Tell the fixes of 1.14.0 (976ccba)
+- Deliver to develop through a pull request with green CI (52c2a20)
+
+#### Build and CI
+
+- Align Node 26.15.0 and setup-node pins across builds and CI (eaa9802)
+- **deps:** Update compatible dependencies and resolve high severity advisories (8358183)
+- Guard against new duplication and complex functions (778691b)
+- Track issue acceptance and audit the lockfile weekly (f16301a)
+- **deps:** Refresh compatible packages and pin pnpm 12.29.0 (fd4a677)
+- Check the origin and framing headers on the end-to-end build (e405ed6)
+- Stop using the GitHub Actions layer cache in release builds (6d73a58)
+- Check the migrations since the previous release before publishing (c411e0d)
+- **deps:** Add sharp to make the thumbnails of the photos (80d439d)
+- Limit the length of functions and files (b2f0404)
+- **lint:** Refuse unhandled promises in components and server code (20ac798)
+- Limit the JavaScript and CSS that the main pages load (de15118)
+- Refuse import cycles (433c219)
+- Check the workflows and the shell scripts (4690e28)
+- Check the messages of new commits (7d9fd31)
+- Refuse a drop of the test coverage (f1e4f51)
+
+#### Other changes
+
+- Apply prettier-plugin-svelte 4.2 with identical compiled components (dfe7da4)
+- Copy the migrated template for current-schema database fixtures (25943a5)
+- **backup:** Cover edits, disk errors and other writers during a JSON export (d79f1af)
+- **catalog:** Keep bottles without a format out of the wine stock (65b4d51)
+- Run the end-to-end journeys on isolated workers on demand (3e7674a)
+- Give each end-to-end journey 60 seconds (225fe79)
+- **barcode:** Check a bottle that no other journey drank (8a3eae9)
+- Cover what the complexity and duplication refactors must keep (942ec7c)
+- **e2e:** Check the accessibility in the journeys (770e766)
+- **server:** Pin what compression must keep of a response (1c9c17d)
+- **mcp:** Pin the hints of each tool and its refusals of empty changes (6e380a8)
+- **statistics:** Pin the top countries and regions, the totals and the values (2579534)
+- **backup:** Pin the columns of the CSV files and their rows without references (605c650)
+- **lookups:** Pin the transaction, the dates and the count of a used row (8f3e2c8)
+- **csv:** Pin the row that a refused import names, and other errors (121de63)
+- **components:** Test the Svelte components in Chromium (9f37bf5)
+- **coverage:** Measure the lines of the components that all the tests run (b67f3ad)
+- **components:** Give files to the chooser that a button opens (8fa56b1)
+- **components:** Film a code with a fake camera (e136008)
+- **images:** Assert what the images page does with each answer (478e8f3)
+- **photos:** Assert how a photo is chosen, edited, added and deleted (6ae75f1)
+- **backup:** Wipe, restore, import and back up from the page (1714e1a)
+- **csv:** Choose, review, import and export CSV files (46c2f8e)
+- **images:** Tell what a ZIP import did (735158e)
+- **producers:** Test the merge of two producers (17f7562)
+- **producers:** Test the form, the list and the page of a producer (dc9d545)
+- **admin:** Test the lists of the data and their form (4ce031e)
+- **auth:** Test the login, the access code and the session length (278d9e1)
+- **admin:** Test the upgrade steps, the MCP token and the settings page (3a261b5)
+- **layout:** Test the menus, the questions and the preferences (ea34254)
+- **barcodes:** Save label presets and make the label files (43d9d93)
+- **barcodes:** Find and change bottles by their codes (e7b9c57)
+- **settings:** Choose how barcodes are given (ba7bbc4)
+- **scanner:** Assert that a hidden tab reads nothing (5f294a8)
+- **forms:** Choose, create and split with the form controls (ff13ccd)
+- **forms:** Save bottles and wines, and show their refusals (929a154)
+- **storage:** Test the dialogs of the places and their bottles (4612ecc)
+- **storage:** Test the table of the places and their page (a6aa73b)
+- **tables:** Change the page and its size (173830a)
+- **statistics:** Test the charts and the statistics page (4faa96a)
+- **bottles:** Change the status, place and dates of bottles (bbe78dc)
+- **bottles:** List, add and edit the bottles of a wine (7db5e5c)
+- **wishlist:** Add, change and remove wishes (ceadc81)
+- **wines:** Save, filter and list the wines (9be0358)
+- **wines:** Show a wine with its facts and bottles (c002c4a)
+- **shortage:** List what is missing and buy it (e30e63c)
+- **drinking:** Choose the bottles to drink (2903604)
+- **history:** Change the bottles out of the cellar and page the history (90afd1c)
+- **forms:** Show that Enter uses the secondary button of a new form (4eff2f9)
+
 ## 1.13.0
 
 Cellar 1.13.0 makes the wine list lighter on large cellars, speeds up image ZIP imports and hardens automatic backups against interrupted runs.

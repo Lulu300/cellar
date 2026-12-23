@@ -84,6 +84,8 @@ export class FormAction<Saved> {
 
     submit: SubmitFunction = async ({ formElement, formData, cancel, submitter }) => {
         const { read, schema, dialog, prepare, beforeSend, onSaved, onSettled } = this.options;
+        // Saved or cancelled: a dialog keeps its form while it fades out, where Enter still works.
+        if (formElement.closest('[role="dialog"][data-state="closed"]')) return cancel();
         prepare?.(formData);
         const checking = schema();
         const checked = checking.safeParse(read(formData));

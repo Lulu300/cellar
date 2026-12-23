@@ -36,7 +36,7 @@ async function submit(
     for (const [name, field] of Object.entries(fields)) formData.set(name, field);
     const cancel = vi.fn();
     const submitter = { value } as unknown as HTMLElement;
-    const formElement = { querySelector: vi.fn(() => firstInvalid) };
+    const formElement = { querySelector: vi.fn(() => firstInvalid), closest: () => null };
     const callback = (await (action.submit as Submit)({
         formElement,
         formData,

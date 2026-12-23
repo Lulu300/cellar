@@ -132,17 +132,23 @@ describe('WineDefinitionForm for a new wine', () => {
         });
     });
 
-    // BUG-59: Enter presses the first submit button of the form, "Save & add bottle".
-    it.fails('is saved by Enter as by its main button', async () => {
-        const { onSaved } = await showForm();
+    // BUG-59: Enter pressed the first submit button of the form, "Save & add bottle".
+    it('is saved once by Enter as by its main button', async () => {
+        const { later, onSaved } = await showForm();
         await fillRequired();
-        answerRequests(actionSuccess({ definition }));
+        const answer = Promise.withResolvers<Response>();
+        answerRequests(answer.promise);
 
         await name.click();
         await userEvent.keyboard('{Enter}');
+        await expect.element(button('Saving…')).toBeDisabled();
+        await expect.element(addBottle).toBeVisible();
+        await userEvent.keyboard('{Enter}');
+        answer.resolve(actionSuccess({ definition }));
 
         await expect.poll(() => onSaved).toHaveBeenCalledOnce();
         expect(onSaved).toHaveBeenCalledWith(definition, false, true);
+        expect(later()).toHaveLength(1);
     });
 
     it('goes on with its first bottle by Enter too, when that is its only button', async () => {

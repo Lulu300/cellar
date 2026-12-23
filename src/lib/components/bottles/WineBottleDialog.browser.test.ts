@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { show, toast } from '../../../test/browser/render.svelte';
 import {
     actionRefusal,
@@ -110,6 +110,30 @@ describe('WineBottleDialog', () => {
         await expect.element(toast('Removed from the wishlist')).toBeVisible();
         await expect.element(offer).not.toBeInTheDocument();
         expect(sent.at(-1)).toMatchObject({ method: 'DELETE', url: '/api/wishes/wish%2F1' });
+    });
+
+    // Found with BUG-59: the form stays in the page, with the focus, while its dialog fades out.
+    it('adds a bottle once when Enter is pressed again while it closes', async () => {
+        appPage.data = { ...appPage.data, wishedWines: {} };
+        const sent = answerRequests(...loads(), saved());
+        const props = await showDialog({ selectedDefinitionId: 'clos' });
+        // The animation that the tests turn off, stopped on its way
+        const fading = document.createElement('style');
+        fading.textContent =
+            '[role="dialog"][data-state="closed"] { animation: 1s paused exit !important; }';
+        document.head.append(fading);
+        onTestFinished(() => fading.remove());
+
+        await chooseFormat();
+        await vintage.fill('2020');
+        const typed = vintage.element();
+        await userEvent.keyboard('{Enter}');
+        await expect.poll(() => props.open).toBe(false);
+        expect(document.activeElement).toBe(typed);
+        await userEvent.keyboard('{Enter}');
+        await new Promise(requestAnimationFrame);
+
+        expect(sent.filter(({ method }) => method === 'POST')).toHaveLength(1);
     });
 
     it('offers to remove the wish of a bottle added before a cancel, and only once', async () => {

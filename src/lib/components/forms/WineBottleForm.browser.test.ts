@@ -154,18 +154,36 @@ describe('WineBottleForm for new bottles', () => {
         });
     });
 
-    // BUG-59: Enter presses the first submit button of the form, "Save & add another".
-    it.fails('is saved by Enter as by its main button', async () => {
+    // BUG-59: Enter pressed the first submit button of the form, "Save & add another".
+    it('is saved once by Enter as by its main button', async () => {
         const { later, onSaved } = await showForm();
         await fillRequired();
-        answerRequests(actionSuccess({ bottles: [] }));
+        const answer = Promise.withResolvers<Response>();
+        answerRequests(answer.promise);
 
         await quantity.click();
         await userEvent.keyboard('{Enter}');
+        await expect.element(button('Saving…')).toBeDisabled();
+        await expect.element(another).toBeVisible();
+        await userEvent.keyboard('{Enter}');
+        answer.resolve(actionSuccess({ bottles: [] }));
 
-        await expect.poll(later).toHaveLength(2);
         await expect.poll(() => onSaved).toHaveBeenCalledOnce();
         expect(onSaved).toHaveBeenCalledWith([], false, true);
+        // The bottles that the wine has already, then one save
+        expect(later()).toHaveLength(2);
+    });
+
+    it('has its buttons reached from the keyboard in the order shown', async () => {
+        await showForm();
+
+        await userEvent.tab();
+        await expect.element(wine).toHaveFocus();
+        (button('Cancel').element() as HTMLElement).focus();
+        for (const next of [another, save]) {
+            await userEvent.tab();
+            await expect.element(next).toHaveFocus();
+        }
     });
 
     it('keeps what was typed when the server refuses it or is lost, to save again', async () => {

@@ -109,6 +109,11 @@
     oninput={save.forget}
     class="space-y-4 px-1"
 >
+    {#if !wine && !firstBottle}
+        <!-- Enter presses the first submit button of the form: this one saves as the main button
+             does, which comes after « Save & add bottle ». -->
+        <button type="submit" hidden aria-hidden="true" disabled={save.pending !== null}></button>
+    {/if}
     {#if editedId}
         <input type="hidden" name="id" value={editedId} />
     {/if}

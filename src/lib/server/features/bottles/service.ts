@@ -26,21 +26,13 @@ import { compareUrgency } from './drink-soon';
 import { compareText, compareValues } from '#lib/utils/compare.js';
 import { ADMIN_PER_PAGE, clampPage } from '#lib/utils/pagination.js';
 import {
-    adminBottleKeys,
-    adminBottleRows,
-    adminBottleWineNames,
-    bottlePageIds,
-    bottleTextKeys,
-    cellarStatistics,
-    type AdminBottleFilters,
     type BottleFilters,
+    bottlePageIds,
     bottleSearchKeys,
     bottlesInOrder,
     bottlesMatchingBarcode,
-    bottleVintages,
-    countAdminBottles,
+    bottleTextKeys,
     countBottlesByAvailability,
-    countWineShortages,
     deleteBottle,
     deleteBottles,
     findBottles,
@@ -48,16 +40,24 @@ import {
     formatName,
     insertBottle,
     listAvailableBottlesWithDrinkingDates,
-    listBottlesForAdmin,
     listBottlesInCase,
     listBottlesNotConsumed,
     listBottlesWithDefinitions,
     listBottlesWithoutDefinitions,
     listCaseDrinkingDates,
     listLabelsOutsideCase,
-    updateBottle,
-    winesBelowTarget
+    updateBottle
 } from './repository';
+import {
+    type AdminBottleFilters,
+    adminBottleKeys,
+    adminBottleRows,
+    adminBottleWineNames,
+    bottleVintages,
+    countAdminBottles,
+    listBottlesForAdmin
+} from './repository-admin';
+import { cellarStatistics, countWineShortages, winesBelowTarget } from './repository-statistics';
 
 export {
     type BottleFilters,

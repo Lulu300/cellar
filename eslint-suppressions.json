@@ -9,14 +9,6 @@
       "count": 1
     }
   },
-  "src/lib/server/features/bottles/repository.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/lib/server/features/csv-import/pipeline.ts": {
     "max-lines-per-function": {
       "count": 1

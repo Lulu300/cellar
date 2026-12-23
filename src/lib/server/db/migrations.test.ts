@@ -13,7 +13,7 @@ import {
 import { migrationsBefore, openOldDatabase } from '../../../test/database';
 import { LABEL_PRESETS_0_8_0, locationNames, writeUserCsv } from '../../../test/seed-files';
 import { DEFAULT_CSV_DIR } from '#lib/server/paths.js';
-import { countWineShortagesQuery } from '#lib/server/features/bottles/repository.js';
+import { countWineShortagesQuery } from '#lib/server/features/bottles/repository-statistics.js';
 import { NEUTRAL_HEX, startingHex } from '#lib/shared/wine-colors.js';
 import { seed } from './seed';
 

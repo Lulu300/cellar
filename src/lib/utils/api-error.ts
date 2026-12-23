@@ -52,6 +52,7 @@ const MESSAGES: Record<ApiErrorCode, ErrorMessage> = {
     labels_do_not_fit: m['errors.labels_do_not_fit'],
     barcode_generation_off: m['errors.barcode_generation_off'],
     invalid_file_name: m['errors.invalid_file_name'],
+    too_many_mcp_tokens: m['errors.too_many_mcp_tokens'],
     nothing_to_export: m['errors.nothing_to_export'],
     invalid_backup: m['errors.invalid_backup'],
     invalid_export: m['errors.invalid_export'],

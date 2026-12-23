@@ -22,7 +22,8 @@ import { writeZipWithImages } from '#lib/server/features/backup/archive.js';
 /**
  * The tables of a JSON export, each after those it refers to: the import inserts them in this
  * order and empties them in the reverse one. Every export holds all of them, and the import
- * refuses an export that lacks one, since it empties them all.
+ * refuses an export that lacks one, since it empties them all. What belongs to the installation
+ * stays out of it: the settings, the label presets, the sessions and the MCP tokens.
  */
 export const EXPORT_TABLES = {
     countries,

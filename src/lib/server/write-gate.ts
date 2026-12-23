@@ -10,14 +10,16 @@ let writesUnderWay = 0;
 let onIdle: (() => void) | null = null;
 
 /** The 503 of a write refused while a restore, an import or a wipe holds the writes. */
-function writesHeldError(): ApiError {
-    return new ApiError(
-        503,
-        'writes_held',
-        'A restore, an import or a wipe is in progress. Try again in a moment.',
-        undefined,
-        { 'Retry-After': '10' }
-    );
+export class WritesHeldError extends ApiError {
+    constructor() {
+        super(
+            503,
+            'writes_held',
+            'A restore, an import or a wipe is in progress. Try again in a moment.',
+            undefined,
+            { 'Retry-After': '10' }
+        );
+    }
 }
 
 /**
@@ -25,7 +27,7 @@ function writesHeldError(): ApiError {
  * `writes_held`. A hold waits for it to end.
  */
 export async function runAsWrite<T>(write: () => T | Promise<T>): Promise<T> {
-    if (held) throw writesHeldError();
+    if (held) throw new WritesHeldError();
     writesUnderWay += 1;
     try {
         return await write();
@@ -37,7 +39,7 @@ export async function runAsWrite<T>(write: () => T | Promise<T>): Promise<T> {
 
 /** Runs the handling of a request that may write, or answers the 503 while the writes are held. */
 export async function runWrite(handle: () => Promise<Response>): Promise<Response> {
-    return held ? apiErrorResponse(writesHeldError()) : runAsWrite(handle);
+    return held ? apiErrorResponse(new WritesHeldError()) : runAsWrite(handle);
 }
 
 /**
@@ -45,7 +47,7 @@ export async function runWrite(handle: () => Promise<Response>): Promise<Respons
  * 503 `writes_held` when another task holds them already.
  */
 export async function holdWrites<T>(task: () => Promise<T>): Promise<T> {
-    if (held) throw writesHeldError();
+    if (held) throw new WritesHeldError();
     held = true;
     try {
         if (writesUnderWay > 0) {

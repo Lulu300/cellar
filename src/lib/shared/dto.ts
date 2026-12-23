@@ -20,7 +20,7 @@ import type {
 } from '#lib/server/features/backup/service.js';
 import type { BackupFile } from '#lib/server/features/backup/files.js';
 import type { createStoredToken } from '#lib/server/bearer-token.js';
-import type { getMcpTokenView } from '#lib/server/features/mcp/token.js';
+import type { getSingleTokenView } from '#lib/server/features/mcp/single-token.js';
 import type {
     BarcodeConflictInfo,
     getBarcodeSettings,
@@ -214,7 +214,7 @@ export type NewTokenDTO = { token: ReturnType<typeof createStoredToken> };
 export type BackupSettingsDTO = ReturnType<typeof getBackupSettingsView>;
 
 /** PUT /api/admin/mcp-token, and the page data of Admin › Settings */
-export type McpTokenDTO = ReturnType<typeof getMcpTokenView>;
+export type McpTokenDTO = ReturnType<typeof getSingleTokenView>;
 
 /** GET /api/admin/barcode-settings */
 export type BarcodeSettingsDTO = ReturnType<typeof getBarcodeSettings>;

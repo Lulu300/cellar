@@ -1,45 +1,40 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { createStoredToken, sendsStoredToken } from '#lib/server/bearer-token.js';
-import {
-    deleteAppSetting,
-    getAppSetting,
-    getStoredAppSettings,
-    setAppSetting,
-    type StoredAppSettings
-} from '#lib/server/features/settings/repository.js';
+import { bearerTokenOf } from '#lib/server/bearer-token.js';
+import type { Tx } from '#lib/server/db/connection.js';
+import type { McpToken } from '#lib/server/db/schema.js';
+import { getAppSetting, putBackAppSetting } from '#lib/server/features/settings/repository.js';
 import { ApiError } from '#lib/server/http/errors.js';
 import { apiErrorResponse } from '#lib/server/http/handler.js';
+import { hashToken } from '#lib/server/session.js';
+import { runAsWrite, WritesHeldError } from '#lib/server/write-gate.js';
+import { findTokenByHash, replaceTokens, storedTokens, updateToken } from './repository';
+import { SINGLE_TOKEN_WRITE_KEY } from './tokens';
 
-const TOKEN_HASH_KEY = 'mcp_token_hash';
-// Apart from the token: a new token keeps the choice, and the card shows it with or without one.
-const WRITE_KEY = 'mcp_write_allowed';
 const MCP_ROUTE = '/mcp';
 
-/** What the MCP token lets the assistant do, for the tools of the MCP server. */
+/** The last use is noted to the hour: a write at each request would wear a NAS disk for nothing. */
+const LAST_USE_PRECISION_MS = 60 * 60 * 1000;
+
+/** What an MCP token lets the assistant do, for the tools of the MCP server. */
 export interface McpAccess {
-    /** Whether the write tools may run: off until the admin allows it. */
+    /** Whether the write tools may run: not unless the admin allows it. */
     write: boolean;
 }
 
-const isWriteAllowed = () => getAppSetting(WRITE_KEY)?.value === 'true';
-
-/** Whether there is a token, never the token itself, and whether it may write. */
-export function getMcpTokenView() {
-    return { hasToken: getAppSetting(TOKEN_HASH_KEY) !== undefined, write: isWriteAllowed() };
-}
-
-/** Creates the MCP token, replacing any earlier one, and returns it: it is shown once. */
-export function createMcpToken(): string {
-    return createStoredToken(TOKEN_HASH_KEY);
-}
-
-/** Revokes the token: /mcp refuses every request until a new one is created. */
-export function revokeMcpToken(): void {
-    deleteAppSetting(TOKEN_HASH_KEY);
-}
-
-export function setMcpWriteAllowed(write: boolean): void {
-    setAppSetting(WRITE_KEY, String(write));
+/**
+ * Notes that the token is used, once an hour at most. Not while a restore, an import or a wipe holds
+ * the writes, and a failure is only logged: neither may refuse the request of the assistant.
+ */
+async function noteUse({ id, lastUsedAt }: Pick<McpToken, 'id' | 'lastUsedAt'>): Promise<void> {
+    const now = new Date();
+    if (lastUsedAt && Math.abs(now.getTime() - lastUsedAt.getTime()) < LAST_USE_PRECISION_MS)
+        return;
+    try {
+        await runAsWrite(() => updateToken(id, { lastUsedAt: now }));
+    } catch (error) {
+        if (error instanceof WritesHeldError) return;
+        console.error('Noting the last use of an MCP token failed:', error);
+    }
 }
 
 /** Whether the request goes to the MCP server, which answers at /mcp and below. */
@@ -50,7 +45,7 @@ export function isMcpRequest({ route }: RequestEvent): boolean {
 }
 
 /**
- * The hook's check for a request to /mcp, whatever its method: the MCP token, sent as
+ * The hook's check for a request to /mcp, whatever its method: an MCP token, sent as
  * `Authorization: Bearer <token>`, is the only way in, and fills `locals.mcpAccess`. A session
  * cookie opens nothing there, and the token opens nothing else (hooks.server.ts).
  * Returns the 401 to send when the token is missing, wrong or revoked, or null when the request may
@@ -58,15 +53,18 @@ export function isMcpRequest({ route }: RequestEvent): boolean {
  */
 export function authenticateMcp(event: RequestEvent): Response | null {
     event.locals.session = null;
-    if (!sendsStoredToken(event.request, TOKEN_HASH_KEY)) {
+    // Read at each request: a change in the admin applies to the next call of the assistant.
+    const sent = bearerTokenOf(event.request);
+    const token = sent && findTokenByHash(hashToken(sent));
+    if (!token) {
         return apiErrorResponse(
             new ApiError(401, 'unauthenticated', 'A valid MCP token is required', undefined, {
                 'WWW-Authenticate': 'Bearer'
             })
         );
     }
-    // Read at each request: a change in the admin applies to the next call of the assistant.
-    event.locals.mcpAccess = { write: isWriteAllowed() };
+    void noteUse(token);
+    event.locals.mcpAccess = { write: token.write };
     return null;
 }
 
@@ -92,10 +90,20 @@ export function assertMcpWrite(access: McpAccess): void {
 }
 
 /**
- * The MCP token and its write option as stored, for a restore to put back with putBackAppSettings:
- * like the cron token, they belong to the instance, not to the data. The assistant keeps its access
- * after a restore, and a backup cannot bring back an older token.
+ * The MCP tokens as stored, for a restore to put back with putBackMcpTokens: like the cron token,
+ * they belong to the instance, not to the data. The assistants keep their access after a restore,
+ * and a backup cannot bring back a token revoked since. The choice that the route
+ * /api/admin/mcp-token keeps for its next token goes with them.
  */
-export function storedMcpSettings(): StoredAppSettings {
-    return getStoredAppSettings([TOKEN_HASH_KEY, WRITE_KEY]);
+export function storedMcpTokens() {
+    return { tokens: storedTokens(), nextWrite: getAppSetting(SINGLE_TOKEN_WRITE_KEY)?.value };
+}
+
+/** Puts the tokens of the instance in place of those of the backup, `staged`, once migrated. */
+export function putBackMcpTokens(
+    staged: Tx,
+    { tokens, nextWrite }: ReturnType<typeof storedMcpTokens>
+): void {
+    replaceTokens(staged, tokens);
+    putBackAppSetting(SINGLE_TOKEN_WRITE_KEY, nextWrite, staged);
 }

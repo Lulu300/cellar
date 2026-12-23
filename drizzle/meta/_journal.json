@@ -190,6 +190,20 @@
       "when": 1797179241856,
       "tag": "0026_availability_and_target_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1798039195611,
+      "tag": "0027_mcp_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1798039199019,
+      "tag": "0028_mcp_token_from_settings",
+      "breakpoints": true
     }
   ]
 }

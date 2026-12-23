@@ -16,7 +16,7 @@ export const WISHLIST = 'app:wishlist';
 /** The label presets of the barcode page. */
 export const LABEL_PRESETS = 'app:label-presets';
 
-/** The settings of Admin › Settings (session timeout, barcode settings, MCP token). */
+/** The settings of Admin › Settings (session timeout, barcode settings, MCP tokens). */
 export const ADMIN_SETTINGS = 'app:admin-settings';
 
 /** The backup files and auto-backup settings of Admin › Backups. */

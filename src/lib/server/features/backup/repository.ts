@@ -30,7 +30,8 @@ import { EXPORT_TABLE_NAMES, EXPORT_TABLES, type ExportTableName } from './expor
 /**
  * Empties every table of the cellar, then puts the default reference data back, all or nothing:
  * should the default data fail to go back in, the cellar stays as it was. app_settings,
- * label_presets and sessions are kept; the choices of the CSV imports go with the rows they name.
+ * label_presets, mcp_tokens and sessions are kept; the choices of the CSV imports go with the rows
+ * they name.
  */
 export function wipeCellar(): void {
     db.transaction((tx) => {

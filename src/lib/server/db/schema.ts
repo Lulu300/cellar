@@ -369,6 +369,19 @@ export const sessions = sqliteTable('sessions', {
     expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull()
 });
 
+// The tokens of the MCP server, one per assistant. Only a SHA-256 hash of each is stored, as for the
+// sessions, and its last characters, for the owner to recognise it: null for the token of a version
+// before 1.15.0, whose characters are unknown.
+export const mcpTokens = sqliteTable('mcp_tokens', {
+    id: id(),
+    name: text('name').notNull().unique(),
+    hash: text('hash').notNull().unique(),
+    sample: text('sample'),
+    write: integer('write', { mode: 'boolean' }).notNull().default(false),
+    createdAt: timestamp('created_at'),
+    lastUsedAt: integer('last_used_at', { mode: 'timestamp' })
+});
+
 // Label presets table (stores barcode/QR code label generation settings)
 export const labelPresets = sqliteTable('label_presets', {
     id: id(),
@@ -423,5 +436,6 @@ export type NewAppSetting = typeof appSettings.$inferInsert;
 export type LabelPreset = typeof labelPresets.$inferSelect;
 export type NewLabelPreset = typeof labelPresets.$inferInsert;
 export type Session = typeof sessions.$inferSelect;
+export type McpToken = typeof mcpTokens.$inferSelect;
 export type WineImage = typeof wineImages.$inferSelect;
 export type Wish = typeof wishes.$inferSelect;

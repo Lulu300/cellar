@@ -9,8 +9,8 @@ import { getStoredAccessCode, putBackAccessCode } from '#lib/server/access-code.
 import { csvLine } from '#lib/shared/csv.js';
 import { getLastBarcodeNumbers } from '#lib/server/features/barcode/repository.js';
 import { putBackLastBarcodeNumbers } from '#lib/server/features/barcode/service.js';
-import { storedMcpSettings } from '#lib/server/features/mcp/token.js';
-import { putBackAppSettings, setAppSettings } from '#lib/server/features/settings/repository.js';
+import { putBackMcpTokens, storedMcpTokens } from '#lib/server/features/mcp/token.js';
+import { setAppSettings } from '#lib/server/features/settings/repository.js';
 import type { ZipSource } from '#lib/server/http/body.js';
 import {
     ConflictError,
@@ -318,7 +318,7 @@ export async function restoreBackup(source: ZipSource, session: Session) {
             const accessCodeHash = await getStoredAccessCode(db);
             const backupSettings = storedBackupSettings();
             const backupTokenHash = getBackupTokenHash();
-            const mcpSettings = storedMcpSettings();
+            const mcpTokens = storedMcpTokens();
             const upgradeActions = getUpgradeActionsSetting();
             const lastBarcodeNumbers = getLastBarcodeNumbers();
             await replaceDatabaseFile(extractedDb, async (staged) => {
@@ -326,7 +326,7 @@ export async function restoreBackup(source: ZipSource, session: Session) {
                 await putBackAccessCode(staged, accessCodeHash);
                 putBackBackupSettings(staged, backupSettings);
                 putBackBackupToken(staged, backupTokenHash);
-                putBackAppSettings(mcpSettings, staged);
+                putBackMcpTokens(staged, mcpTokens);
                 putBackUpgradeState(staged, upgradeActions, backupActions);
                 putBackLastBarcodeNumbers(staged, lastBarcodeNumbers);
             });
@@ -383,8 +383,8 @@ export async function copyImages(extractDir: string, entries: string[], source: 
 
 /**
  * Empties the cellar and loads the default data again, after a backup, which it returns. Settings,
- * label presets and sessions stay. Writes are held from the backup to the end, as a restore does:
- * a write in between would be missing from the backup.
+ * label presets, MCP tokens and sessions stay. Writes are held from the backup to the end, as a
+ * restore does: a write in between would be missing from the backup.
  */
 export function wipeDatabase() {
     return holdWrites(async () => {

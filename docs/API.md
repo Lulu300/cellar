@@ -75,8 +75,8 @@ curl -fsS -b cookies.txt -H "Origin: $CELLAR" -X DELETE "$CELLAR/api/session"
   Backups as `Authorization: Bearer <token>`. That token opens
   [`POST /api/admin/auto-backup`](#post-apiadminauto-backup) only.
 - An AI assistant does not log in either: it reaches the MCP server at `/mcp`, outside this API,
-  with its own token (see [MCP access](#mcp-access)). That token opens `/mcp` only, and a session
-  does not open `/mcp`.
+  with a token of its own (see [MCP access](#mcp-access)). Such a token opens `/mcp` only, and a
+  session does not open `/mcp`.
 
 ## Origin check
 
@@ -164,6 +164,14 @@ Some routes also limit how many rows one request handles: their sections say so.
   `POST /api/admin/restore-label-presets`, `seed-manufacturer-presets` and `cleanup-csv`, and the
   reference tables under `/api/admin/<table>` (use [`/api/{table}`](#reference-tables)) are gone.
 
+## Deprecated routes
+
+They still work as before, and will be removed in Cellar 2.0. `docs/openapi.json` marks them
+`deprecated`.
+
+- `POST`, `PUT` and `DELETE /api/admin/mcp-token`, which manage a single MCP token: use
+  [`/api/admin/mcp-tokens`](#get-apiadminmcp-tokens), which manages them all (since 1.15.0).
+
 ## Route index
 
 Every route and method of the API. A test, `src/routes/api/api-doc.test.ts`, checks this table
@@ -204,6 +212,10 @@ request needs one.
 | DELETE | `/api/admin/mcp-token`                   | yes                      |
 | POST   | `/api/admin/mcp-token`                   | yes                      |
 | PUT    | `/api/admin/mcp-token`                   | yes                      |
+| GET    | `/api/admin/mcp-tokens`                  | yes                      |
+| POST   | `/api/admin/mcp-tokens`                  | yes                      |
+| DELETE | `/api/admin/mcp-tokens/{id}`             | yes                      |
+| PATCH  | `/api/admin/mcp-tokens/{id}`             | yes                      |
 | GET    | `/api/admin/next-barcode`                | yes                      |
 | POST   | `/api/admin/restore`                     | yes                      |
 | PUT    | `/api/admin/upgrade-actions`             | yes                      |
@@ -2495,9 +2507,10 @@ included, is first saved in a pre-restore backup.
     the pre-restore backup still holds the former images.
   - `backup`: the name of the pre-restore backup, `cellar-backup-pre-restore-<timestamp>.zip`.
 - What stays as it was: the access code, the automatic backup settings and the backup token, the
-  MCP token and its write option, and the upgrade actions. The upgrade actions of the versions between the backup's and this one are
-  added to the list, with `mayBeDone: true`, unless it holds them already. Every session but the
-  caller's ends.
+  MCP tokens with their names and rights, and the upgrade actions. A token that the backup holds and
+  that was revoked since does not come back. The upgrade actions of the versions between the
+  backup's and this one are added to the list, with `mayBeDone: true`, unless it holds them already.
+  Every session but the caller's ends.
 - Each barcode prefix keeps the higher of its last numbers given, that of the backup and that of
   the current data, so that no number printed since the backup is given again.
 - The database of a backup from an earlier version is upgraded as the server upgrades its own:
@@ -2736,15 +2749,18 @@ curl -fsS -X POST -H 'Authorization: Bearer <token>' -H 'Content-Type: applicati
 ## MCP access
 
 Cellar serves an MCP server at `$CELLAR/mcp`, for the AI assistants of your network: a local model,
-a command-line tool, a desktop app. It has its own token, created in Admin › Settings › MCP access
-or with the routes below. Only its hash is stored, and a restore keeps the token of the instance.
+a command-line tool, a desktop app. Each one gets its own token, created in Admin › Settings › MCP
+access or with the routes below, so that one can be revoked without cutting off the others. Only the
+hash of a token and its last 4 characters are stored. The tokens belong to the installation: a
+restore, a JSON import and a wipe leave them as they are, and no JSON or CSV export holds them.
 
-- The assistant sends the token as `Authorization: Bearer <token>`, with every request to `/mcp`. A
+- The assistant sends its token as `Authorization: Bearer <token>`, with every request to `/mcp`. A
   missing, wrong or revoked token gets `401 unauthenticated`, with a `WWW-Authenticate: Bearer`
   header. A session cookie does not open `/mcp`.
-- The token opens `/mcp` only: sent to a route of this API, it counts for nothing, so a write or a
+- A token opens `/mcp` only: sent to a route of this API, it counts for nothing, so a write or a
   route of `/api/admin` answers `401`.
-- The token is read-only unless changes are allowed (`PUT /api/admin/mcp-token`). A read-only token
+- A token is read-only unless it was created with `write`, or given it since
+  (`PATCH /api/admin/mcp-tokens/{id}`); its new rights apply to its next request. A read-only token
   may call the tools that read, and every tool that writes refuses. The admin (backups, restore,
   wipe, imports, access code) stays out of the MCP server.
 - A write sent with an `Origin` header other than Cellar's URL gets `403 cross_site_request`, as on
@@ -3058,27 +3074,101 @@ curl -fsS -X POST "$CELLAR/mcp" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_wines","arguments":{"query":"chablis"}}}'
 ```
 
+### `GET /api/admin/mcp-tokens`
+
+Lists the MCP tokens, never the tokens themselves nor their hashes.
+
+- **Session:** required.
+- **Body:** none.
+- **Response:** `200` with an array of tokens, the oldest first:
+  - `id`, `name` and `write`: whether the token may change the cellar.
+  - `sample`: the last 4 characters of the token, to recognise it; `null` for the token of a version
+    before 1.15.0, whose characters are unknown.
+  - `createdAt`, and `lastUsedAt`: when the token last opened `/mcp`, `null` if never. Cellar notes it
+    once an hour at most, so it may be up to an hour late.
+- **Errors:** none besides the common ones.
+
+```json
+[
+  {
+    "id": "0c5e…",
+    "name": "Claude on my phone",
+    "sample": "a1B2",
+    "write": false,
+    "createdAt": "2026-12-23T15:06:53.000Z",
+    "lastUsedAt": null
+  }
+]
+```
+
+### `POST /api/admin/mcp-tokens`
+
+Creates an MCP token and returns it. It is shown this once.
+
+- **Session:** required.
+- **Body:** JSON; a field it does not know is refused:
+  - `name`: string, required, 1-100 characters once trimmed, that no other token has.
+  - `write`: boolean, `false` by default: `true` lets the token change the cellar.
+- **Response:** `201` with the fields of the list and `token`, the whole token (43 characters).
+- **Errors:**
+  - `409 too_many_mcp_tokens` when there are 20 tokens already; `details` is `{ "max": 20 }`.
+  - `409 duplicate_name` when another token has exactly this name.
+
+```json
+{ "name": "Claude on my phone", "write": false }
+```
+
+### `PATCH /api/admin/mcp-tokens/{id}`
+
+Renames an MCP token, or changes its rights, which apply to its next request. The token itself stays
+the same.
+
+- **Session:** required.
+- **Body:** JSON, `name` and `write` as above, both optional: a field left out stays as it was.
+- **Response:** `200` with the fields of the list.
+- **Errors:** `404 not_found` when the token does not exist; `409 duplicate_name` when another token
+  has exactly this name.
+
+### `DELETE /api/admin/mcp-tokens/{id}`
+
+Revokes an MCP token: `/mcp` refuses its next request. The other tokens keep working.
+
+- **Session:** required.
+- **Body:** none. As for any write without a body, send the `Origin` header.
+- **Response:** `204` with no body.
+- **Errors:** `404 not_found` when the token does not exist.
+
 ### `POST /api/admin/mcp-token`
 
-Creates the MCP token, which replaces the earlier one, and returns it. It is shown this once: only
-its hash is stored. The choice to allow changes stays as it was.
+**Deprecated** since 1.15.0, removed in 2.0: use
+[`POST /api/admin/mcp-tokens`](#post-apiadminmcp-tokens).
+
+This route and the two below manage one token, whose `id` is `mcp-token` in the list: the token that
+was in use before 1.15.0, or the one that this route created. They never touch the others.
+
+Creates that token, which replaces the earlier one, and returns it. It is shown this once. It keeps
+the name and the rights of the one it replaces. A first one is named "MCP token", with a number when
+another token has that name.
 
 - **Session:** required.
 - **Body:** none.
 - **Response:** `200` with `{ "token": "<43 characters>" }`.
-- **Errors:** none besides the common ones.
+- **Errors:** `409 too_many_mcp_tokens` when it replaces nothing and there are 20 tokens already.
 
 ### `PUT /api/admin/mcp-token`
 
-Allows or forbids the changes through the MCP server. It applies to the next request of the
-assistant, and to a token created later.
+**Deprecated** since 1.15.0, removed in 2.0: use
+[`PATCH /api/admin/mcp-tokens/{id}`](#patch-apiadminmcp-tokensid).
+
+Allows or forbids the changes with the token of this route. It applies to the next request of the
+assistant. Without such a token, the choice waits for the next one that this route creates.
 
 - **Session:** required.
 - **Body:** JSON:
   - `write`: boolean, required: `true` lets the token write, `false` makes it read-only (the
     default).
-- **Response:** `200` with `{ "hasToken", "write" }`: whether a token exists, never the token itself,
-  and the choice as saved.
+- **Response:** `200` with `{ "hasToken", "write" }`: whether this route has a token, never the token
+  itself, and the choice as saved.
 - **Errors:** none besides the common ones.
 
 ```json
@@ -3087,11 +3177,16 @@ assistant, and to a token created later.
 
 ### `DELETE /api/admin/mcp-token`
 
-Revokes the MCP token: `/mcp` refuses every request until a new one is created.
+**Deprecated** since 1.15.0, removed in 2.0: use
+[`DELETE /api/admin/mcp-tokens/{id}`](#delete-apiadminmcp-tokensid).
+
+Revokes the token of this route: `/mcp` refuses its next request. The next token that this route
+creates has the same rights, unless the token was revoked in the app or with the route above: it is
+read-only then.
 
 - **Session:** required.
 - **Body:** none. As for any write without a body, send the `Origin` header.
-- **Response:** `204` with no body.
+- **Response:** `204` with no body, also when there is no such token.
 - **Errors:** none besides the common ones.
 
 ## CSV import and export

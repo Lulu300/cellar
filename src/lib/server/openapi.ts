@@ -34,6 +34,7 @@ import {
     labelSheetSchema
 } from '#lib/shared/schemas/label.js';
 import { MAX_BOTTLES_PER_LOOKUP } from '#lib/shared/bottle-lookup.js';
+import { mcpTokenChangesSchema, newMcpTokenSchema } from '#lib/shared/schemas/mcp-token.js';
 import { producerMergeSchema, producerSchema } from '#lib/shared/schemas/producer.js';
 import { namedSchema, wineColorBodySchema } from '#lib/shared/schemas/reference.js';
 import { containerSchema, newContainerSchema } from '#lib/shared/schemas/storage.js';
@@ -95,6 +96,8 @@ interface Operation {
     answers: Record<number, MediaType | null>;
     /** The cron job's token opens it as well as a session. */
     cronToken?: true;
+    /** Kept for the scripts that call it, until the next major version. */
+    deprecated?: true;
 }
 
 const json = (schema: z.ZodType) => ({ 'application/json': schema });
@@ -573,21 +576,46 @@ const operations: Record<string, Operation> = {
         cronToken: true
     },
 
+    'GET /api/admin/mcp-tokens': {
+        tag: 'mcp',
+        summary: 'The MCP tokens, without their secret',
+        answers: ok
+    },
+    'POST /api/admin/mcp-tokens': {
+        tag: 'mcp',
+        summary: 'Creates an MCP token, whose secret only this answer gives',
+        body: json(newMcpTokenSchema),
+        answers: created
+    },
+    'PATCH /api/admin/mcp-tokens/[id]': {
+        tag: 'mcp',
+        summary: 'Renames an MCP token, or changes its rights',
+        body: json(mcpTokenChangesSchema),
+        answers: ok
+    },
+    'DELETE /api/admin/mcp-tokens/[id]': {
+        tag: 'mcp',
+        summary: 'Revokes an MCP token',
+        answers: noContent
+    },
     'POST /api/admin/mcp-token': {
         tag: 'mcp',
-        summary: 'Creates the MCP token, replacing the earlier one',
-        answers: ok
+        summary: 'Creates the single token of this route, replacing the earlier one',
+        answers: ok,
+        deprecated: true
     },
     'PUT /api/admin/mcp-token': {
         tag: 'mcp',
-        summary: 'Allows or forbids the changes through the MCP server',
+        summary: 'Allows or forbids the changes with the single token of this route',
         body: json(mcpTokenRequest),
-        answers: ok
+        answers: ok,
+        deprecated: true
     },
     'DELETE /api/admin/mcp-token': {
         tag: 'mcp',
-        summary: 'Revokes the MCP token',
-        answers: noContent
+        summary: 'Revokes the single token of this route',
+        answers: noContent,
+        deprecated: true
     },
 
     'POST /api/admin/export-csv': {
@@ -732,6 +760,7 @@ function operationObject(method: string, routeId: string, operation: Operation) 
         tags: [tags[operation.tag][0]],
         summary: operation.summary,
         operationId: operationId(method, routeId),
+        ...(operation.deprecated && { deprecated: true }),
         security: needsSession
             ? [{ session: [] }, ...(operation.cronToken ? [{ cronToken: [] }] : [])]
             : [],
@@ -763,7 +792,7 @@ const DESCRIPTION = `The HTTP API of Cellar, a self-hosted wine cellar manager. 
 
 - **Lengths:** a name, a producer, a description, a note, a grape variety or a case suffix is measured in UTF-16 units once trimmed (a case suffix at its end only), as JavaScript's \`.length\`, a note or a description with its line breaks as LF. \`maxLength\` gives that limit, but a JSON Schema validator counts characters, an emoji as one: it may accept a text with emoji that the server refuses.
 - **Reads are public:** every \`GET\` outside \`/api/admin\` works without a session. Every other method, and all of \`/api/admin\`, needs one; \`POST /api/access-code\` logs in and sets the \`${SESSION_COOKIE}\` cookie.
-- **MCP token:** the token of Admin › Settings › MCP access opens the MCP server at \`/mcp\`, outside this API, and nothing here: sent to a route of this API, it counts for nothing.
+- **MCP tokens:** a token of Admin › Settings › MCP access opens the MCP server at \`/mcp\`, outside this API, and nothing here: sent to a route of this API, it counts for nothing.
 - **Origin check:** a write whose \`Origin\` header is not Cellar's URL gets \`403 cross_site_request\`, and a form upload (\`multipart/form-data\`) or a write without \`Content-Type\` must send that header. Send \`Origin\` with every write.
 - **Errors:** every error answer has the body of the \`Error\` response, except the \`403\` of a form write without \`Origin\`, which comes from the server before Cellar's code runs.`;
 

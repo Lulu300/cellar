@@ -1297,3 +1297,65 @@ describe('migration adding availability and target quantity indexes', () => {
         }
     });
 });
+
+describe('migrations making the MCP tokens a list', () => {
+    let migrationsFolder = '';
+    beforeAll(() => {
+        migrationsFolder = migrationsBefore('0027_mcp_tokens');
+    });
+    afterAll(() => rmSync(migrationsFolder, { recursive: true, force: true }));
+
+    /** Migrates a database of 1.14 with these settings, and returns its tokens and settings. */
+    function migrated(settings: Record<string, string>) {
+        const database = openOldDatabase(':memory:', migrationsFolder);
+        const insert = database.$client.prepare(
+            'INSERT INTO app_settings (id, key, value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+        );
+        insert.run('kept', 'session_timeout_hours', '12', 1, 2);
+        for (const [key, value] of Object.entries(settings)) insert.run(key, key, value, 100, 200);
+
+        migrateSchema(database);
+
+        return {
+            tokens: database.$client.prepare('SELECT * FROM mcp_tokens').all(),
+            settings: database.$client
+                .prepare('SELECT key, value FROM app_settings ORDER BY key')
+                .raw()
+                .all()
+        };
+    }
+
+    const kept = ['session_timeout_hours', '12'];
+    const token = {
+        id: 'mcp-token',
+        name: 'MCP token',
+        hash: 'the hash',
+        sample: null,
+        write: 0,
+        // When the setting changed last: the token was replaced since the first one.
+        created_at: 200,
+        last_used_at: null
+    };
+
+    it.each([
+        ['never allowed to write', {}, 0],
+        ['read-only', { mcp_write_allowed: 'false' }, 0],
+        ['that may write', { mcp_write_allowed: 'true' }, 1]
+    ])('moves a token %s out of the settings, with its rights', (_, option, write) => {
+        expect(migrated({ mcp_token_hash: 'the hash', ...option })).toEqual({
+            tokens: [{ ...token, write }],
+            settings: [kept]
+        });
+    });
+
+    it('makes no token of an option chosen without one, and keeps the option', () => {
+        expect(migrated({ mcp_write_allowed: 'true' })).toEqual({
+            tokens: [],
+            settings: [['mcp_write_allowed', 'true'], kept]
+        });
+    });
+
+    it('changes nothing in a database without a token nor the option', () => {
+        expect(migrated({})).toEqual({ tokens: [], settings: [kept] });
+    });
+});

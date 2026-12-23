@@ -36,6 +36,7 @@
   "errors.invalid_file_name": "Ce nom ne peut pas servir de nom de fichier : il ne doit pas contenir de « / » ni dépasser environ 150 caractères (moins avec des accents ou des emoji).",
   "errors.invalid_file_name_image": "Saisissez un nom de fichier de 255 caractères au plus (moins avec des accents), terminé par .jpg, .jpeg, .png, .gif ou .webp, sans « / » ni « \\ », et qui ne commence pas par un point.",
   "errors.invalid_file_name_reserved": "Le nom « auto » et les noms qui commencent par « auto- » sont réservés aux sauvegardes et aux exports automatiques : choisissez un autre nom.",
+  "errors.too_many_mcp_tokens": "Il y a déjà {max} jetons MCP, le maximum. Révoquez-en un d’abord.",
   "errors.nothing_to_export": "Il n’y a rien à exporter.",
   "errors.invalid_backup": "Ce fichier n’est pas une sauvegarde que cette version peut restaurer.",
   "errors.invalid_backup_unreadable_zip": "Ce fichier n’est pas une archive zip lisible.",

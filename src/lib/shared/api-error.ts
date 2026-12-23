@@ -34,6 +34,7 @@ export const API_ERROR_CODES = [
     'labels_do_not_fit',
     'barcode_generation_off',
     'invalid_file_name',
+    'too_many_mcp_tokens',
     'nothing_to_export',
     'invalid_backup',
     'invalid_export',

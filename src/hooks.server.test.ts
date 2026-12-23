@@ -1,23 +1,21 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import type { Cookies } from '@sveltejs/kit';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { db, prepareDatabase } from '#lib/server/db/index.js';
-import { appSettings } from '#lib/server/db/schema.js';
+import { appSettings, mcpTokens } from '#lib/server/db/schema.js';
 import { getAppSetting, setAppSetting } from '#lib/server/features/settings/repository.js';
 import { reschedule } from '#lib/server/features/backup/scheduler.js';
 import { createBackupToken } from '#lib/server/features/backup/token.js';
-import {
-    createMcpToken,
-    revokeMcpToken,
-    setMcpWriteAllowed
-} from '#lib/server/features/mcp/token.js';
+import { createMcpToken, revokeMcpToken, updateMcpToken } from '#lib/server/features/mcp/tokens.js';
 import { DATA_DIR } from '#lib/server/paths.js';
 import { APP_VERSION_KEY, UPGRADE_ACTIONS_KEY } from '#lib/server/upgrade.js';
 import { holdWrites } from '#lib/server/write-gate.js';
-import { createSession } from '#lib/server/session.js';
+import { createSession, hashToken } from '#lib/server/session.js';
 import { fakeCookies, fakeEvent } from './test/event';
+import { failWrites } from './test/failing-write';
 import { handle, init } from './hooks.server';
 
 // The schema is in place, as at any start after the first: init reads the version before the
@@ -195,12 +193,19 @@ describe('handle', () => {
         }
 
         afterEach(() => {
-            revokeMcpToken();
-            setMcpWriteAllowed(false);
+            db.delete(mcpTokens).run();
         });
 
+        /** A new token of the MCP server, and the header that sends it. */
+        function newToken(name = 'Claude') {
+            const { id, token } = createMcpToken({ name, write: false });
+            return { id, token, bearer: { authorization: `Bearer ${token}` } };
+        }
+        const lastUse = (id: string) =>
+            db.select().from(mcpTokens).where(eq(mcpTokens.id, id)).get()?.lastUsedAt;
+
         it('opens to its token only, whatever the method', async () => {
-            const bearer = { authorization: `Bearer ${createMcpToken()}` };
+            const { bearer } = newToken();
 
             for (const method of ['GET', 'POST', 'DELETE']) {
                 expect((await callMcp(method, bearer)).status, method).toBe(200);
@@ -232,35 +237,82 @@ describe('handle', () => {
             await createSession(cookies, new URL('http://localhost'));
             expect((await callMcp('POST', {}, cookies)).status).toBe(401);
 
-            const bearer = { authorization: `Bearer ${createMcpToken()}` };
+            const { bearer } = newToken();
             const { reached } = await callMcp('POST', bearer, cookies);
             expect(reached?.session).toBeNull();
         });
 
-        it('refuses the token once revoked, or replaced by a new one', async () => {
-            const first = { authorization: `Bearer ${createMcpToken()}` };
-            const second = { authorization: `Bearer ${createMcpToken()}` };
-            expect((await callMcp('POST', first)).status).toBe(401);
-            expect((await callMcp('POST', second)).status).toBe(200);
+        it('refuses a token once revoked, and goes on with the others', async () => {
+            const [phone, desktop] = [newToken('Phone'), newToken('Desktop')];
+            expect((await callMcp('POST', phone.bearer)).status).toBe(200);
+            expect((await callMcp('POST', desktop.bearer)).status).toBe(200);
 
-            revokeMcpToken();
-            expect((await callMcp('POST', second)).status).toBe(401);
+            revokeMcpToken(phone.id);
+
+            expect((await callMcp('POST', phone.bearer)).status).toBe(401);
+            expect((await callMcp('POST', desktop.bearer)).status).toBe(200);
         });
 
-        it('tells the route whether the token may write: not until the admin allows it', async () => {
-            const bearer = { authorization: `Bearer ${createMcpToken()}` };
-            expect((await callMcp('POST', bearer)).reached?.mcpAccess).toEqual({ write: false });
+        it('refuses the hash of a token, which a backup holds', async () => {
+            const { token } = newToken();
+            const hash = { authorization: `Bearer ${hashToken(token)}` };
 
-            setMcpWriteAllowed(true);
-            expect((await callMcp('POST', bearer)).reached?.mcpAccess).toEqual({ write: true });
+            expect((await callMcp('POST', hash)).status).toBe(401);
+        });
 
-            setMcpWriteAllowed(false);
-            expect((await callMcp('POST', bearer)).reached?.mcpAccess).toEqual({ write: false });
+        it('tells the route what each token allows, from the next request on', async () => {
+            const [phone, desktop] = [newToken('Phone'), newToken('Desktop')];
+            const accessOf = async ({ bearer }: typeof phone) =>
+                (await callMcp('POST', bearer)).reached?.mcpAccess;
+            expect(await accessOf(phone)).toEqual({ write: false });
+
+            updateMcpToken(phone.id, { write: true });
+            expect(await accessOf(phone)).toEqual({ write: true });
+            expect(await accessOf(desktop)).toEqual({ write: false });
+
+            updateMcpToken(phone.id, { write: false });
+            expect(await accessOf(phone)).toEqual({ write: false });
+        });
+
+        it('notes the last use of a token once an hour at most', async () => {
+            const { id, bearer } = newToken();
+            newToken('Unused');
+            vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T10:00:00Z') });
+            try {
+                await callMcp('POST', bearer);
+                expect(lastUse(id)).toEqual(new Date('2026-12-23T10:00:00Z'));
+
+                const written = () => db.$client.prepare('SELECT total_changes()').pluck().get();
+                const before = written();
+                vi.setSystemTime(new Date('2026-12-23T10:59:00Z'));
+                await callMcp('POST', bearer);
+                expect(written()).toBe(before);
+
+                vi.setSystemTime(new Date('2026-12-23T11:00:00Z'));
+                await callMcp('POST', bearer);
+                expect(lastUse(id)).toEqual(new Date('2026-12-23T11:00:00Z'));
+                expect(db.select().from(mcpTokens).all()[1].lastUsedAt).toBeNull();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('lets the request through when its last use cannot be noted', async () => {
+            const { id, token, bearer } = newToken();
+            failWrites('UPDATE', 'mcp_tokens', '1');
+            const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            expect((await callMcp('POST', bearer)).status).toBe(200);
+
+            await vi.waitFor(() => expect(log).toHaveBeenCalledOnce());
+            expect(inspect(log.mock.calls)).not.toContain(token);
+            expect(inspect(log.mock.calls)).not.toContain(hashToken(token));
+            expect(lastUse(id)).toBeNull();
         });
 
         it('opens nothing else with its token, and does not open to the backup token', async () => {
-            const bearer = { authorization: `Bearer ${createMcpToken()}` };
-            setMcpWriteAllowed(true);
+            const { id, bearer } = newToken();
+            updateMcpToken(id, { write: true });
 
             expect((await request('POST', '/api/bottles', bearer)).status).toBe(401);
             expect((await request('PATCH', '/api/bottles/[id]', bearer)).status).toBe(401);
@@ -273,7 +325,7 @@ describe('handle', () => {
         });
 
         it('keeps the origin check: a web page cannot use the token through a browser', async () => {
-            const bearer = { authorization: `Bearer ${createMcpToken()}` };
+            const { bearer } = newToken();
             const crossSite = { ...bearer, origin: 'http://evil.example' };
 
             expect((await callMcp('POST', crossSite)).status).toBe(403);
@@ -284,13 +336,15 @@ describe('handle', () => {
 
         it('goes on reading while a restore holds the writes, like the GETs of the API', async () => {
             // Every message to the MCP server is a POST, its reads included.
-            const bearer = { authorization: `Bearer ${createMcpToken()}` };
+            const { id, bearer } = newToken();
             const cookies = fakeCookies();
             await createSession(cookies, new URL('http://localhost'));
             let release = () => {};
             const restore = holdWrites(() => new Promise<void>((resolve) => (release = resolve)));
             try {
                 expect((await callMcp('POST', bearer)).status).toBe(200);
+                // The restore puts back the tokens that it read: its last use would be lost.
+                expect(lastUse(id)).toBeNull();
                 expect((await request('POST', '/api/bottles', {}, cookies)).status).toBe(503);
             } finally {
                 release();
@@ -302,11 +356,11 @@ describe('handle', () => {
             const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
                 vi.spyOn(console, level).mockImplementation(() => {})
             );
-            const token = createMcpToken();
+            const { id, token, bearer } = newToken();
 
-            await callMcp('POST', { authorization: `Bearer ${token}` });
-            revokeMcpToken();
-            await callMcp('POST', { authorization: `Bearer ${token}` });
+            await callMcp('POST', bearer);
+            revokeMcpToken(id);
+            await callMcp('POST', bearer);
 
             for (const log of logs) expect(JSON.stringify(log.mock.calls)).not.toContain(token);
         });

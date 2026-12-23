@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
 import {
@@ -269,11 +269,30 @@ describe('POST /api/admin/import-csv', () => {
         expect(response.status).toBe(409);
         expect((await response.json()).error).toMatchObject({
             code: 'import_row_refused',
+            message: 'Nothing was imported: countries.csv, row 2: Write refused by the test',
             details: { file: 'countries.csv', row: 2 }
         });
         expect(await db.select().from(countries)).toEqual(countriesBefore);
         expect(await db.select().from(storageContainers)).toEqual(containersBefore);
         expect(readdirSync(DATA_DIR).filter((name) => !name.startsWith('cellar.db'))).toEqual([]);
+    });
+
+    it('does not blame a row for an error that is not a refusal of the database', async () => {
+        const countriesBefore = await db.select().from(countries);
+        // An SQL error of its own, where a refusal is a constraint: an integer overflow.
+        db.$client.exec(
+            `CREATE TEMP TRIGGER overflow BEFORE INSERT ON main.countries WHEN NEW.name = 'Spain'
+             BEGIN SELECT abs(-9223372036854775807 - 1); END`
+        );
+        onTestFinished(() => {
+            db.$client.exec('DROP TRIGGER temp.overflow');
+        });
+
+        const response = await importCsv('countries.csv', 'name\nGermany\nSpain\n');
+
+        expect(response.status).toBe(500);
+        expect((await response.json()).error.code).toBe('internal_error');
+        expect(await db.select().from(countries)).toEqual(countriesBefore);
     });
 
     it('answers in the API error format to a request without CSV files', async () => {

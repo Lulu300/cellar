@@ -142,8 +142,7 @@ describe('the wishlist page', () => {
             return sent[3];
         }
 
-        // BUG-49: it goes to the wish whose form is open by then, which loses its name and photo.
-        it.fails('goes to its own wish', async () => {
+        it('goes to its own wish', async () => {
             expect(await saveLate()).toEqual({
                 method: 'PUT',
                 url: '/api/wishes/noted',

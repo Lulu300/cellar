@@ -56,8 +56,7 @@
      * The wine of a text wish is saved: the wish becomes a wish for that wine, with its quantity
      * and note, and stays on the list; then come its bottles, when asked.
      */
-    async function wineCreated(wine: SavedDefinitionDTO, addBottle: boolean) {
-        const wish = creating!;
+    async function wineCreated(wish: Wish, wine: SavedDefinitionDTO, addBottle: boolean) {
         try {
             await replaceWish(wish.id, {
                 definitionId: wine.id,
@@ -126,12 +125,16 @@
     <WishDialog wish={editing} onClose={() => (editing = null)} />
 {/if}
 
-<WineDefinitionDialog
-    bind:open={showWineDialog}
-    draft={creating ? { name: creating.text ?? '', imageId: creating.imageId } : undefined}
-    imageUrl={creating?.imageUrl ?? undefined}
-    onSaved={wineCreated}
-/>
+<!-- One dialog for each wish: an answer that comes after the dialog was closed, and that of another
+     wish opened, is still about its own wish. -->
+{#each creating ? [creating] : [] as wish (wish)}
+    <WineDefinitionDialog
+        bind:open={showWineDialog}
+        draft={{ name: wish.text ?? '', imageId: wish.imageId }}
+        imageUrl={wish.imageUrl ?? undefined}
+        onSaved={(wine, addBottle) => wineCreated(wish, wine, addBottle)}
+    />
+{/each}
 
 <!-- Closing it after a save offers to take the wine off the list -->
 <WineBottleDialog

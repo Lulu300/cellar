@@ -10,6 +10,7 @@
     import { Button } from '#lib/components/ui/button/index.js';
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
@@ -75,7 +76,7 @@
                 {m['admin.current_name']()}
                 <span class="font-mono break-all">{image?.filename}</span>
             </p>
-            <div class="space-y-2">
+            <div class="space-y-2" {@attach lockWhile(() => renaming)}>
                 <Label for="image-name-input">{m['admin.new_name']()}</Label>
                 <Input
                     id="image-name-input"

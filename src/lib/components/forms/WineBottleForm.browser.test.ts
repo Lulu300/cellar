@@ -220,6 +220,23 @@ describe('WineBottleForm for new bottles', () => {
         await expect.poll(() => onSaved.mock.calls).toEqual([[[{ id: 'one' }], false, true]]);
     });
 
+    it('locks its fields while the save runs, and leaves Cancel', async () => {
+        await showForm();
+        await fillRequired();
+        const answer = Promise.withResolvers<Response>();
+        answerRequests(answer.promise);
+        const field = quantity.element();
+
+        await another.click();
+
+        await expect.element(page.getByRole('status')).toHaveFocus();
+        expect(field.closest('[inert]')).not.toBeNull();
+        await expect.element(button('Cancel')).toBeEnabled();
+        answer.resolve(actionRefusal(503, 'writes_held'));
+        await expect.element(another).toHaveFocus();
+        expect(field.closest('[inert]')).toBeNull();
+    });
+
     it('sends a split between cases, and shows why it is refused until it changes', async () => {
         const { later } = await showForm();
         await fillRequired();

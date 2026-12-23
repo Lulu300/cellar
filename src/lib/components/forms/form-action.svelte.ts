@@ -7,6 +7,7 @@ import type { ApiErrorCode } from '#lib/shared/api-error.js';
 import { toasts } from '#lib/stores/toast.svelte.js';
 import { apiErrorMessage } from '#lib/utils/api-error.js';
 import { issueErrors, refusalErrors, type FieldErrors } from './field-errors.js';
+import { lockWhile } from './lock-fields.svelte.js';
 
 /**
  * The refusals of hooks.server.ts, which come before any action runs: their body is an API error
@@ -73,6 +74,9 @@ export class FormAction<Saved> {
     errors = $state<FieldErrors>({});
     /** The value of the button whose save is running ('' for one without), null while none is. */
     pending = $state<string | null>(null);
+
+    /** Locks the fields while a save runs: to attach to the form. */
+    lock = lockWhile(() => this.pending !== null);
 
     constructor(private readonly options: FormActionOptions<Saved>) {}
 

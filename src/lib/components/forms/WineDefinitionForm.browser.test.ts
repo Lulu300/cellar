@@ -312,6 +312,8 @@ describe('WineDefinitionForm for a new wine', () => {
 
             await save.click();
             await expect.element(type).toHaveAccessibleDescription('Adding…');
+            // Nothing is sent yet: the fields are not locked.
+            expect(document.querySelector('[inert]')).toBeNull();
             await addBottle.click();
             expect(later()).toHaveLength(1);
             answerRequests(actionSuccess({ definition }));
@@ -483,6 +485,32 @@ describe('the photo of WineDefinitionForm', () => {
         await expect.element(preview).toBeVisible();
         expect(later()).toHaveLength(1);
         expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it('stays as it is during its upload, with the fields, then the first one refused takes the focus', async () => {
+        await showForm();
+        await fillRequired();
+        await choosePhoto();
+        const upload = Promise.withResolvers<Response>();
+        answerRequests(
+            upload.promise,
+            actionRefusal(409, 'duplicate_name'),
+            new Response(null, { status: 204 })
+        );
+        const [field, photo] = [name.element(), preview.element()];
+
+        await textbox('Website').click();
+        await userEvent.keyboard('{Enter}');
+
+        await expect.element(page.getByRole('status')).toHaveFocus();
+        expect(field.closest('[inert]')).not.toBeNull();
+        expect(photo.closest('[inert]')).toBe(field.closest('[inert]'));
+        await expect.element(button('Cancel')).toBeEnabled();
+        upload.resolve(uploaded());
+        await expect.element(name).toHaveFocus();
+        expect(field.closest('[inert]')).toBeNull();
+        await expect.element(preview).toBeVisible();
+        await removeShown();
     });
 
     it('is deleted when the form closes without the wine that it was sent for', async () => {

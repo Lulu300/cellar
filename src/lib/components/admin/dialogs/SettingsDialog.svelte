@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { Component, Snippet } from 'svelte';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import ScrollingDialogContent from '#lib/components/layout/ScrollingDialogContent.svelte';
     import { Button } from '#lib/components/ui/button/index.js';
     import { Dialog } from '#lib/components/ui/dialog/index.js';
@@ -39,7 +40,7 @@
                 </div>
                 <div class="flex-1">
                     <p class="text-sm text-muted-foreground mb-4">{description}</p>
-                    <div class="space-y-4">
+                    <div class="space-y-4" {@attach lockWhile(() => saving)}>
                         {@render children()}
                     </div>
                 </div>

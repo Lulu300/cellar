@@ -12,6 +12,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import OptionSelect from '#lib/components/forms/OptionSelect.svelte';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import WineColorBadge from '#lib/components/wines/WineColorBadge.svelte';
     import { errorMessage, request } from '#lib/api/client.js';
@@ -107,44 +108,50 @@
             <DialogTitle>{editing ? labels.edit : labels.add}</DialogTitle>
         </DialogHeader>
         <form class="space-y-4 py-4" onsubmit={save}>
-            <div class="space-y-2">
-                <Label for="entity-name">{labels.name}</Label>
-                <Input id="entity-name" bind:value={name} placeholder={labels.namePlaceholder} />
-            </div>
-            {#if entity.hasColor}
+            <div class="space-y-4" {@attach lockWhile(() => saving)}>
                 <div class="space-y-2">
-                    <Label for="entity-hex">{m['admin.color_value']()}</Label>
-                    <!-- The badge shows the name as the lists will, in the colour picked -->
-                    <div class="flex items-center gap-3">
-                        <input
-                            id="entity-hex"
-                            type="color"
-                            value={hex}
-                            oninput={(event) => (pickedHex = event.currentTarget.value)}
-                            class="h-9 w-14 cursor-pointer rounded-md border border-input bg-background p-1"
-                        />
-                        {#if name.trim()}
-                            <WineColorBadge name={name.trim()} {hex} />
-                        {/if}
-                    </div>
-                </div>
-            {/if}
-            {#if labels.parent}
-                <div class="space-y-2">
-                    <Label for="entity-parent">{labels.parent.label}</Label>
-                    <OptionSelect
-                        id="entity-parent"
-                        bind:value={parentId}
-                        placeholder={labels.parent.placeholder}
-                        options={parents.map((parent) => ({
-                            value: parent.id,
-                            label: parent.countryName
-                                ? `${parent.name} (${parent.countryName})`
-                                : parent.name
-                        }))}
+                    <Label for="entity-name">{labels.name}</Label>
+                    <Input
+                        id="entity-name"
+                        bind:value={name}
+                        placeholder={labels.namePlaceholder}
                     />
                 </div>
-            {/if}
+                {#if entity.hasColor}
+                    <div class="space-y-2">
+                        <Label for="entity-hex">{m['admin.color_value']()}</Label>
+                        <!-- The badge shows the name as the lists will, in the colour picked -->
+                        <div class="flex items-center gap-3">
+                            <input
+                                id="entity-hex"
+                                type="color"
+                                value={hex}
+                                oninput={(event) => (pickedHex = event.currentTarget.value)}
+                                class="h-9 w-14 cursor-pointer rounded-md border border-input bg-background p-1"
+                            />
+                            {#if name.trim()}
+                                <WineColorBadge name={name.trim()} {hex} />
+                            {/if}
+                        </div>
+                    </div>
+                {/if}
+                {#if labels.parent}
+                    <div class="space-y-2">
+                        <Label for="entity-parent">{labels.parent.label}</Label>
+                        <OptionSelect
+                            id="entity-parent"
+                            bind:value={parentId}
+                            placeholder={labels.parent.placeholder}
+                            options={parents.map((parent) => ({
+                                value: parent.id,
+                                label: parent.countryName
+                                    ? `${parent.name} (${parent.countryName})`
+                                    : parent.name
+                            }))}
+                        />
+                    </div>
+                {/if}
+            </div>
             {#if !complete}
                 <div id={missingId} class="text-xs text-muted-foreground">
                     {#if nameMissing}

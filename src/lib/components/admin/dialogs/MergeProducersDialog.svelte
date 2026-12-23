@@ -14,6 +14,7 @@
         DialogTitle
     } from '#lib/components/ui/dialog/index.js';
     import FormField from '#lib/components/forms/FormField.svelte';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import SearchableSelect from '#lib/components/forms/SearchableSelect.svelte';
     import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import type { ProducerDTO } from '#lib/shared/dto.js';
@@ -154,76 +155,79 @@
             <DialogDescription>{m['admin.merge_intro']()}</DialogDescription>
         </DialogHeader>
 
-        <div class="grid gap-4 sm:grid-cols-2">
-            <!-- The count sits under its picker: on a phone the pickers stack, and a row of counts
-                 apart would not say whose each is -->
-            <FormField
-                label={m['admin.merge_kept']()}
-                hint={kept && m['producers.n_wines']({ count: kept.wineCount })}
-            >
-                <SearchableSelect
-                    bind:value={keptId}
-                    options={producers.filter((producer) => producer.id !== mergedId)}
-                    placeholder={m['admin.merge_choose_kept']()}
-                    valueField="id"
-                />
-            </FormField>
-            <FormField
-                label={m['admin.merge_merged']()}
-                hint={merged && m['producers.n_wines']({ count: merged.wineCount })}
-            >
-                <SearchableSelect
-                    bind:value={mergedId}
-                    options={producers.filter((producer) => producer.id !== keptId)}
-                    placeholder={m['admin.merge_choose_merged']()}
-                    valueField="id"
-                />
-            </FormField>
-        </div>
+        <div class="grid gap-4" {@attach lockWhile(() => merging)}>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <!-- The count sits under its picker: on a phone the pickers stack, and a row of counts
+                     apart would not say whose each is -->
+                <FormField
+                    label={m['admin.merge_kept']()}
+                    hint={kept && m['producers.n_wines']({ count: kept.wineCount })}
+                >
+                    <SearchableSelect
+                        bind:value={keptId}
+                        options={producers.filter((producer) => producer.id !== mergedId)}
+                        placeholder={m['admin.merge_choose_kept']()}
+                        valueField="id"
+                    />
+                </FormField>
+                <FormField
+                    label={m['admin.merge_merged']()}
+                    hint={merged && m['producers.n_wines']({ count: merged.wineCount })}
+                >
+                    <SearchableSelect
+                        bind:value={mergedId}
+                        options={producers.filter((producer) => producer.id !== keptId)}
+                        placeholder={m['admin.merge_choose_merged']()}
+                        valueField="id"
+                    />
+                </FormField>
+            </div>
 
-        {#if kept && merged}
-            {#if toChoose.length > 0}
-                <fieldset class="space-y-3">
-                    <legend class="mb-2 text-sm font-medium">{m['admin.merge_choices']()}</legend>
-                    {#each toChoose as { field, keptValue, mergedValue } (field)}
-                        <div class="rounded-md border p-3">
-                            <p class="mb-2 text-sm font-medium">{LABELS[field]()}</p>
-                            <div class="grid grid-cols-2 gap-4 text-sm">
-                                <!-- Each value says whose it is: on a phone, the pickers above
-                                     stack while these columns stay side by side -->
-                                {#each [[kept, keptValue, 'kept'], [merged, mergedValue, 'merged']] as const as [producer, value, side] (side)}
-                                    <label class="flex items-start gap-2">
-                                        <input
-                                            type="radio"
-                                            name="merge-{field}"
-                                            value={side}
-                                            bind:group={choices[field]}
-                                            class="mt-1"
-                                        />
-                                        <span class="min-w-0 space-y-1">
-                                            <span
-                                                class="block text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]"
-                                            >
-                                                {producer.name}
+            {#if kept && merged}
+                {#if toChoose.length > 0}
+                    <fieldset class="space-y-3">
+                        <legend class="mb-2 text-sm font-medium">
+                            {m['admin.merge_choices']()}
+                        </legend>
+                        {#each toChoose as { field, keptValue, mergedValue } (field)}
+                            <div class="rounded-md border p-3">
+                                <p class="mb-2 text-sm font-medium">{LABELS[field]()}</p>
+                                <div class="grid grid-cols-2 gap-4 text-sm">
+                                    <!-- Each value says whose it is: on a phone, the pickers above
+                                         stack while these columns stay side by side -->
+                                    {#each [[kept, keptValue, 'kept'], [merged, mergedValue, 'merged']] as const as [producer, value, side] (side)}
+                                        <label class="flex items-start gap-2">
+                                            <input
+                                                type="radio"
+                                                name="merge-{field}"
+                                                value={side}
+                                                bind:group={choices[field]}
+                                                class="mt-1"
+                                            />
+                                            <span class="min-w-0 space-y-1">
+                                                <span
+                                                    class="block text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]"
+                                                >
+                                                    {producer.name}
+                                                </span>
+                                                {@render shown(field, value)}
                                             </span>
-                                            {@render shown(field, value)}
-                                        </span>
-                                    </label>
-                                {/each}
+                                        </label>
+                                    {/each}
+                                </div>
                             </div>
-                        </div>
-                    {/each}
-                </fieldset>
+                        {/each}
+                    </fieldset>
+                {/if}
+                {#if taken.length > 0}
+                    <p class="text-sm">
+                        {m['admin.merge_taken']({
+                            fields: taken.map(({ field }) => LABELS[field]()).join(', ')
+                        })}
+                    </p>
+                {/if}
             {/if}
-            {#if taken.length > 0}
-                <p class="text-sm">
-                    {m['admin.merge_taken']({
-                        fields: taken.map(({ field }) => LABELS[field]()).join(', ')
-                    })}
-                </p>
-            {/if}
-        {/if}
-
+        </div>
         <DialogFooter class="gap-2">
             {#if kept && merged && !chosen}
                 <p id={missingId} class="text-xs text-muted-foreground sm:me-auto">

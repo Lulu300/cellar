@@ -188,6 +188,23 @@ describe('LoginDialog', () => {
         await expect.poll(() => openEditor).toHaveBeenCalledOnce();
     });
 
+    it('takes no other code while it checks one, then asks again for a wrong one', async () => {
+        await open();
+        const answer = Promise.withResolvers<Response>();
+        answerRequests(answer.promise);
+        await code.fill('wrong');
+        const field = code.element();
+
+        await userEvent.keyboard('{Enter}');
+
+        await expect.element(dialog.getByRole('status')).toHaveTextContent('Loading…');
+        expect(field.closest('[inert]')).not.toBeNull();
+        answer.resolve(refused());
+        await expect.element(error).toMatchTextContent('Invalid access code');
+        await expect.element(code).toHaveFocus();
+        await expect.element(code).toHaveValue('');
+    });
+
     it('leaves the editor closed when the page has changed since', async () => {
         const refreshed = Promise.withResolvers<void>();
         navigation.goto.mockReturnValue(refreshed.promise);

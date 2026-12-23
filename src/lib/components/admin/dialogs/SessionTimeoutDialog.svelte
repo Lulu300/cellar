@@ -11,6 +11,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import { Settings } from '@lucide/svelte';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
@@ -82,7 +83,7 @@
                         {m['admin.session_timeout_description']()}
                     </p>
                     <div class="space-y-4">
-                        <div class="space-y-2">
+                        <div class="space-y-2" {@attach lockWhile(() => saving)}>
                             <Label for="session-timeout">{m['admin.timeout_hours']()}</Label>
                             <Input
                                 id="session-timeout"

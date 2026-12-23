@@ -12,6 +12,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import NumberInput from '#lib/components/forms/NumberInput.svelte';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import { confirm } from '#lib/components/layout/confirm.svelte.js';
     import { CELLAR } from '#lib/shared/dependencies.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
@@ -110,7 +111,7 @@
             </DialogTitle>
         </DialogHeader>
 
-        <div class="space-y-6 py-4">
+        <div class="space-y-6 py-4" {@attach lockWhile(() => busy)}>
             <div class="space-y-2">
                 <Label for="container-name">{m['storage.container_name']()}</Label>
                 <Input

@@ -9,6 +9,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import { Key } from '@lucide/svelte';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
     import { auth, newCodeProblem, refusalMessage } from '#lib/stores/auth.svelte.js';
@@ -80,7 +81,7 @@
                     <p class="text-sm text-muted-foreground mb-4">
                         {m['admin.access_code_change_description']()}
                     </p>
-                    <div class="space-y-4">
+                    <div class="space-y-4" {@attach lockWhile(() => changing)}>
                         <div class="space-y-2">
                             <Label for="current-access-code">
                                 {m['admin.current_access_code']()}

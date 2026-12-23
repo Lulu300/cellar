@@ -204,7 +204,7 @@ describe('MergeProducersDialog', () => {
 
     // BUG-56: the message named the producers chosen when the answer came.
     it('names the producers and the wines of the merge sent, whatever is chosen meanwhile', async () => {
-        await showDialog();
+        const props = await showDialog();
         const pending = Promise.withResolvers<Response>();
         const sent = answerRequests(pending.promise);
         await choose(keptField, 'Domaine du Test');
@@ -212,6 +212,9 @@ describe('MergeProducersDialog', () => {
 
         await merge.click();
         await expect.poll(() => sent).toHaveLength(1);
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        props.open = true;
         await choose(mergedField, 'Dom. du Test');
         await choose(keptField, 'Clos Vide');
         pending.resolve(merged());
@@ -244,6 +247,10 @@ describe('MergeProducersDialog', () => {
         expect(navigation.invalidate.mock.calls).toEqual([[ADMIN_DATA]]);
         await expect.element(merge).toBeDisabled();
         reloaded.resolve();
+        await expect.element(value('Domaine du Test 2 Test Street')).toBeVisible();
+        // The list of the first field would hide the choice.
+        await new Promise(requestAnimationFrame);
+        await expect.element(page.getByRole('listbox')).not.toBeInTheDocument();
         await value('Domaine du Test 2 Test Street').click();
         await expect.element(dialog.getByRole('radio', { checked: true })).toHaveLength(4);
         await merge.click();

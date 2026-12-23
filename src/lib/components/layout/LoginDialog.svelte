@@ -3,6 +3,7 @@
     import { goto } from '$app/navigation';
     import { page } from '$app/state';
     import { Lock } from '@lucide/svelte';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
     import {
         Dialog,
@@ -166,7 +167,7 @@
             </DialogHeader>
 
             <form class="space-y-4" onsubmit={submit}>
-                <div class="space-y-2">
+                <div class="space-y-2" {@attach lockWhile(() => isLoggingIn, m['admin.loading'])}>
                     <Label for="login-code">
                         {isChoosingCode ? m['auth.new_access_code']() : m['auth.access_code']()}
                     </Label>

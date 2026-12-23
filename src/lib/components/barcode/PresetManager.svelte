@@ -12,6 +12,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import OptionSelect from '#lib/components/forms/OptionSelect.svelte';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import ScrollingDialogContent from '#lib/components/layout/ScrollingDialogContent.svelte';
     import { confirm } from '#lib/components/layout/confirm.svelte.js';
     import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
@@ -205,27 +206,29 @@
                 void savePreset();
             }}
         >
-            <div class="space-y-2">
-                <Label for="preset-name">{m['barcode.preset_name']()}</Label>
-                <Input
-                    id="preset-name"
-                    bind:value={name}
-                    placeholder={m['barcode.preset_name_placeholder']()}
-                    aria-describedby={name.trim() ? undefined : nameMissingId}
-                />
-                {#if !name.trim()}
-                    <p id={nameMissingId} class="text-xs text-muted-foreground">
-                        {m['barcode.preset_name_missing']()}
-                    </p>
-                {/if}
-            </div>
-            <div class="space-y-2">
-                <Label for="preset-description">{m['barcode.description_optional']()}</Label>
-                <Input
-                    id="preset-description"
-                    bind:value={description}
-                    placeholder={m['barcode.description_placeholder']()}
-                />
+            <div class="space-y-4" {@attach lockWhile(() => saving)}>
+                <div class="space-y-2">
+                    <Label for="preset-name">{m['barcode.preset_name']()}</Label>
+                    <Input
+                        id="preset-name"
+                        bind:value={name}
+                        placeholder={m['barcode.preset_name_placeholder']()}
+                        aria-describedby={name.trim() ? undefined : nameMissingId}
+                    />
+                    {#if !name.trim()}
+                        <p id={nameMissingId} class="text-xs text-muted-foreground">
+                            {m['barcode.preset_name_missing']()}
+                        </p>
+                    {/if}
+                </div>
+                <div class="space-y-2">
+                    <Label for="preset-description">{m['barcode.description_optional']()}</Label>
+                    <Input
+                        id="preset-description"
+                        bind:value={description}
+                        placeholder={m['barcode.description_placeholder']()}
+                    />
+                </div>
             </div>
             <div class="flex justify-end gap-2">
                 <Button type="button" variant="outline" onclick={() => (dialog = null)}>

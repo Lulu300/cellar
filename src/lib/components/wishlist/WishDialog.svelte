@@ -12,6 +12,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import FormField from '#lib/components/forms/FormField.svelte';
     import { ImageUploads } from '#lib/components/forms/image-uploads.js';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import PhotoField from '#lib/components/forms/PhotoField.svelte';
     import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { NAME_MAX_LENGTH } from '#lib/shared/text-limits.js';
@@ -72,7 +73,7 @@
         <DialogHeader>
             <DialogTitle>{m['wishlist.edit']()}</DialogTitle>
         </DialogHeader>
-        <form id={formId} class="space-y-4 px-1" onsubmit={save}>
+        <form id={formId} class="space-y-4 px-1" onsubmit={save} {@attach lockWhile(() => saving)}>
             {#if wish.wine}
                 <p class="font-medium">{wish.wine.name}</p>
             {:else}

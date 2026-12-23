@@ -5,6 +5,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import OptionSelect from '#lib/components/forms/OptionSelect.svelte';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import { Archive } from '@lucide/svelte';
     import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
@@ -94,7 +95,7 @@
         error={csvExportError}
         class="max-w-2xl"
     >
-        <div class="space-y-6 py-3">
+        <div class="space-y-6 py-3" {@attach lockWhile(() => isExportingCsv, m['admin.loading'])}>
             <div class="space-y-3">
                 <div class="flex items-center justify-between">
                     <Label class="text-base font-medium">

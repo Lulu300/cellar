@@ -9,6 +9,7 @@
     import { Button } from '#lib/components/ui/button/index.js';
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
 
     /** Asks for the optional name of a new backup or export; the page creates it. */
     let {
@@ -44,7 +45,7 @@
             </DialogTitle>
         </DialogHeader>
         <form class="space-y-6 py-4" onsubmit={create}>
-            <div>
+            <div {@attach lockWhile(() => busy, m['admin.creating'])}>
                 <Label for="backup-name">{m['admin.custom_filename_optional']()}</Label>
                 <Input
                     id="backup-name"

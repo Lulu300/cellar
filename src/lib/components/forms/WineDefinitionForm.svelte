@@ -106,6 +106,7 @@
     action={editedId ? '/wines?/updateWine' : '/wines?/createWine'}
     novalidate
     use:enhance={save.submit}
+    {@attach save.lock}
     oninput={save.forget}
     class="space-y-4 px-1"
 >

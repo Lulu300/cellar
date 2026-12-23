@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { WISHLIST } from '#lib/shared/dependencies.js';
 import { chooseFiles } from '../../../test/browser/files';
-import { show, toast } from '../../../test/browser/render.svelte';
+import { removeShown, show, toast } from '../../../test/browser/render.svelte';
 import { answerRequests, apiRefusal } from '../../../test/browser/requests';
 import { navigation, page as appPage } from '../../../test/browser/sveltekit.svelte';
 import WishAdd from './WishAdd.svelte';
@@ -151,6 +151,28 @@ describe('WishAdd', () => {
         await userEvent.keyboard('{Enter}');
 
         expect(sent).toEqual([]);
+    });
+
+    // BUG-61: the wish was still added once the photo had arrived.
+    it('adds nothing once its page is left during the upload, and deletes the photo', async () => {
+        await show(WishAdd, { wines });
+        const upload = Promise.withResolvers<Response>();
+        const sent = answerRequests(upload.promise, new Response(null, { status: 204 }));
+
+        await choosePhoto();
+        await name.fill('Barolo du Test');
+        await add.click();
+        await expect.poll(() => sent).toHaveLength(1);
+        await removeShown();
+        upload.resolve(uploaded());
+
+        await expect.poll(() => sent).toHaveLength(2);
+        expect(sent[1]).toEqual({
+            method: 'DELETE',
+            url: '/api/admin/images',
+            body: { imageIds: ['new'] }
+        });
+        expect(navigation.invalidate).not.toHaveBeenCalled();
     });
 
     // BUG-51: the answer empties every field, whatever was typed since. Should the fix disable the

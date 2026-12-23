@@ -168,6 +168,29 @@ describe('WishDialog', () => {
             .toEqual({ method: 'DELETE', url: '/api/admin/images', body: { imageIds: ['new'] } });
     });
 
+    // BUG-61: the wish was still sent once the photo had arrived.
+    it('saves nothing once closed during the upload, and deletes the photo', async () => {
+        const { onClose } = await showDialog(noted);
+        onClose.mockImplementation(removeShown);
+        const upload = Promise.withResolvers<Response>();
+        const sent = answerRequests(upload.promise, new Response(null, { status: 204 }));
+
+        await choosePhoto();
+        await save.click();
+        await expect.poll(() => sent).toHaveLength(1);
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        upload.resolve(uploaded());
+
+        await expect.poll(() => sent).toHaveLength(2);
+        expect(sent[1]).toEqual({
+            method: 'DELETE',
+            url: '/api/admin/images',
+            body: { imageIds: ['new'] }
+        });
+        expect(navigation.invalidate).not.toHaveBeenCalled();
+    });
+
     it('removes the photo of the wish', async () => {
         await showDialog(noted);
         const sent = answerRequests(saved());

@@ -11,6 +11,11 @@ export class ImageUploads {
     #saving = false;
     #closed = false;
 
+    /** Whether the form has closed: nothing is to be saved any more. */
+    get closed(): boolean {
+        return this.#closed;
+    }
+
     /** A save starts: until it ends, closing the form deletes nothing. */
     startSave() {
         this.#saving = true;

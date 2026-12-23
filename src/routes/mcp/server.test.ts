@@ -91,7 +91,7 @@ beforeAll(async () => {
 });
 
 describe('POST /mcp', () => {
-    it('shows a 2025 client the read and write tools listed in docs/API.md', async () => {
+    it('shows a 2025 client the read and write tools of docs/API.md, in the same order', async () => {
         const initialized = await legacy('initialize', {
             protocolVersion: '2025-06-18',
             capabilities: {},
@@ -99,7 +99,7 @@ describe('POST /mcp', () => {
         });
         expect(initialized.result).toMatchObject({
             protocolVersion: '2025-06-18',
-            serverInfo: { name: 'cellar' }
+            serverInfo: { name: 'cellar', version: __APP_VERSION__ }
         });
 
         const { result } = await legacy('tools/list');
@@ -116,7 +116,7 @@ describe('POST /mcp', () => {
         const toolsIn = (list: string, readOnlyHint: boolean) =>
             [...list.matchAll(/^- `([^`]+)`/gm)].map(([, name]) => [name, readOnlyHint]);
         const documented = [...toolsIn(lists[1], true), ...toolsIn(lists[2], false)];
-        expect(result.tools.map(readOnly).toSorted()).toEqual(documented.toSorted());
+        expect(result.tools.map(readOnly)).toEqual(documented);
     });
 
     // An assistant reads nothing else to know what a tool does and what to give it (FEAT-12).
@@ -681,6 +681,61 @@ describe('POST /mcp', () => {
                 expect(result.isError, `${name} ${JSON.stringify(args)}`).toBe(true);
             }
             expect(listBottlesWithDefinitions()).toEqual(before);
+        });
+
+        it('says what is missing when the arguments change nothing or name no single wine', async () => {
+            const oneField = 'Give at least one field to change';
+            for (const [name, args, message] of [
+                ['update_wine', { wineId: margaux }, oneField],
+                ['update_producer', { producerId: 'a' }, oneField],
+                ['update_bottles', { bottleIds: ['a'] }, oneField],
+                ['update_wish', { wishId: 'a' }, 'Give quantity, note or both'],
+                ['update_bottle_notes', { bottleIds: ['a'] }, 'Give notes, addedNote or both'],
+                ['add_wish', { quantity: 2 }, 'Give wineId or text, not both'],
+                ['add_wish', { wineId: 'a', text: 'Margaux' }, 'Give wineId or text, not both']
+            ] as const) {
+                const [isError, text] = textOf(await modernCall(name, args, WRITE));
+                expect(isError, name).toBe(true);
+                expect(text, name).toContain(message);
+            }
+        });
+
+        // A client asks the owner before a tool that may destroy, and may repeat an idempotent one.
+        it('tells which tools only add, and which change nothing more when called twice', async () => {
+            const { result } = await legacy('tools/list');
+            type Annotations = Record<string, boolean>;
+            const tools = result.tools as { name: string; annotations: Annotations }[];
+            const named = (hints: Annotations) =>
+                tools
+                    .filter(({ annotations }) =>
+                        Object.entries(hints).every(([hint, value]) => annotations[hint] === value)
+                    )
+                    .map(({ name }) => name)
+                    .toSorted();
+
+            expect(named({ readOnlyHint: false, destructiveHint: false })).toEqual([
+                'add_bottles',
+                'add_wine',
+                'add_wish',
+                'create_producer'
+            ]);
+            expect(named({ destructiveHint: true, idempotentHint: false })).toEqual([
+                'mark_bottles_drunk',
+                'update_bottle_notes'
+            ]);
+            expect(named({ destructiveHint: true, idempotentHint: true })).toEqual([
+                'delete_bottles',
+                'move_bottles',
+                'put_bottles_back',
+                'rate_wine',
+                'remove_wish',
+                'take_bottles_out',
+                'update_bottles',
+                'update_producer',
+                'update_wine',
+                'update_wish'
+            ]);
+            expect(named({ openWorldHint: false })).toHaveLength(tools.length);
         });
 
         it('refuses an argument that a write tool does not know, rather than write without it', async () => {

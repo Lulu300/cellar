@@ -117,7 +117,7 @@ describe('getStatistics', () => {
     it('counts only the available bottles, except by status', async () => {
         await addBottles(margaux, 2, { availability: AVAILABLE, vintage: 2015 });
         await addBottles(margaux, 1, { availability: OUT_OF_CELLAR, vintage: 2015 });
-        await addBottles(margaux, 1, { availability: CONSUMED, vintage: 2015 });
+        await addBottles(margaux, 3, { availability: CONSUMED, vintage: 2015 });
 
         const stats = await getStatistics();
 
@@ -128,13 +128,13 @@ describe('getStatistics', () => {
             expect.arrayContaining([
                 { availability: AVAILABLE, count: 2 },
                 { availability: OUT_OF_CELLAR, count: 1 },
-                { availability: CONSUMED, count: 1 }
+                { availability: CONSUMED, count: 3 }
             ])
         );
         expect(stats.totalStats).toEqual({
             totalDefinitions: 1,
             totalBottles: 2,
-            totalConsumed: 1,
+            totalConsumed: 3,
             totalOutOfCellar: 1
         });
     });
@@ -178,9 +178,46 @@ describe('getStatistics', () => {
 
         expect(valueStats).toMatchObject({
             totalPurchaseValue: 0,
+            totalCurrentValue: 0,
+            totalHybridValue: 0,
+            unpricedCount: 2,
             avgPurchasePrice: null,
             avgCurrentValue: null
         });
+    });
+
+    it('counts as priced a bottle that has only a current value', async () => {
+        await addBottles(margaux, 1, { purchasePrice: null, currentValue: 30 });
+
+        expect((await getStatistics()).valueStats).toMatchObject({
+            totalHybridValue: 30,
+            currentValueCount: 1,
+            purchasePriceOnlyCount: 0,
+            unpricedCount: 0
+        });
+    });
+
+    it('takes the 10 countries and the 10 regions with the most bottles, the most first', async () => {
+        for (let i = 1; i <= 11; i++) {
+            const place = { id: `place-${i}`, ...timestamps };
+            await db.insert(countries).values({ ...place, name: `Country ${i}` });
+            await db.insert(regions).values({ ...place, name: `Region ${i}`, countryId: place.id });
+            await db.insert(appellations).values({ ...place, name: `A ${i}`, regionId: place.id });
+            await addBottles(await addWine(`wine ${i}`, { appellationId: place.id }), i);
+        }
+
+        const { winesByCountry, winesByRegion } = await getStatistics();
+
+        const largest = Array.from({ length: 10 }, (_, i) => 11 - i);
+        expect(winesByCountry).toEqual(largest.map((i) => ({ country: `Country ${i}`, count: i })));
+        expect(winesByRegion).toEqual(
+            largest.map((i) => ({
+                id: `place-${i}`,
+                region: `Region ${i}`,
+                country: `Country ${i}`,
+                count: i
+            }))
+        );
     });
 
     it('keeps apart two regions of the same name in two countries', async () => {
@@ -198,15 +235,21 @@ describe('getStatistics', () => {
     it('takes the 10 largest producers after leaving out the wines without one', async () => {
         // The wines without a producer have the most bottles.
         await addBottles(margaux, 20);
+        const ids: string[] = [];
         for (let i = 1; i <= 11; i++) {
             const producerId = await insertProducer(`Producer ${i}`);
+            ids[i] = producerId;
             await addBottles(await addWine(`wine ${i}`, { producerId }), i);
         }
 
         const { topProducers } = await getStatistics();
 
-        expect(topProducers.map((row) => row.producer)).toEqual(
-            Array.from({ length: 10 }, (_, i) => `Producer ${11 - i}`)
+        expect(topProducers).toEqual(
+            Array.from({ length: 10 }, (_, i) => 11 - i).map((i) => ({
+                producerId: ids[i],
+                producer: `Producer ${i}`,
+                count: i
+            }))
         );
     });
 });

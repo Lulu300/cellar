@@ -58,4 +58,18 @@ describe('the settings of the admin', () => {
         await next.getByRole('button', { name: 'Close' }).last().click();
         await expect.element(next).not.toBeInTheDocument();
     });
+
+    // BUG-66: the button crossed the edge of its card, in French on a page of three columns.
+    it('keeps a long button inside its card', async () => {
+        await showSettings();
+        const change = button('Change barcode settings');
+        await expect.element(change).toBeVisible();
+        const element = change.element();
+        element.append(' of every bottle of the cellar'.repeat(4));
+
+        const content = element.parentElement!;
+        const inner = content.clientWidth - 2 * parseFloat(getComputedStyle(content).paddingRight);
+        expect(element.getBoundingClientRect().width).toBeLessThanOrEqual(inner + 0.5);
+        expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
+    });
 });

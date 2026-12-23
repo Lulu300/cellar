@@ -20,6 +20,9 @@
     let barcodeConflict = $state<BarcodeConflictDTO | null>(null);
     let showBarcodeConflict = $state(false);
     const barcodes = $derived(data.barcodeSettings);
+
+    // A long label, in French above all, takes a second line rather than leave its card.
+    const wrapping = 'h-auto min-h-9 max-w-full whitespace-normal';
 </script>
 
 <svelte:head>
@@ -39,7 +42,7 @@
             <p class="font-medium">
                 {m['admin.session_timeout_value']({ hours: data.settings.sessionTimeoutHours })}
             </p>
-            <Button variant="outline" onclick={() => (showSessionTimeout = true)}>
+            <Button variant="outline" class={wrapping} onclick={() => (showSessionTimeout = true)}>
                 {m['admin.change_session_timeout']()}
             </Button>
         </CardContent>
@@ -64,7 +67,7 @@
                     {m['admin.barcodes_manual']()}
                 {/if}
             </p>
-            <Button variant="outline" onclick={() => (showBarcodeSettings = true)}>
+            <Button variant="outline" class={wrapping} onclick={() => (showBarcodeSettings = true)}>
                 {m['admin.change_barcode_settings']()}
             </Button>
         </CardContent>
@@ -79,7 +82,7 @@
         </CardHeader>
         <CardContent class="space-y-4">
             <p class="text-sm text-muted-foreground">{m['admin.access_code_description']()}</p>
-            <Button variant="outline" onclick={() => (showAccessCode = true)}>
+            <Button variant="outline" class={wrapping} onclick={() => (showAccessCode = true)}>
                 {m['admin.change_access_code']()}
             </Button>
         </CardContent>

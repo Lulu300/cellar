@@ -182,7 +182,8 @@
             selectOption(existing[0]);
             return true;
         }
-        if (!onCreate) return false;
+        // Enter pressed again while the name is being created: the request has left.
+        if (!onCreate || isCreating) return false;
 
         try {
             isCreating = true;

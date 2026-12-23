@@ -323,8 +323,8 @@ describe('the creation of a name in a SearchableSelect', () => {
         await expect.element(field).toHaveFocus();
     });
 
-    // BUG-44: only the click on the list and the greyed button wait for the creation, not Enter.
-    it.fails.each([
+    // BUG-44: a second request left, which the server refused as a duplicate.
+    it.each([
         ['searched for', async () => {}],
         ['of a new item', () => option('+ Add a new item…').click()]
     ])('creates a name %s once when Enter is pressed twice', async (_, openNewItem) => {

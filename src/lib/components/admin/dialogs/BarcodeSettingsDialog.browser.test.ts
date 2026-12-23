@@ -103,37 +103,63 @@ describe('BarcodeSettingsDialog', () => {
     });
 
     describe('closed before the answer to its save', () => {
-        async function closeWhileSaving() {
-            const { props } = await showDialog();
+        const conflictInfo = {
+            hasConflict: true,
+            requestedStart: 1,
+            actualNext: 42,
+            nextBarcode: 'CEL000042'
+        };
+
+        /** Saves another prefix, closes the dialog and opens it again. */
+        async function reopenWhileSaving() {
+            const { props, onConflictInfo } = await showDialog();
+            // As the page does, once it has read the settings again
+            navigation.invalidate.mockImplementation(async () => {
+                props.settings = { ...props.settings, prefix: 'CAVE' };
+            });
             const answer = Promise.withResolvers<Response>();
             const sent = answerRequests(answer.promise);
+            await prefix.fill('CAVE');
             await save.click();
             await expect.poll(() => sent).toHaveLength(1);
             await userEvent.keyboard('{Escape}');
-            return { props, answer };
-        }
-
-        it.fails('BUG-40: says that the settings were not saved', async () => {
-            const { answer } = await closeWhileSaving();
-
-            answer.resolve(apiRefusal(422, 'invalid_barcode_prefix'));
-
-            await expect
-                .element(page.getByRole('alert'), { timeout: 500 })
-                .toMatchTextContent('at most 6 letters');
-        });
-
-        // To remove if the fix keeps the dialog open until the answer, as BulkBarcodeDialog does.
-        it.fails('BUG-40: stays open when it was opened again since', async () => {
-            const { props, answer } = await closeWhileSaving();
             await expect.element(dialog).not.toBeInTheDocument();
             props.open = true;
-            await expect.element(prefix).toBeVisible();
+            await expect.element(prefix).toHaveValue('CEL');
+            return { props, answer, onConflictInfo };
+        }
 
-            answer.resolve(Response.json({ conflictInfo: null }));
-            await expect.element(toast('Barcode settings saved successfully')).toBeVisible();
+        it.each([
+            [
+                'refusal',
+                apiRefusal(422, 'invalid_barcode_prefix'),
+                /^\s*Barcode settings: .*at most 6 letters/
+            ],
+            [
+                'success',
+                Response.json({ conflictInfo: null }),
+                'Barcode settings saved successfully'
+            ]
+        ])('tells a %s, and leaves the dialog opened since', async (_, late, told) => {
+            const { props, answer } = await reopenWhileSaving();
+            await prefix.fill('TYPED');
 
+            answer.resolve(late);
+
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(save).toBeEnabled();
+            await expect.element(prefix).toHaveValue('TYPED');
+            await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
             expect(props.open).toBe(true);
+        });
+
+        it('shows what was saved, and still passes on where codes start', async () => {
+            const { answer, onConflictInfo } = await reopenWhileSaving();
+
+            answer.resolve(Response.json({ conflictInfo }));
+
+            await expect.element(prefix).toHaveValue('CAVE');
+            expect(onConflictInfo).toHaveBeenCalledWith(conflictInfo);
         });
     });
 });

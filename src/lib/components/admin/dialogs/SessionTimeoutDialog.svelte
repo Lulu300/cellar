@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { untrack } from 'svelte';
     import { invalidate } from '$app/navigation';
     import { ADMIN_SETTINGS } from '#lib/shared/dependencies.js';
     import {
@@ -21,6 +20,7 @@
         MAX_SESSION_TIMEOUT_HOURS,
         MIN_SESSION_TIMEOUT_HOURS
     } from '#lib/shared/session-timeout.js';
+    import { followSaved } from './saved-form.svelte.js';
 
     let { open = $bindable(false), hours }: { open: boolean; hours: number } = $props();
 
@@ -33,15 +33,14 @@
     const hoursInvalid = $derived(!isValidSessionTimeout(newHours));
     const hoursInvalidId = $props.id();
 
-    // Shows the saved duration when it opens, and one saved since unless the user typed another.
-    let shown: number | null = null;
+    followSaved(
+        () => open,
+        () => hours,
+        () => newHours,
+        (saved) => (newHours = saved)
+    );
     $effect(() => {
-        if (!open) {
-            shown = null;
-            return;
-        }
-        if (shown === null) error = '';
-        if (shown === null || untrack(() => newHours) === shown) newHours = shown = hours;
+        if (open) error = '';
     });
 
     async function save() {

@@ -154,4 +154,63 @@ describe('BackupSettingsDialog', () => {
 
         await expect.element(interval).toHaveValue(48);
     });
+
+    it.each([
+        [
+            'refusal',
+            apiRefusal(500, 'internal_error'),
+            /^\s*Automatic backup settings: Something went wrong/
+        ],
+        ['success', Response.json(saved), 'Backup settings saved successfully']
+    ])(
+        'tells a %s that comes once closed, and leaves the dialog opened since',
+        async (_, late, told) => {
+            const props = await showDialog({ autoBackupEnabled: true });
+            // As the page does, once it has read the settings again
+            navigation.invalidate.mockImplementation(async () => {
+                props.settings = { ...props.settings, autoBackupInterval: 48 };
+            });
+            const answer = Promise.withResolvers<Response>();
+            answerRequests(answer.promise);
+
+            await interval.fill('48');
+            await save.click();
+            await dialog.getByRole('button', { name: 'Cancel' }).click();
+            await expect.element(dialog).not.toBeInTheDocument();
+            props.open = true;
+            await interval.fill('72');
+            answer.resolve(late);
+
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(save).toBeEnabled();
+            await expect.element(interval).toHaveValue(72);
+            expect(props.open).toBe(true);
+            await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
+        }
+    );
+
+    it.each([
+        ['made', Response.json({ token: 'made-up-token' }), /Generate a new one/],
+        [
+            'refused',
+            apiRefusal(500, 'internal_error'),
+            'Automatic backup settings: The token could not be generated.'
+        ]
+    ])('says what became of a token %s once closed', async (_, late, told) => {
+        const props = await showDialog({ autoBackupEnabled: true, autoBackupMode: 'cron' });
+        const answer = Promise.withResolvers<Response>();
+        answerRequests(answer.promise);
+
+        await dialog.getByRole('button', { name: 'Generate token' }).click();
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        props.open = true;
+        await expect.element(dialog).toBeVisible();
+        answer.resolve(late);
+
+        await expect.element(toast(told)).toBeVisible();
+        await expect.element(dialog.getByRole('button', { name: 'Generate token' })).toBeEnabled();
+        await expect.element(dialog).not.toMatchTextContent('made-up-token');
+        await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
+    });
 });

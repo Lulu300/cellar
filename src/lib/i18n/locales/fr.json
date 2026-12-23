@@ -908,6 +908,7 @@
   "admin.cron_token_missing": "Aucun jeton pour l’instant : générez-en un pour la tâche cron.",
   "admin.cron_token_exists": "La tâche cron a un jeton. En générer un nouveau le remplace : mettez alors la tâche cron à jour.",
   "admin.cron_token_shown_once": "Copiez cette commande dans votre tâche cron maintenant : le jeton n’est affiché qu’une fois.",
+  "admin.cron_token_not_shown": "Le jeton de la tâche cron a été généré après la fermeture de ses paramètres : il n’a pas pu être affiché. Générez-en un nouveau : aucun jeton précédent ne fonctionne plus.",
   "admin.generate_token": "Générer un jeton",
   "admin.regenerate_token": "Générer un nouveau jeton",
   "admin.token_failed": "Le jeton n’a pas pu être généré.",

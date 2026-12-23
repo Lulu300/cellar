@@ -908,6 +908,7 @@
   "admin.cron_token_missing": "No token yet: generate one for the cron job.",
   "admin.cron_token_exists": "The cron job has a token. Generating a new one replaces it: update the cron job then.",
   "admin.cron_token_shown_once": "Copy this command into your cron job now: the token is shown only this once.",
+  "admin.cron_token_not_shown": "The token of the cron job was generated after its settings were closed, so it could not be shown. Generate a new one: any earlier token no longer works.",
   "admin.generate_token": "Generate token",
   "admin.regenerate_token": "Generate a new token",
   "admin.token_failed": "The token could not be generated.",

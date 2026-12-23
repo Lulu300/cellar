@@ -265,24 +265,63 @@ describe('PresetManager', () => {
         await expect.element(manager).toMatchTextContent('No presets saved yet.');
     });
 
-    // To remove if the fix keeps the dialog open until the answer, as BulkBarcodeDialog does.
-    it.fails('BUG-40: keeps the preset being typed when a save closed before answers', async () => {
-        await showPresets();
+    it.each([
+        ['success', () => Response.json({ id: 'A', name: 'First' }), 'Saved preset: First'],
+        [
+            'refusal',
+            () => apiRefusal(409, 'duplicate_name'),
+            'Failed to save preset: An item with this name already exists.'
+        ]
+    ])(
+        'tells a %s that comes once closed, and leaves the dialog opened since',
+        async (_, late, told) => {
+            await showPresets(preset('A'), preset('B'));
+            const answer = Promise.withResolvers<Response>();
+            const sent = answerRequests(
+                answer.promise,
+                Response.json({ id: 'B', name: 'Sheet B' })
+            );
+            const update = page.getByRole('dialog', { name: 'Update preset' });
+            await choose('Sheet B - No description');
+            await button('Save new preset').click();
+            await field('Preset name').fill('First');
+            await editor.getByRole('button', { name: 'Save new preset' }).click();
+            await expect.poll(() => sent).toHaveLength(1);
+            await editor.getByRole('button', { name: 'Cancel' }).click();
+            await expect.element(editor).not.toBeInTheDocument();
+            await button('Update preset').click();
+            await field('Preset name').fill('Second');
+
+            answer.resolve(late());
+            await expect.element(toast(told)).toBeVisible();
+
+            const send = update.getByRole('button', { name: 'Update preset' });
+            await expect.element(send).toBeEnabled();
+            await expect.element(field('Preset name')).toHaveValue('Second');
+            await send.click();
+            await expect.element(update).not.toBeInTheDocument();
+            // Not the one saved late
+            expect(sent[1]).toMatchObject({
+                url: '/api/admin/label-presets/B',
+                body: { name: 'Second' }
+            });
+        }
+    );
+
+    it('says which action was refused once its dialog is closed', async () => {
+        await showPresets(preset('A'));
         const answer = Promise.withResolvers<Response>();
         const sent = answerRequests(answer.promise);
-        await button('Save new preset').click();
-        await field('Preset name').fill('First');
-        await editor.getByRole('button', { name: 'Save new preset' }).click();
+        const update = page.getByRole('dialog', { name: 'Update preset' });
+        await choose('Sheet A - No description');
+        await button('Update preset').click();
+        await update.getByRole('button', { name: 'Update preset' }).click();
         await expect.poll(() => sent).toHaveLength(1);
-        await editor.getByRole('button', { name: 'Cancel' }).click();
-        await expect.element(editor).not.toBeInTheDocument();
-        await button('Save new preset').click();
-        await field('Preset name').fill('Second');
+        await update.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(update).not.toBeInTheDocument();
 
-        answer.resolve(Response.json({ id: 'new', name: 'First' }));
-        await expect.element(toast('Saved preset: First')).toBeVisible();
+        answer.resolve(apiRefusal(404, 'not_found'));
 
-        const closed = expect.poll(() => editor.query(), { timeout: 500 }).toBeNull();
-        await expect(closed).rejects.toThrow();
+        await expect.element(toast('Update preset: This item no longer exists.')).toBeVisible();
     });
 });

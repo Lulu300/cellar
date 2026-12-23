@@ -14,6 +14,7 @@
     import OptionSelect from '#lib/components/forms/OptionSelect.svelte';
     import ScrollingDialogContent from '#lib/components/layout/ScrollingDialogContent.svelte';
     import { confirm } from '#lib/components/layout/confirm.svelte.js';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { LABEL_PRESETS } from '#lib/shared/dependencies.js';
     import type { LabelPreset } from '#lib/shared/dto.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
@@ -37,6 +38,7 @@
 
     /** The dialog open: saving a new preset, updating the selected one, or the list. */
     let dialog = $state<'save' | 'update' | 'manage' | null>(null);
+    const thisOpening = trackOpenings(() => dialog !== null);
     let name = $state('');
     let description = $state('');
     // Greyed while the preset is sent, so that a double click saves it once.
@@ -61,6 +63,7 @@
         if (saving) return;
         const body = { ...options.layout, name: name.trim(), description: description.trim() };
         const updating = dialog === 'update' && selected;
+        const stillOpen = thisOpening();
         saving = true;
         try {
             const response = updating
@@ -68,13 +71,17 @@
                 : await sendJson('POST', '/api/admin/label-presets', body);
             if (!response.ok) {
                 const error = await responseErrorMessage(response);
-                toasts.add(updating ? error : m['toast.failed_to_save_preset']({ error }), 'error');
+                if (!updating) toasts.add(m['toast.failed_to_save_preset']({ error }));
+                else if (stillOpen()) toasts.add(error);
+                else toasts.addAbout(m['barcode.update_preset'](), error);
                 return;
             }
             const preset: Pick<LabelPreset, 'id' | 'name'> = await response.json();
             await invalidate(LABEL_PRESETS);
-            selectedId = preset.id;
-            dialog = null;
+            if (stillOpen()) {
+                selectedId = preset.id;
+                dialog = null;
+            }
             toasts.add(
                 updating
                     ? m['toast.preset_updated_successfully']()

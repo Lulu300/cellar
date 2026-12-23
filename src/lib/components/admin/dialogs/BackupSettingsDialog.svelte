@@ -6,10 +6,12 @@
     import { Label } from '#lib/components/ui/label/index.js';
     import OptionSelect from '#lib/components/forms/OptionSelect.svelte';
     import { Clock } from '@lucide/svelte';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { errorMessage, request } from '#lib/api/client.js';
     import type { BackupSettingsDTO, NewTokenDTO } from '#lib/shared/dto.js';
+    import { followSaved } from './saved-form.svelte.js';
     import SettingsDialog from './SettingsDialog.svelte';
 
     let {
@@ -21,7 +23,8 @@
         settings: BackupSettingsDTO;
     } = $props();
 
-    // Filled from the saved settings each time the dialog opens, or once they change.
+    const thisOpening = trackOpenings(() => open);
+
     let form = $state({
         autoBackupEnabled: false,
         autoBackupInterval: 24,
@@ -42,27 +45,18 @@
         `curl -fsS -X POST -H 'Authorization: Bearer ${cronToken}' -H 'Content-Type: application/json' ${window.location.origin}/api/admin/auto-backup`
     );
 
-    // As text, so that a token made, which reloads the settings, leaves what is typed.
-    const saved = $derived.by(() => {
-        const {
-            autoBackupEnabled,
-            autoBackupInterval,
-            autoBackupKeepCount,
-            autoBackupMode,
-            autoExportIncludeImages
-        } = settings;
-        return JSON.stringify({
-            autoBackupEnabled,
-            autoBackupInterval,
-            autoBackupKeepCount,
-            autoBackupMode,
-            autoExportIncludeImages
-        });
-    });
-
-    $effect(() => {
-        if (open) form = JSON.parse(saved);
-    });
+    followSaved(
+        () => open,
+        () => ({
+            autoBackupEnabled: settings.autoBackupEnabled,
+            autoBackupInterval: settings.autoBackupInterval,
+            autoBackupKeepCount: settings.autoBackupKeepCount,
+            autoBackupMode: settings.autoBackupMode,
+            autoExportIncludeImages: settings.autoExportIncludeImages
+        }),
+        () => form,
+        (saved) => (form = saved)
+    );
 
     $effect(() => {
         if (!open) return;
@@ -71,13 +65,19 @@
     });
 
     async function generateCronToken() {
+        const stillOpen = thisOpening();
         error = '';
         isGeneratingToken = true;
         try {
-            cronToken = (await request<NewTokenDTO>('/api/admin/backup-token', { method: 'POST' }))
-                .token;
+            const { token } = await request<NewTokenDTO>('/api/admin/backup-token', {
+                method: 'POST'
+            });
+            if (stillOpen()) cronToken = token;
+            // It has already replaced the one of the cron job: said until the user closes it.
+            else toasts.add(m['admin.cron_token_not_shown'](), 'warning', 0);
         } catch {
-            error = m['admin.token_failed']();
+            if (stillOpen()) error = m['admin.token_failed']();
+            else toasts.addAbout(m['admin.auto_backup_settings'](), m['admin.token_failed']());
             return;
         } finally {
             isGeneratingToken = false;
@@ -88,15 +88,17 @@
 
     // The server checks the ranges and says what is wrong.
     async function save() {
+        const stillOpen = thisOpening();
         error = '';
         saving = true;
         try {
             await request('/api/admin/backup-settings', { method: 'PUT', json: form });
             toasts.add(m['toast.backup_settings_saved'](), 'success');
-            open = false;
+            if (stillOpen()) open = false;
             await invalidate(ADMIN_BACKUPS);
         } catch (failure) {
-            error = errorMessage(failure);
+            if (stillOpen()) error = errorMessage(failure);
+            else toasts.addAbout(m['admin.auto_backup_settings'](), errorMessage(failure));
         } finally {
             saving = false;
         }

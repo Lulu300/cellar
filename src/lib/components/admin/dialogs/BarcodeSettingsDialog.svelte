@@ -4,6 +4,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import { Package } from '@lucide/svelte';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { errorMessage, request } from '#lib/api/client.js';
@@ -13,6 +14,7 @@
         BarcodeSettingsUpdateDTO
     } from '#lib/shared/dto.js';
     import { isValidBarcodePrefix } from '#lib/shared/barcode.js';
+    import { followSaved } from './saved-form.svelte.js';
     import SettingsDialog from './SettingsDialog.svelte';
 
     let {
@@ -26,18 +28,24 @@
         onConflictInfo: (conflictInfo: BarcodeConflictDTO) => void;
     } = $props();
 
-    // Filled from `settings` each time the dialog opens.
+    const thisOpening = trackOpenings(() => open);
+
     let form = $state<BarcodeSettingsDTO>({ autoGeneration: true, prefix: '', startNumber: 1 });
     let error = $state('');
     let saving = $state(false);
 
+    followSaved(
+        () => open,
+        () => settings,
+        () => form,
+        (saved) => (form = saved)
+    );
     $effect(() => {
-        if (!open) return;
-        form = { ...settings };
-        error = '';
+        if (open) error = '';
     });
 
     async function save() {
+        const stillOpen = thisOpening();
         error = '';
         saving = true;
         try {
@@ -46,11 +54,12 @@
                 json: form
             });
             toasts.add(m['toast.barcode_settings_saved'](), 'success');
-            open = false;
+            if (stillOpen()) open = false;
             if (result.conflictInfo?.hasConflict) onConflictInfo(result.conflictInfo);
             await invalidate(ADMIN_SETTINGS);
         } catch (failure) {
-            error = errorMessage(failure);
+            if (stillOpen()) error = errorMessage(failure);
+            else toasts.addAbout(m['admin.barcode_settings'](), errorMessage(failure));
         } finally {
             saving = false;
         }

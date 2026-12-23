@@ -80,6 +80,124 @@ export function replaceCellar(tables: TableRows[]): number {
     });
 }
 
+/** The cases, each with the name of its container. */
+function casesForCsv() {
+    return db
+        .select({
+            id: storageCases.id,
+            name: storageCases.name,
+            capacity: storageCases.capacity,
+            position: storageCases.position,
+            containerId: storageCases.containerId,
+            containerName: storageContainers.name,
+            createdAt: storageCases.createdAt,
+            updatedAt: storageCases.updatedAt
+        })
+        .from(storageCases)
+        .leftJoin(storageContainers, eq(storageCases.containerId, storageContainers.id))
+        .all();
+}
+
+/** The producers, each with the names of its place and its photo. */
+function producersForCsv() {
+    return db
+        .select({
+            id: producers.id,
+            name: producers.name,
+            countryId: producers.countryId,
+            countryName: countries.name,
+            regionId: producers.regionId,
+            regionName: regions.name,
+            website: producers.website,
+            contact: producers.contact,
+            description: producers.description,
+            imageId: producers.imageId,
+            imageName: wineImages.filename,
+            createdAt: producers.createdAt,
+            updatedAt: producers.updatedAt
+        })
+        .from(producers)
+        .leftJoin(countries, eq(producers.countryId, countries.id))
+        .leftJoin(regions, eq(producers.regionId, regions.id))
+        .leftJoin(wineImages, eq(producers.imageId, wineImages.id))
+        .all();
+}
+
+/** The wines, each with the names of its producer, place, classification, type, color and photo. */
+function winesForCsv() {
+    return db
+        .select({
+            id: wineDefinitions.id,
+            name: wineDefinitions.name,
+            producerId: wineDefinitions.producerId,
+            producer: producers.name,
+            appellationId: wineDefinitions.appellationId,
+            appellationName: appellations.name,
+            regionName: regions.name,
+            classificationId: wineDefinitions.classificationId,
+            classificationName: wineClassifications.name,
+            typeId: wineDefinitions.typeId,
+            typeName: wineTypes.type,
+            colorId: wineDefinitions.colorId,
+            colorName: wineColors.color,
+            rating: wineDefinitions.rating,
+            website: wineDefinitions.website,
+            description: wineDefinitions.description,
+            imageId: wineDefinitions.imageId,
+            imageName: wineImages.filename,
+            grapeVarieties: wineDefinitions.grapeVarieties,
+            targetQuantity: wineDefinitions.targetQuantity,
+            createdAt: wineDefinitions.createdAt,
+            updatedAt: wineDefinitions.updatedAt
+        })
+        .from(wineDefinitions)
+        .leftJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
+        .leftJoin(regions, eq(appellations.regionId, regions.id))
+        .leftJoin(wineClassifications, eq(wineDefinitions.classificationId, wineClassifications.id))
+        .leftJoin(wineTypes, eq(wineDefinitions.typeId, wineTypes.id))
+        .leftJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
+        .leftJoin(wineImages, eq(wineDefinitions.imageId, wineImages.id))
+        .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
+        .all();
+}
+
+/** The bottles, each with the names of its wine, origin, format and case. */
+function bottlesForCsv() {
+    return db
+        .select({
+            id: wineBottles.id,
+            definitionId: wineBottles.definitionId,
+            // The columns that tell a wine apart, as in the wine file.
+            wineName: wineDefinitions.name,
+            producer: producers.name,
+            appellationName: appellations.name,
+            classificationName: wineClassifications.name,
+            typeName: wineTypes.type,
+            colorName: wineColors.color,
+            ...bottleColumns,
+            // A case is named within its container.
+            containerName: storageContainers.name,
+            storageCaseName: storageCases.name,
+            notes: wineBottles.notes,
+            availability: wineBottles.availability,
+            consumedDate: wineBottles.consumedDate,
+            createdAt: wineBottles.createdAt,
+            updatedAt: wineBottles.updatedAt
+        })
+        .from(wineBottles)
+        .leftJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
+        .leftJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
+        .leftJoin(wineClassifications, eq(wineDefinitions.classificationId, wineClassifications.id))
+        .leftJoin(wineTypes, eq(wineDefinitions.typeId, wineTypes.id))
+        .leftJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
+        .leftJoin(origins, eq(wineBottles.originId, origins.id))
+        .leftJoin(wineFormats, eq(wineBottles.formatId, wineFormats.id))
+        .leftJoin(storageCases, eq(wineBottles.storageCaseId, storageCases.id))
+        .leftJoin(storageContainers, eq(storageCases.containerId, storageContainers.id))
+        .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
+        .all();
+}
+
 /**
  * The rows of a table for a CSV export, with the names of the rows that they refer to next to
  * their ids, which the export leaves out.
@@ -91,117 +209,13 @@ export function csvExportRows(name: ExportTableName): Record<string, unknown>[] 
         case 'appellations':
             return appellationsWithRegion(db).all();
         case 'storageCases':
-            return db
-                .select({
-                    id: storageCases.id,
-                    name: storageCases.name,
-                    capacity: storageCases.capacity,
-                    position: storageCases.position,
-                    containerId: storageCases.containerId,
-                    containerName: storageContainers.name,
-                    createdAt: storageCases.createdAt,
-                    updatedAt: storageCases.updatedAt
-                })
-                .from(storageCases)
-                .leftJoin(storageContainers, eq(storageCases.containerId, storageContainers.id))
-                .all();
+            return casesForCsv();
         case 'producers':
-            return db
-                .select({
-                    id: producers.id,
-                    name: producers.name,
-                    countryId: producers.countryId,
-                    countryName: countries.name,
-                    regionId: producers.regionId,
-                    regionName: regions.name,
-                    website: producers.website,
-                    contact: producers.contact,
-                    description: producers.description,
-                    imageId: producers.imageId,
-                    imageName: wineImages.filename,
-                    createdAt: producers.createdAt,
-                    updatedAt: producers.updatedAt
-                })
-                .from(producers)
-                .leftJoin(countries, eq(producers.countryId, countries.id))
-                .leftJoin(regions, eq(producers.regionId, regions.id))
-                .leftJoin(wineImages, eq(producers.imageId, wineImages.id))
-                .all();
+            return producersForCsv();
         case 'wineDefinitions':
-            return db
-                .select({
-                    id: wineDefinitions.id,
-                    name: wineDefinitions.name,
-                    producerId: wineDefinitions.producerId,
-                    producer: producers.name,
-                    appellationId: wineDefinitions.appellationId,
-                    appellationName: appellations.name,
-                    regionName: regions.name,
-                    classificationId: wineDefinitions.classificationId,
-                    classificationName: wineClassifications.name,
-                    typeId: wineDefinitions.typeId,
-                    typeName: wineTypes.type,
-                    colorId: wineDefinitions.colorId,
-                    colorName: wineColors.color,
-                    rating: wineDefinitions.rating,
-                    website: wineDefinitions.website,
-                    description: wineDefinitions.description,
-                    imageId: wineDefinitions.imageId,
-                    imageName: wineImages.filename,
-                    grapeVarieties: wineDefinitions.grapeVarieties,
-                    targetQuantity: wineDefinitions.targetQuantity,
-                    createdAt: wineDefinitions.createdAt,
-                    updatedAt: wineDefinitions.updatedAt
-                })
-                .from(wineDefinitions)
-                .leftJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
-                .leftJoin(regions, eq(appellations.regionId, regions.id))
-                .leftJoin(
-                    wineClassifications,
-                    eq(wineDefinitions.classificationId, wineClassifications.id)
-                )
-                .leftJoin(wineTypes, eq(wineDefinitions.typeId, wineTypes.id))
-                .leftJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
-                .leftJoin(wineImages, eq(wineDefinitions.imageId, wineImages.id))
-                .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
-                .all();
+            return winesForCsv();
         case 'wineBottles':
-            return db
-                .select({
-                    id: wineBottles.id,
-                    definitionId: wineBottles.definitionId,
-                    // The columns that tell a wine apart, as in the wine file.
-                    wineName: wineDefinitions.name,
-                    producer: producers.name,
-                    appellationName: appellations.name,
-                    classificationName: wineClassifications.name,
-                    typeName: wineTypes.type,
-                    colorName: wineColors.color,
-                    ...bottleColumns,
-                    // A case is named within its container.
-                    containerName: storageContainers.name,
-                    storageCaseName: storageCases.name,
-                    notes: wineBottles.notes,
-                    availability: wineBottles.availability,
-                    consumedDate: wineBottles.consumedDate,
-                    createdAt: wineBottles.createdAt,
-                    updatedAt: wineBottles.updatedAt
-                })
-                .from(wineBottles)
-                .leftJoin(wineDefinitions, eq(wineBottles.definitionId, wineDefinitions.id))
-                .leftJoin(appellations, eq(wineDefinitions.appellationId, appellations.id))
-                .leftJoin(
-                    wineClassifications,
-                    eq(wineDefinitions.classificationId, wineClassifications.id)
-                )
-                .leftJoin(wineTypes, eq(wineDefinitions.typeId, wineTypes.id))
-                .leftJoin(wineColors, eq(wineDefinitions.colorId, wineColors.id))
-                .leftJoin(origins, eq(wineBottles.originId, origins.id))
-                .leftJoin(wineFormats, eq(wineBottles.formatId, wineFormats.id))
-                .leftJoin(storageCases, eq(wineBottles.storageCaseId, storageCases.id))
-                .leftJoin(storageContainers, eq(storageCases.containerId, storageContainers.id))
-                .leftJoin(producers, eq(wineDefinitions.producerId, producers.id))
-                .all();
+            return bottlesForCsv();
         default:
             return db.select().from(EXPORT_TABLES[name]).all();
     }

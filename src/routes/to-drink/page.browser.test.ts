@@ -275,8 +275,7 @@ describe('the bottles chosen to drink', () => {
         });
     });
 
-    // BUG-53 (#78)
-    it.fails('are no longer counted once they left the list', async () => {
+    it('are no longer counted once they left the list', async () => {
         const props = await showPage();
         await row('Barolo').getByRole('checkbox').click();
         await row('Chablis').getByRole('checkbox').click();
@@ -284,7 +283,11 @@ describe('the bottles chosen to drink', () => {
         props.data = { ...props.data, bottles: cellar.filter(({ id }) => id !== 'barolo') };
         await expect.poll(wines).toHaveLength(3);
 
-        expect(count.element().textContent).toContain('1 bottle selected');
+        await expect.element(count).toMatchTextContent('1 bottle selected');
+        await review.click();
+        await page.getByRole('button', { name: /^Remove from selection · Chablis/ }).click();
+
+        await expect.element(selectAll).toHaveFocus();
     });
 
     it('stay ticked when the server cannot be reached', async () => {

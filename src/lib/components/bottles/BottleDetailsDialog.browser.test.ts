@@ -107,8 +107,7 @@ describe('BottleDetailsDialog', () => {
         expect(onBottlesChanged).not.toHaveBeenCalled();
     });
 
-    // BUG-53 (#78)
-    it.fails('no longer counts a ticked bottle that left the list', async () => {
+    it('no longer counts a ticked bottle that left the list', async () => {
         const props = await showDialog();
         await tick('new').click();
         await tick('old').click();
@@ -116,7 +115,7 @@ describe('BottleDetailsDialog', () => {
         props.bottles = bottles.filter(({ id }) => id !== 'old');
         await expect.element(row('old')).not.toBeInTheDocument();
 
-        expect(count.element().textContent).toContain('1 bottle selected');
+        await expect.element(count).toMatchTextContent('1 bottle selected');
     });
 
     it('edits one bottle, then clears the selection and reloads them', async () => {

@@ -99,6 +99,7 @@
         if (select) for (const { id } of bottles) selected.add(id);
     }
 
+    // A ticked bottle that has left the case is neither counted nor changed.
     const chosen = () => bottles.filter(({ id }) => selected.has(id));
 </script>
 
@@ -115,14 +116,14 @@
 
 <!-- Outside the scrolling list: the actions stay in view on a narrow screen. -->
 {#snippet toolbar()}
-    {#if selected.size === 0}
+    {#if chosen().length === 0}
         <Button class="self-start" size="sm" variant="outline" onclick={() => (counting = true)}>
             <ClipboardCheck aria-hidden="true" />
             {m['storage.inventory']()}
         </Button>
     {/if}
     <BottleSelectionBar
-        selection={selected}
+        selection={{ size: chosen().length, clear: () => selected.clear() }}
         focusAfterClear={() => selectAllBox}
         actions={[
             {

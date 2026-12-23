@@ -155,6 +155,22 @@ describe('CaseBottlesDialog', () => {
         });
     });
 
+    it('no longer counts a ticked bottle that left the case', async () => {
+        await showCase();
+        await dialog.getByRole('checkbox', { name: 'Select all' }).click();
+        // Mas was deleted elsewhere, and Graves moved.
+        answerRequests(apiRefusal(404, 'not_found', { ids: ['Mas'] }), Response.json([clos]));
+
+        await button('Drinking window').click();
+        await dating.getByRole('button', { name: /^This year/ }).click();
+        await expectWines('Clos');
+        await dating.getByRole('button', { name: 'Cancel' }).click();
+
+        await expect.element(selection).toHaveTextContent('1 bottle selected');
+        await button('Drinking window').click();
+        await expect.element(dating).toHaveAccessibleDescription('1 bottle · No date');
+    });
+
     it('says that the bottles changed could not be loaded again', async () => {
         await showCase();
         await tick('Clos');

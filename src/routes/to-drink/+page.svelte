@@ -83,6 +83,7 @@
     let editingBottle = $state<ComponentProps<typeof WineBottleDialog>['editBottle']>(null);
     let showEditDialog = $state(false);
 
+    // A ticked bottle that has left the list is neither counted nor changed.
     const chosen = $derived(data.bottles.filter(({ id }) => selected.has(id)));
     const visible = $derived(
         query.view === 'wine'
@@ -97,7 +98,7 @@
     async function remove(ids: Iterable<string>, next?: HTMLElement | null) {
         for (const id of ids) selected.delete(id);
         await tick();
-        if (!selected.size) selectAllBox?.focus();
+        if (!chosen.length) selectAllBox?.focus();
         else (next ?? summary)?.focus();
     }
 
@@ -223,7 +224,7 @@
     </div>
 
     <BottleSelectionBar
-        selection={selected}
+        selection={{ size: chosen.length, clear: () => selected.clear() }}
         focusAfterClear={() => selectAllBox}
         actions={[
             {

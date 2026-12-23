@@ -106,6 +106,7 @@
         void goto(`/wines/${encodeURIComponent(id)}`);
     }
 
+    // A ticked bottle that has left the list is neither counted nor changed.
     function chosenBottles() {
         return sortedBottles.filter((bottle) => selectedBottles.has(bottle.id));
     }
@@ -158,7 +159,10 @@
                         </p>
                     {/if}
                     <BottleSelectionBar
-                        selection={selectedBottles}
+                        selection={{
+                            size: chosenBottles().length,
+                            clear: () => selectedBottles.clear()
+                        }}
                         focusAfterClear={() => selectAllBox}
                         actions={[
                             {

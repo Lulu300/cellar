@@ -29,16 +29,26 @@
         if (name) dateInput?.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
-    // What the user types, until a new value replaces it
-    let displayValue = $derived(formatLocaleDate(value, getLocale()));
+    // What the user types, with the value it gave. It stays as typed until showValue, even when it
+    // is a date already: « 1/25/2024 » may be on its way to 11/25/2024, and writing it in full
+    // would move the caret. Another value, as from the calendar, replaces it. A text that is no
+    // date gives the date `before` the typing, not one that it went through.
+    let typed = $state.raw<{ text: string; value: string; before: string } | null>(null);
+    const displayValue = $derived(
+        typed?.value === value ? typed.text : formatLocaleDate(value, getLocale())
+    );
 
-    function handleInput() {
-        value = dateAfterInput(displayValue, getLocale(), value);
+    function type(text: string) {
+        const before = typed?.value === value ? typed.before : value;
+        value = dateAfterInput(text, getLocale(), before);
+        // A field once emptied holds no date to go back to.
+        typed = { text, value, before: text && before };
     }
 
-    // A half-typed date is not the value: show the value again rather than leave them apart.
-    function handleBlur() {
-        displayValue = formatLocaleDate(value, getLocale());
+    // On leaving the field, or sending the form with Enter. A half-typed date is not the value: the
+    // field shows the date that is sent.
+    function showValue() {
+        typed = null;
     }
 
     function openCalendar() {
@@ -52,12 +62,14 @@
     <Input
         {id}
         type="text"
-        bind:value={displayValue}
+        bind:value={() => displayValue, type}
         {disabled}
         aria-invalid={invalid || undefined}
         placeholder={m['placeholders.date']()}
-        oninput={handleInput}
-        onblur={handleBlur}
+        onblur={showValue}
+        onkeydown={({ key }) => {
+            if (key === 'Enter') showValue();
+        }}
         class="pr-10"
     />
 

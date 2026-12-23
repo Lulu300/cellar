@@ -77,21 +77,75 @@ describe('LocaleDateInput', () => {
         expect(sentField().disabled).toBe(true);
     });
 
-    // BUG-46: "1/25/2024" is a date too, so the text is rewritten and the caret goes to its end.
-    it.fails.each([
-        ['month', 'en', 2, '2024-11-25'],
-        ['day', 'en', 5, '2024-12-21'],
-        ['day', 'fr', 2, '2024-12-21'],
-        ['month', 'fr', 5, '2024-11-25']
-    ] as const)('lets the %s be corrected with Backspace (%s)', async (_, locale, caret, date) => {
-        useLocale(locale);
+    // BUG-46: "1/25/2024" is a date too, which was rewritten with the caret at its end.
+    it.each([
+        ['month', 'en', 2, '1/25/2024', '11/25/2024', '2024-11-25'],
+        ['day', 'en', 5, '12/2/2024', '12/21/2024', '2024-12-21'],
+        ['day', 'fr', 2, '2/12/2024', '21/12/2024', '2024-12-21'],
+        ['month', 'fr', 5, '25/1/2024', '25/11/2024', '2024-11-25']
+    ] as const)(
+        'lets the %s be corrected with Backspace (%s)',
+        async (_, locale, caret, shorter, corrected, date) => {
+            useLocale(locale);
+            const props = await showInput('2024-12-25');
+            const input = field.element() as HTMLInputElement;
+
+            await field.click();
+            input.setSelectionRange(caret, caret);
+            await userEvent.keyboard('{Backspace}');
+            await expect.element(field).toHaveValue(shorter);
+            expect(input.selectionStart).toBe(caret - 1);
+            await userEvent.keyboard('1');
+
+            await expect.element(field).toHaveValue(corrected);
+            expect(input.selectionStart).toBe(caret);
+            expect(props.value).toBe(date);
+            expect(sentField().value).toBe(date);
+        }
+    );
+
+    it.each([
+        ['a date', '1/2/2024', '01/02/2024'],
+        ['a text that is not one', '1/2/', '12/25/2024']
+    ])(
+        'writes its date in full on Enter, which sends the form, after %s',
+        async (_, text, shown) => {
+            const props = await showInput('2024-12-25');
+
+            await field.fill(text);
+            await expect.element(field).toHaveValue(text);
+            await userEvent.keyboard('{Enter}');
+
+            await expect.element(field).toHaveValue(shown);
+            await expect.element(field).toHaveFocus();
+            const [month, day, year] = shown.split('/');
+            expect(props.value).toBe(`${year}-${month}-${day}`);
+        }
+    );
+
+    it('goes back to the date before the typing, not to one it went through', async () => {
         const props = await showInput('2024-12-25');
 
-        await field.click();
-        (field.element() as HTMLInputElement).setSelectionRange(caret, caret);
-        await userEvent.keyboard('{Backspace}1');
+        await field.fill('1/25/2024');
+        expect(props.value).toBe('2024-01-25');
+        await field.fill('/25/2024');
+        await userEvent.tab();
+        await expect.element(field).toHaveValue('12/25/2024');
+        expect(props.value).toBe('2024-12-25');
+        await field.fill('');
+        await field.fill('1/2');
         await userEvent.tab();
 
-        expect(props.value).toBe(date);
+        await expect.element(field).toHaveValue('');
+        expect(props.value).toBe('');
+    });
+
+    it('shows a date given meanwhile rather than the text being typed', async () => {
+        const props = await showInput('2024-12-25');
+
+        await field.fill('1/2/');
+        props.value = '2025-01-31';
+
+        await expect.element(field).toHaveValue('01/31/2025');
     });
 });

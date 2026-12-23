@@ -182,6 +182,12 @@ describe('WineDefinitionForm for a new wine', () => {
         // Its list stays closed, as it would hide the message.
         await expect.element(combobox('Appellation *')).toHaveFocus();
         await expect.element(page.getByRole('listbox')).not.toBeInTheDocument();
+        // Its message is still read once the list was opened, then closed.
+        await combobox('Type *').click();
+        await expect.element(page.getByRole('listbox')).toBeVisible();
+        await userEvent.tab();
+        await expect.element(page.getByRole('listbox')).not.toBeInTheDocument();
+        await expect.element(combobox('Type *')).toHaveAccessibleDescription('Required.');
     });
 
     it('keeps what was typed when the server refuses it or is lost, to save again', async () => {
@@ -243,6 +249,36 @@ describe('WineDefinitionForm for a new wine', () => {
             colorId: 'new-wine-colors',
             classificationId: 'new-wine-classifications'
         });
+    });
+
+    // BUG-65
+    it('says that a refused name was not added, with the other messages of its field', async () => {
+        const { later } = await showForm();
+        const type = combobox('Type *');
+        const appellation = combobox('Appellation *');
+        answerRequests(apiRefusal(409, 'duplicate_name'), 'lost');
+
+        await type.fill('Orange');
+        await userEvent.keyboard('{Enter}');
+        await expect.element(type).toHaveAccessibleDescription('Not added');
+        await combobox('Region').fill('Bordeaux');
+        await userEvent.keyboard('{Enter}');
+        await appellation.fill('Pauillac');
+        await userEvent.keyboard('{Enter}');
+        await expect
+            .element(appellation)
+            .toHaveAccessibleDescription(/^Select an appellation .* Not added$/);
+        await name.fill('Clos du Test');
+        await save.click();
+
+        // Not added, so without the value that the wine needs
+        await expect.element(type).toHaveAccessibleDescription('Required. Not added');
+        await expect.element(appellation).toHaveAccessibleDescription('Required. Not added');
+        await expect.element(appellation).toHaveFocus();
+        expect(later()).toHaveLength(2);
+        await type.fill('Still');
+        await userEvent.keyboard('{Enter}');
+        await expect.element(type).not.toHaveAccessibleDescription();
     });
 
     it('starts from a wish, and always goes on with its first bottle when asked to', async () => {

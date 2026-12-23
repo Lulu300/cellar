@@ -351,6 +351,7 @@
   "forms.loading_locations": "Loading locations…",
   "forms.new_item_name": "Name of the new item",
   "forms.new_item_name_missing": "Enter a name to add the item.",
+  "forms.not_added": "Not added",
   "forms.add_search_as_new": "+ Add “{name}” as a new item",
   "forms.add_new_item": "+ Add a new item…",
   "forms.open_calendar": "Open the calendar",

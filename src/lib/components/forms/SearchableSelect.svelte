@@ -44,6 +44,8 @@
     const listId = `${uid}-list`;
     const optionId = (index: number) => `${uid}-option-${index}`;
     const newItemMissingId = `${uid}-new-item-missing`;
+    // Without it, `aria-describedby` is null: undefined would remove what FormField puts there.
+    const notAddedId = `${uid}-not-added`;
 
     let searchTerm = $state('');
     let showNewInput = $state(false);
@@ -62,6 +64,8 @@
         wanted: boolean;
     } | null>(null);
     const isCreating = $derived(!!creation?.running && creation.wanted);
+    // The name stays in the field, where it looks chosen: a line says that it is not.
+    const notAdded = $derived(!!creation?.wanted && !creation.running);
     let isOpen = $state(false);
     let needsChoice = $state(false);
     /** The entry that the arrow keys moved to, which Enter chooses; -1 for none. */
@@ -228,6 +232,8 @@
         } catch {
             // createReference told the user why the server refused; the field keeps what was typed.
             mine.running = false;
+            // The list would cover the message under the field.
+            if (mine.wanted) close();
         }
     }
 
@@ -350,7 +356,7 @@
     }
 </script>
 
-<div class="space-y-2 relative">
+<div class="relative">
     {#if name}
         <input bind:this={hiddenInput} type="hidden" {name} {value} {disabled} />
     {/if}
@@ -365,7 +371,7 @@
                 autofocus
                 {disabled}
                 oninput={giveUpCreation}
-                aria-describedby={newItemMissing ? newItemMissingId : undefined}
+                aria-describedby={newItemMissing ? newItemMissingId : notAdded ? notAddedId : null}
                 onkeydown={(e) => {
                     if (e.key === 'Enter') {
                         e.preventDefault();
@@ -409,6 +415,7 @@
             aria-expanded={showDropdown}
             aria-controls={showDropdown ? listId : undefined}
             aria-activedescendant={activeId}
+            aria-describedby={notAdded ? notAddedId : null}
             onkeydown={handleKeydown}
             onblur={handleBlur}
             onfocus={() => {
@@ -416,10 +423,14 @@
                 if (!searchTerm && displayValue && value) {
                     searchTerm = displayValue;
                 }
-                // Not on a field in error (FormField marks it): a refused form focuses it, and
-                // the list would cover the message under it. A click, typing or the arrows still
-                // open it.
-                if (autoFocus && inputElement?.getAttribute('aria-invalid') !== 'true') {
+                // Not on a field in error (FormField marks it), which a refused form focuses, nor
+                // on a name not added: the list would cover the message under it. A click, typing
+                // or the arrows still open it.
+                if (
+                    autoFocus &&
+                    !notAdded &&
+                    inputElement?.getAttribute('aria-invalid') !== 'true'
+                ) {
                     isOpen = true;
                 }
             }}
@@ -437,6 +448,12 @@
             }}
         />
     {/if}
+    <!-- Always there, for a screen reader to announce what comes in it -->
+    <div aria-live="polite">
+        {#if notAdded}
+            <p id={notAddedId} class="mt-2 text-sm text-destructive">{m['forms.not_added']()}</p>
+        {/if}
+    </div>
 </div>
 
 {#if showDropdown}

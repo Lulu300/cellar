@@ -11,6 +11,7 @@ const option = (name: string) => list.getByRole('option', { name });
 const newName = page.getByRole('textbox', { name: 'Name of the new item' });
 const add = page.getByRole('button', { name: 'Add' });
 const cancel = page.getByRole('button', { name: 'Cancel' });
+const notAdded = page.getByText('Not added');
 const chooseMatch = page.getByText('Several results match. Choose one from the list to continue.');
 
 const producers: Option[] = [
@@ -283,6 +284,62 @@ describe('the creation of a name in a SearchableSelect', () => {
         expect(onCreate.mock.calls).toEqual([['Mas Neuf'], ['Mas Neuf']]);
     });
 
+    // BUG-65: the name looked chosen, and the form was saved without it.
+    it('says that a refused name was not added, until it is', async () => {
+        const { onCreate, props } = await showCreating();
+        const refused = Promise.withResolvers<Option>();
+        onCreate.mockReturnValueOnce(refused.promise);
+        const { answer } = createLate(onCreate, props);
+        const announced = () => notAdded.element().closest('[aria-live="polite"]');
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await new Promise(requestAnimationFrame);
+        expect(notAdded.query()).toBeNull();
+        refused.reject(new Error('refused'));
+
+        await expect.element(notAdded).toBeVisible();
+        expect(announced()).not.toBeNull();
+        await expect.element(field).toHaveAccessibleDescription('Not added');
+        // The list would cover the message.
+        await expect.element(list).not.toBeInTheDocument();
+        (field.element() as HTMLElement).blur();
+        (field.element() as HTMLElement).focus();
+        await new Promise(requestAnimationFrame);
+        expect(list.query()).toBeNull();
+        await userEvent.keyboard('{Enter}');
+        await expect.element(notAdded).not.toBeInTheDocument();
+        await answer();
+
+        await expect.element(field).toHaveValue('Mas Neuf');
+        await expect.element(field).not.toHaveAccessibleDescription();
+        expect(notAdded.query()).toBeNull();
+    });
+
+    it.each([
+        ['another text is typed', () => field.fill('Mas')],
+        ['the field is emptied', () => field.fill('')],
+        ['Escape forgets the name', () => userEvent.keyboard('{Escape}')],
+        [
+            'another option is chosen',
+            async () => {
+                await field.fill('clos');
+                await option('Clos du Test').click();
+            }
+        ]
+    ])('no longer says that a name was not added once %s', async (_, act) => {
+        const { onCreate } = await showCreating();
+        onCreate.mockRejectedValueOnce(new Error('refused'));
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await expect.element(notAdded).toBeVisible();
+        await act();
+
+        await expect.element(notAdded).not.toBeInTheDocument();
+        await expect.element(field).not.toHaveAccessibleDescription();
+    });
+
     it('forgets a refused name once another text is typed', async () => {
         const { onCreate } = await showCreating();
         onCreate.mockRejectedValueOnce(new Error('refused'));
@@ -330,8 +387,12 @@ describe('the creation of a name in a SearchableSelect', () => {
 
         await expect.poll(() => onCreate).toHaveBeenCalledOnce();
         await expect.element(newName).toHaveValue('Mas Neuf');
+        await expect.element(newName).toHaveAccessibleDescription('Not added');
         await expect.element(add).toBeEnabled();
         expect(props.value).toBe('');
+        await cancel.click();
+        await expect.element(field).toBeVisible();
+        await expect.element(notAdded).not.toBeInTheDocument();
     });
 
     it('chooses an item that has the new name already rather than create it twice', async () => {

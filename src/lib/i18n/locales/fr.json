@@ -351,6 +351,7 @@
   "forms.loading_locations": "Chargement des emplacements…",
   "forms.new_item_name": "Nom du nouvel élément",
   "forms.new_item_name_missing": "Saisissez un nom pour ajouter l’élément.",
+  "forms.not_added": "Non ajouté",
   "forms.add_search_as_new": "+ Ajouter « {name} » comme nouvel élément",
   "forms.add_new_item": "+ Ajouter un nouvel élément…",
   "forms.open_calendar": "Ouvrir le calendrier",

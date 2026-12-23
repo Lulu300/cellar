@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "src/lib/server/features/shared/lookup-crud.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/lib/server/openapi.ts": {
     "max-lines": {
       "count": 1

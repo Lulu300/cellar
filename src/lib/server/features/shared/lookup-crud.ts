@@ -12,7 +12,7 @@ import { apiHandler } from '#lib/server/http/handler.js';
 import { normalized } from '#lib/server/features/shared/names.js';
 
 /** A row of a reference table as the API answers it: its name is `name` in every table. */
-export type LookupRow = { id: string; name: string } & Record<string, unknown>;
+type LookupRow = { id: string; name: string } & Record<string, unknown>;
 
 /**
  * The fields of a POST or PUT body: the name, the id of the parent row when there is one, and the
@@ -63,12 +63,32 @@ export interface LookupConfig<Table extends SQLiteTable> {
 const notFound = () => new NotFoundError('No entry has this id');
 
 /**
- * The handlers of a reference table: GET (the list) and POST for its collection, PUT and DELETE
- * for one row, and the list itself for the load functions. Reads are public; hooks.server.ts
- * asks a session for the writes.
+ * Deletes a row of `table`. The foreign key, not a check made before, refuses to delete a row that
+ * others use: a row that starts to be used meanwhile is refused too. The rows that use it, by the
+ * column of `usage`, are then counted, for the admin page to say how many.
  */
-export function createLookupCrud<Table extends SQLiteTable>(config: LookupConfig<Table>) {
-    const { table, usage, key = normalized } = config;
+function removeRow<Table extends SQLiteTable>(
+    { table, usage }: LookupConfig<Table>,
+    idColumn: AnySQLiteColumn,
+    id: string
+): void {
+    try {
+        if (db.delete(table).where(eq(idColumn, id)).run().changes === 0) throw notFound();
+    } catch (error) {
+        if (!isForeignKeyRefusal(error)) throw error;
+        const usageCount =
+            db.select({ count: count() }).from(usage.column.table).where(eq(usage.column, id)).get()
+                ?.count ?? 0;
+        throw new ConflictError('in_use', `Still used by ${usageCount} ${usage.usedBy}`, {
+            count: usageCount,
+            usedBy: usage.usedBy
+        });
+    }
+}
+
+/** The rows of a reference table: how to read, add, change and delete them. */
+function lookupRows<Table extends SQLiteTable>(config: LookupConfig<Table>) {
+    const { table, key = normalized } = config;
     const prepare = config.prepare ?? ((fields: Fields) => fields);
     const columns: Record<string, AnySQLiteColumn> = getTableColumns(table);
     const idColumn = columns.id;
@@ -159,54 +179,44 @@ export function createLookupCrud<Table extends SQLiteTable>(config: LookupConfig
         });
     }
 
-    /**
-     * The foreign key, not a check made before, refuses to delete a row that others use: a row
-     * that starts to be used meanwhile is refused too. The rows that use it are then counted,
-     * for the admin page to say how many.
-     */
-    function remove(id: string): void {
-        try {
-            if (db.delete(table).where(eq(idColumn, id)).run().changes === 0) throw notFound();
-        } catch (error) {
-            if (!isForeignKeyRefusal(error)) throw error;
-            const usageCount =
-                db
-                    .select({ count: count() })
-                    .from(usage.column.table)
-                    .where(eq(usage.column, id))
-                    .get()?.count ?? 0;
-            throw new ConflictError('in_use', `Still used by ${usageCount} ${usage.usedBy}`, {
-                count: usageCount,
-                usedBy: usage.usedBy
-            });
-        }
-    }
-
-    type ItemEvent = RequestEvent<{ id: string }>;
-
     return {
         /** The rows, sorted by name; only those of `parentId` when given. */
         list,
         get: getRow,
         findOrCreate,
         update,
-        remove,
+        remove: (id: string) => removeRow(config, idColumn, id)
+    };
+}
+
+/**
+ * The handlers of a reference table: GET (the list) and POST for its collection, PUT and DELETE
+ * for one row, with the functions that they call, for the services and the load functions. Reads
+ * are public; hooks.server.ts asks a session for the writes.
+ */
+export function createLookupCrud<Table extends SQLiteTable>(config: LookupConfig<Table>) {
+    const rows = lookupRows(config);
+
+    type ItemEvent = RequestEvent<{ id: string }>;
+
+    return {
+        ...rows,
         collection: {
             GET: apiHandler(({ url }) =>
-                Response.json(list(config.parent ? url.searchParams.get(config.parent) : null))
+                Response.json(rows.list(config.parent ? url.searchParams.get(config.parent) : null))
             ),
             // 201 for a new row; 200 with the existing one when a row already has this name.
             POST: apiHandler(async ({ request }) => {
-                const { row, created } = findOrCreate(await parseBody(request, config.schema));
+                const { row, created } = rows.findOrCreate(await parseBody(request, config.schema));
                 return Response.json(row, { status: created ? 201 : 200 });
             })
         },
         item: {
             PUT: apiHandler(async ({ params, request }: ItemEvent) =>
-                Response.json(update(params.id, await parseBody(request, config.schema)))
+                Response.json(rows.update(params.id, await parseBody(request, config.schema)))
             ),
             DELETE: apiHandler(({ params }: ItemEvent) => {
-                remove(params.id);
+                rows.remove(params.id);
                 return new Response(null, { status: 204 });
             })
         }

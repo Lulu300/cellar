@@ -109,7 +109,8 @@
                     {#if target}
                         {target.name}
                     {:else}
-                        <span class="text-muted-foreground">
+                        <!-- Not grey, which falls under 4.5:1 on a dark field, as in OptionSelect -->
+                        <span class="text-foreground">
                             {loads.loading ? m['admin.loading']() : m['bottles.choose_case']()}
                         </span>
                     {/if}

@@ -100,6 +100,7 @@ test('add a container on the storage page, put bottles in its cases, move three 
         'aria-disabled',
         'true'
     );
+    await expectAccessible(page);
     await page.getByRole('option', { name: 'Rack1 4 free' }).click();
     await confirmWhileHeld(page, wineMove);
     await page.keyboard.press('Escape');

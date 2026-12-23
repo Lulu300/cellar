@@ -110,21 +110,35 @@ describe('UpgradeBanner', () => {
         await expect.element(page.getByText('Upgrade actions')).not.toBeInTheDocument();
     });
 
-    // BUG-35
-    it.fails('leaves to do a step ticked then unticked, when neither could be saved', async () => {
-        await showBanner([compose]);
-        const [ticked, unticked] = [
-            Promise.withResolvers<Response>(),
-            Promise.withResolvers<Response>()
-        ];
-        answerRequests(ticked.promise, unticked.promise);
+    it.each([
+        ['neither is saved', 'refused', 'refused', false],
+        ['only the tick is saved', 'saved', 'refused', true],
+        ['only the untick is saved', 'refused', 'saved', false],
+        ['both are saved', 'saved', 'saved', false]
+    ])(
+        'shows what the server has of a step ticked then unticked at once, when %s',
+        async (_, tick, untick, ticked) => {
+            await showBanner([compose]);
+            const first = Promise.withResolvers<Response>();
+            const second = Promise.withResolvers<Response>();
+            const sent = answerRequests(first.promise, second.promise);
+            const answer = (outcome: string) =>
+                outcome === 'saved' ? saved() : apiRefusal(500, 'internal_error');
 
-        await composeStep.click();
-        await composeStep.click();
-        ticked.resolve(apiRefusal(500, 'internal_error'));
-        unticked.resolve(apiRefusal(500, 'internal_error'));
+            await composeStep.click();
+            await composeStep.click();
+            await expect.element(composeStep).not.toBeChecked();
+            // The server takes the untick once it has settled the tick, never before.
+            expect(sent).toMatchObject([{ body: { done: true } }]);
+            first.resolve(answer(tick));
+            await expect.poll(() => sent).toHaveLength(2);
+            await expect.element(composeStep).not.toBeChecked();
+            second.resolve(answer(untick));
 
-        await expect.element(toast(/could not be saved/).nth(1)).toBeVisible();
-        expect(composeStep.element().ariaChecked).toBe('false');
-    });
+            const failures = [tick, untick].filter((outcome) => outcome === 'refused').length;
+            await expect.element(toast(/could not be saved/)).toHaveLength(failures);
+            await expect.poll(() => composeStep.element().ariaChecked).toBe(String(ticked));
+            expect(sent[1]).toMatchObject({ body: { done: false } });
+        }
+    );
 });

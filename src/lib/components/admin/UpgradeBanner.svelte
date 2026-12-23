@@ -25,20 +25,29 @@
         listed = keepShown(listed, actions);
         return listed;
     });
+    /** What the boxes show: the last tick, then what the server has once every save has ended. */
     let done = $state<Record<string, boolean>>({});
     const allDone = $derived(shown.every((action) => done[actionKey(action)]));
+    const saved: Record<string, boolean> = {};
+    // The saves of a step leave one after the other, so that the server ends with the last tick.
+    const saves: Record<string, Promise<void>> = {};
 
-    async function setDone(action: UpgradeAction, checked: boolean) {
-        done[actionKey(action)] = checked;
-        try {
-            await request('/api/admin/upgrade-actions', {
-                method: 'PUT',
-                json: { version: action.version, index: action.index, done: checked }
-            });
-        } catch {
-            done[actionKey(action)] = !checked;
-            toasts.add(m['admin.upgrade.save_failed'](), 'error');
-        }
+    function setDone(action: UpgradeAction, checked: boolean) {
+        const key = actionKey(action);
+        done[key] = checked;
+        const save = (saves[key] ?? Promise.resolve()).then(async () => {
+            try {
+                await request('/api/admin/upgrade-actions', {
+                    method: 'PUT',
+                    json: { version: action.version, index: action.index, done: checked }
+                });
+                saved[key] = checked;
+            } catch {
+                toasts.add(m['admin.upgrade.save_failed'](), 'error');
+            }
+            if (saves[key] === save) done[key] = saved[key] ?? false;
+        });
+        saves[key] = save;
     }
 </script>
 

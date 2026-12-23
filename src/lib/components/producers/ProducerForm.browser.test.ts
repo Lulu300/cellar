@@ -1,9 +1,11 @@
 import type { ComponentProps } from 'svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { chooseFiles } from '../../../test/browser/files';
 import { show, toast } from '../../../test/browser/render.svelte';
 import { actionRefusal, actionSuccess, answerRequests } from '../../../test/browser/requests';
 import { page as appPage } from '../../../test/browser/sveltekit.svelte';
+import ProducerDialog from './ProducerDialog.svelte';
 import ProducerForm from './ProducerForm.svelte';
 
 const name = page.getByRole('textbox', { name: 'Producer name *' });
@@ -188,5 +190,72 @@ describe('ProducerForm', () => {
         await save.click();
 
         await expect.poll(() => onSaved).toHaveBeenCalledWith(producer, true);
+    });
+});
+
+describe('the photo of ProducerForm', () => {
+    const dialog = page.getByRole('dialog', { name: 'Add producer' });
+
+    /** Saves a producer from its dialog, with a photo whose upload awaits its answer. */
+    async function saveWithPhoto() {
+        const onSaved = vi.fn();
+        await show(ProducerDialog, { open: true, onSaved });
+        await name.fill('Domaine du Test');
+        const canvas = new OffscreenCanvas(40, 20);
+        // Without a context, it has no image to give
+        canvas.getContext('2d');
+        const file = new File([await canvas.convertToBlob()], 'new.png', { type: 'image/png' });
+        await chooseFiles(page.getByRole('button', { name: 'Choose a file' }), file);
+        await page.getByRole('button', { name: 'Use this photo' }).click();
+        const upload = Promise.withResolvers<Response>();
+        const sent = answerRequests(upload.promise, new Response(null, { status: 204 }));
+        await save.click();
+        await expect.poll(() => sent).toHaveLength(1);
+        const uploaded = () =>
+            upload.resolve(Response.json({ imageId: 'new', url: '/uploads/wines/new.jpg' }));
+        return { sent, uploaded, onSaved };
+    }
+    const deletion = {
+        method: 'DELETE',
+        url: '/api/admin/images',
+        body: { imageIds: ['new'] }
+    };
+
+    // BUG-47: the producer was still sent once the photo had arrived.
+    it('creates no producer once its dialog is closed during the upload', async () => {
+        const { sent, uploaded, onSaved } = await saveWithPhoto();
+
+        await page.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        uploaded();
+
+        await expect.poll(() => sent).toHaveLength(2);
+        expect(sent[1]).toEqual(deletion);
+        expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it('creates no producer while its dialog fades out either', async () => {
+        const { sent, uploaded, onSaved } = await saveWithPhoto();
+        // The animation that the tests turn off, stopped on its way
+        const fading = document.createElement('style');
+        fading.textContent =
+            '[role="dialog"][data-state="closed"] { animation: 1s paused exit !important; }';
+        document.head.append(fading);
+        onTestFinished(() => fading.remove());
+
+        await userEvent.keyboard('{Escape}');
+        const closing = document.querySelector('[role="dialog"]')!;
+        await expect.poll(() => closing.getAttribute('data-state')).toBe('closed');
+        uploaded();
+        const saving = closing.querySelector<HTMLButtonElement>('[type="submit"]')!;
+        await expect.poll(() => saving.disabled).toBe(false);
+        expect(closing.isConnected).toBe(true);
+        expect(sent).toHaveLength(1);
+        fading.remove();
+
+        await expect.element(dialog).not.toBeInTheDocument();
+        await expect.poll(() => sent).toHaveLength(2);
+        expect(sent[1]).toEqual(deletion);
+        expect(onSaved).not.toHaveBeenCalled();
     });
 });

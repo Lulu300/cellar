@@ -375,6 +375,27 @@ describe('FormAction', () => {
         expect(onSettled).toHaveBeenCalledOnce();
     });
 
+    it('sends nothing once its dialog was closed during the step before sending', async () => {
+        const onSettled = vi.fn();
+        let open = true;
+        const { action } = bottleAction({
+            dialog: { action: 'Update bottle', thisOpening: () => () => open },
+            beforeSend: async () => {
+                open = false;
+                return true;
+            },
+            onSettled
+        });
+
+        const { cancel, callback } = await submit(action, bottle);
+
+        expect(cancel).toHaveBeenCalled();
+        expect(callback).toBeUndefined();
+        expect(action.pending).toBeNull();
+        expect(onSettled).toHaveBeenCalledOnce();
+        expect(shownToasts()).toEqual([]);
+    });
+
     it('tells once a save has ended, saved or refused, but not a form its own check refused', async () => {
         const onSettled = vi.fn();
         const { action } = bottleAction({ onSettled });

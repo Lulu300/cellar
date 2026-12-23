@@ -33,7 +33,7 @@ interface FormActionOptions<Saved> {
     prepare?: (form: FormData) => void;
     /**
      * Runs once the check passed, before sending, e.g. to upload an image. It tells the user of
-     * its own failures, and answers false to cancel.
+     * its own failures, and answers false to cancel. Closing the dialog meanwhile cancels too.
      */
     beforeSend?: (form: FormData) => Promise<boolean>;
     /**
@@ -96,7 +96,7 @@ export class FormAction<Saved> {
         }
         const stillOpen = dialog?.thisOpening() ?? (() => true);
         this.pending = (submitter as HTMLButtonElement | null)?.value ?? '';
-        if (beforeSend && !(await beforeSend(formData))) {
+        if (beforeSend && (!(await beforeSend(formData)) || !stillOpen())) {
             cancel();
             this.pending = null;
             onSettled?.();

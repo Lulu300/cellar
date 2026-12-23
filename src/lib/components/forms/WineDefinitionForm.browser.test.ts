@@ -296,24 +296,27 @@ describe('the photo of WineDefinitionForm', () => {
             });
     });
 
-    // BUG-47: the wine is still sent once the photo has arrived, although the form is closed.
-    it.fails('creates no wine once the form is closed during its upload', async () => {
-        const { later, onSaved } = await showForm();
+    // BUG-47: the wine was still sent once the photo had arrived.
+    it('is deleted without creating the wine when the form was closed during its upload', async () => {
+        let open = true;
+        const { later, onSaved } = await showForm({ thisOpening: () => () => open });
         await fillRequired();
         await choosePhoto();
         const upload = Promise.withResolvers<Response>();
-        answerRequests(
-            upload.promise,
-            actionSuccess({ definition: { ...definition, imageId: 'photo' } })
-        );
+        answerRequests(upload.promise, new Response(null, { status: 204 }));
 
         await save.click();
         await expect.poll(later).toHaveLength(1);
+        open = false;
         await removeShown();
         upload.resolve(uploaded());
-        await expect.poll(later).toHaveLength(2);
 
-        expect(later()[1].url).toBe('/api/admin/images');
+        await expect.poll(later).toHaveLength(2);
+        expect(later()[1]).toEqual({
+            method: 'DELETE',
+            url: '/api/admin/images',
+            body: { imageIds: ['photo'] }
+        });
         expect(onSaved).not.toHaveBeenCalled();
     });
 });

@@ -1,7 +1,7 @@
 [
   {
     "version": "1.15.0",
-    "summary": "Cellar 1.15.0 lets you create several MCP tokens, one per assistant, name them, choose what each may do and revoke one without cutting off the others.",
+    "summary": "Cellar 1.15.0 lets you give each AI assistant its own MCP token.\n\nIn Admin › Settings › MCP access, the tokens are now a list: each one has a name, its last four characters to recognise it, its rights, its creation date and the time of its last use, noted once an hour at most. You can create up to 20 tokens, read-only unless you allow changes, rename one or change its rights without creating it again, and revoke one without cutting off the others. A change applies to the next request of the assistant.\n\nThe upgrade needs nothing from you: your present token keeps working with its rights, under the name « MCP token ». Its last characters are not shown, since Cellar never stored them. A restore keeps the tokens of your installation, as before.\n\nFor scripts, `/api/admin/mcp-tokens` manages all the tokens. The earlier route, `/api/admin/mcp-token`, still works for the one token that it manages, but is deprecated and will be removed in 2.0.",
     "mandatoryStop": false,
     "actions": []
   },

@@ -13,7 +13,9 @@
     import FormField from '#lib/components/forms/FormField.svelte';
     import { ImageUploads } from '#lib/components/forms/image-uploads.js';
     import PhotoField from '#lib/components/forms/PhotoField.svelte';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { NAME_MAX_LENGTH } from '#lib/shared/text-limits.js';
+    import { toasts } from '#lib/stores/toast.svelte.js';
     import WishDetailFields from './WishDetailFields.svelte';
     import { replaceWish, saveWithPhoto, type Wish } from './wishes.js';
 
@@ -33,23 +35,34 @@
     let previewUrl = $state(initial.imageUrl ?? '');
     let saving = $state(false);
 
+    // Open while it is mounted
+    const thisOpening = trackOpenings(() => true);
     const uploads = new ImageUploads();
     onDestroy(() => uploads.close());
 
     async function save(event: SubmitEvent) {
         event.preventDefault();
         saving = true;
+        const stillOpen = thisOpening();
+        const tellLate = (outcome: string, type?: 'success') =>
+            toasts.addAbout(m['wishlist.edit'](), outcome, type);
         const fields = { quantity: quantity ?? null, note };
-        const saved = await saveWithPhoto(uploads, { file, imageId }, (photoId) =>
-            replaceWish(
-                initial.id,
-                initial.wine
-                    ? { ...fields, definitionId: initial.wine.id }
-                    : { ...fields, text, imageId: photoId }
-            )
+        const saved = await saveWithPhoto(
+            uploads,
+            { file, imageId },
+            (photoId) =>
+                replaceWish(
+                    initial.id,
+                    initial.wine
+                        ? { ...fields, definitionId: initial.wine.id }
+                        : { ...fields, text, imageId: photoId }
+                ),
+            (error) => (stillOpen() ? toasts.add(error) : tellLate(error))
         );
         saving = false;
-        if (saved) onClose();
+        if (!saved) return;
+        if (stillOpen()) onClose();
+        else tellLate(m['toast.saved'](), 'success');
     }
 </script>
 

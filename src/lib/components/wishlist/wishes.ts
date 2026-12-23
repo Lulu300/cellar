@@ -42,12 +42,13 @@ export const replaceWish = (id: string, wish: WishFields) =>
  * Saves a wish with its photo, then reloads the wishlist and the menu: a new photo (`file`) is
  * uploaded first, then `save` sends the wish with the id of its photo. A photo uploaded for a save
  * that failed is deleted when the form closes (ImageUploads). Returns the wish saved, or null after
- * a refusal, which a toast says.
+ * a refusal, which `refused` tells: in a toast, unless given.
  */
 export async function saveWithPhoto(
     uploads: ImageUploads,
     { file, imageId }: { file: File | null; imageId: string },
-    save: (imageId: string | null) => Promise<Wish>
+    save: (imageId: string | null) => Promise<Wish>,
+    refused: (error: string) => void = (error) => toasts.add(error)
 ): Promise<Wish | null> {
     uploads.startSave();
     try {
@@ -57,7 +58,7 @@ export async function saveWithPhoto(
         await invalidate(WISHLIST);
         return wish;
     } catch (error) {
-        toasts.add(errorMessage(error), 'error');
+        refused(errorMessage(error));
         return null;
     } finally {
         await uploads.endSave();

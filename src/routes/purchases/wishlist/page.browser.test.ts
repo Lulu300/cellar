@@ -232,11 +232,12 @@ describe('the wishlist page', () => {
         expect(sent[1]).toMatchObject({ method: 'DELETE', url: '/api/wishes/of-wine' });
     });
 
-    // BUG-50: the late answer closes the dialog, now that of another wish. Should the fix keep the
-    // dialog open until the answer, Cancel no longer closes it, and this has to be written again.
-    it.fails(
-        'keeps the dialog of a second wish open when the first one is saved late',
-        async () => {
+    it.each([
+        ['saved', Response.json({}), 'Edit the wish: saved'],
+        ['refused', apiRefusal(404, 'not_found'), 'Edit the wish: This item no longer exists.']
+    ])(
+        'tells that a wish was %s once its dialog is closed, and leaves that of a second wish',
+        async (_, answer, told) => {
             await showPage(noted, other);
             const late = Promise.withResolvers<Response>();
             answerRequests(late.promise);
@@ -249,12 +250,11 @@ describe('the wishlist page', () => {
             await expect.element(dialog).not.toBeInTheDocument();
             await page.getByRole('button', { name: 'Edit the wish Rioja du Test' }).click();
             await note.fill('For the winter');
-            late.resolve(Response.json({}));
-            await expect.poll(() => navigation.invalidate).toHaveBeenCalled();
-            // The dialog closes right after, before the next frame.
-            await new Promise(requestAnimationFrame);
+            late.resolve(answer);
 
-            await expect.element(note, { timeout: 500 }).toHaveValue('For the winter');
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(note).toHaveValue('For the winter');
+            await expect.element(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
         }
     );
 

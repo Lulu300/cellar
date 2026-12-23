@@ -169,4 +169,28 @@ Write the missing test rather than one that only runs the lines: the figure says
 
 Give a fresh read-only review agent only the task, acceptance criteria and diff. Address each finding or explain its rejection. Repeat review after behavior changes. For automated PRs, the [two-review limit](docs/workflow.md#maintainer-review) applies. Follow [Verification](#verification) and report the branch, changes, acceptance evidence, checks, review and open points.
 
-Only merge when the maintainer delegates it. For roadmap tasks, mark the task done with `node docs/roadmap/status.mjs <id> done "<commit range>"` in a final docs commit. Merge into `develop` with `--ff-only`, then remove the task worktree and branch. Push only `develop` after an authorized merge. A maintainer opens the initial PR. The only task-branch exception for agents is the [single automated review correction](docs/workflow.md#maintainer-review). Watch CI and fix failures first. Keep `main` for [releases](RELEASING.md).
+Only merge when the maintainer delegates it. For roadmap tasks, mark the task done with `node docs/roadmap/status.mjs <id> done "<commit range>"` in a final docs commit. Keep `main` for [releases](RELEASING.md).
+
+A delegated merge lets the agent push the task branch, open its pull request and push `develop`. Without one, an agent pushes nothing, except for the [single automated review correction](docs/workflow.md#maintainer-review).
+
+GitHub refuses a commit on `develop`, from administrators too, until the CI jobs `verify`, `components`, `image` and `e2e` are green on it. A pull request runs them, then `develop` moves to that same commit. From the task branch, rebased on `develop`:
+
+```sh
+gh repo set-default Lulu300/cellar        # once per clone
+git push -u origin feat/my-task
+gh pr create --draft --base develop --fill-verbose
+gh pr checks --watch --required           # "no required checks reported" at first: run it again
+git push origin feat/my-task:develop      # only once they are green
+gh pr view --json state                   # MERGED, by itself, after a few seconds
+git push origin --delete feat/my-task     # only then: before, it would close the pull request
+```
+
+In the worktree that has `develop`, run `git merge --ff-only feat/my-task`. Then remove the task worktree and the local branch.
+
+- For an issue, add `--body-file` with the evidence for each criterion.
+- Create the pull request as a draft. A ready one asks for the [automated review](docs/workflow.md#maintainer-review). CI runs on both.
+- Never use the merge button: it writes other commits than the one that CI checked.
+- If `develop` has moved meanwhile, rebase, push the branch with `--force-with-lease` and wait for the checks again.
+- Several finished branches can share one pull request, once rebased into one line. GitHub looks at the checks of the last commit only.
+
+The same goes for roadmap, documentation and release commits. How the rule is set, and what to do when GitHub Actions is down: [Protection of develop](docs/workflow.md#protection-of-develop).

@@ -49,31 +49,26 @@ There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#fin
 
 ## Release candidate
 
-1. On an up-to-date `develop`, complete the entry of `X.Y.Z` in `releases.json`.
+1. From an up-to-date `develop`, create the branch `release/X.Y.Z-rc.N` and complete the entry of `X.Y.Z` in `releases.json`.
 2. Set the version and regenerate the files, then review the diff:
    ```bash
    node scripts/release.mjs prepare X.Y.Z-rc.N
    ```
 3. Run `pnpm run verify:quality`, the checks of CI's `verify` job, then commit everything as `chore(release): X.Y.Z-rc.N`. The changelog leaves out this commit; with any other message, the release check reports `CHANGELOG.md` as out of date.
-4. Push `develop` and wait for its CI run to pass, its `verify`, `components`, `image` and `e2e` jobs all. Then run the two checks the workflow runs, tag and push the tag. `<previous tag>` is that of the version just below, release candidates included:
+4. Bring the commit to `develop` through a pull request, as in [Delivery](README.md#delivery). If you rebase it because `develop` has moved, run `prepare` again and amend the commit: CI does not notice an outdated changelog. Then, on `develop`, run the two checks the workflow runs, tag and push the tag. `<previous tag>` is that of the version just below, release candidates included:
    ```bash
-   git push origin develop
-   gh run list --commit "$(git rev-parse HEAD)"   # the CI run; note its ID (empty for a few seconds)
-   gh run watch <run-id> --exit-status
    node scripts/release.mjs check vX.Y.Z-rc.N
    MIGRATION_BASE=<previous tag> node scripts/check-migrations.mjs
    git tag -a vX.Y.Z-rc.N -m "X.Y.Z-rc.N"
    git push origin vX.Y.Z-rc.N
    ```
-5. Once the release workflow has passed, so that a failed release can still be tagged again with the same version, and before merging anything else into `develop`, move `develop` to the next rc number (see [Version of develop](#version-of-develop)): set `version` to `X.Y.Z-rc.<N+1>` in `package.json`, commit it alone as `chore(release): start X.Y.Z-rc.<N+1>`, and push `develop`. It cannot go in the release commit, which must carry the version of its tag.
+5. Once the release workflow has passed, so that a failed release can still be tagged again with the same version, and before merging anything else into `develop`, move `develop` to the next rc number (see [Version of develop](#version-of-develop)): set `version` to `X.Y.Z-rc.<N+1>` in `package.json`, commit it alone as `chore(release): start X.Y.Z-rc.<N+1>`, and bring it to `develop` through a pull request too. It cannot go in the release commit, which must carry the version of its tag.
 
 ## Final release
 
-1. On `develop`, prepare `X.Y.Z` as above and commit it as `chore(release): X.Y.Z`.
-2. Push `develop` and wait for its CI run to pass, its `verify`, `components`, `image` and `e2e` jobs all. Then fast-forward `main` to that commit, check, tag and push:
+1. Prepare `X.Y.Z` as above, on the branch `release/X.Y.Z`, and commit it as `chore(release): X.Y.Z`.
+2. Bring the commit to `develop` through a pull request, as for a release candidate. Then fast-forward `main` to it, check, tag and push:
    ```bash
-   git push origin develop
-   # Wait for the CI run with gh run list and gh run watch, as for a release candidate
    git switch main
    git merge --ff-only develop
    git push origin main
@@ -83,11 +78,11 @@ There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#fin
    git push origin vX.Y.Z
    git switch develop
    ```
-3. Once the release workflow has passed, and before merging anything else into `develop`, start the next minor version on `develop`: set `version` to `X.<Y+1>.0-rc.0` in `package.json`, add an entry for `X.<Y+1>.0` at the top of `releases.json` with a first summary line, commit both as `chore(release): start X.<Y+1>.0-rc.0`, and push `develop`.
+3. Once the release workflow has passed, and before merging anything else into `develop`, start the next minor version on `develop`: set `version` to `X.<Y+1>.0-rc.0` in `package.json`, add an entry for `X.<Y+1>.0` at the top of `releases.json` with a first summary line, commit both as `chore(release): start X.<Y+1>.0-rc.0`, and bring them to `develop` through a pull request.
 
 ## When the workflow fails
 
-If any job before `release` fails, nothing was published: the builds push their images without a tag, and only the `release` job tags them, once both are built. When the failure comes from the code, delete the tag (`git push origin :refs/tags/vX.Y.Z-rc.N` and `git tag -d vX.Y.Z-rc.N`), fix the problem, prepare and commit again, and push the tag again.
+If any job before `release` fails, nothing was published: the builds push their images without a tag, and only the `release` job tags them, once both are built. When the failure comes from the code, delete the tag (`git push origin :refs/tags/vX.Y.Z-rc.N` and `git tag -d vX.Y.Z-rc.N`), fix the problem, prepare and commit again, bring that to `develop` as above, and push the tag again.
 
 If any step, `verify` included, fails for an outside reason (registry, network, GitHub, or a job stopped by its time limit), re-run the workflow: it pushes the same image tags again. "Re-run failed jobs" is enough: it re-runs only the failed or cancelled jobs and the ones after them, and reuses the image of a platform whose build passed. If the `release` job then fails on an empty digest, use "Re-run all jobs". A re-run cannot fix a failure in the code or the Dockerfile, since it builds the same commit. If nothing was published yet, delete the tag, fix, and tag the fixed commit with the same version, as above. If the image tags were already pushed by the `release` job, publish the fix as a new rc or a new patch version instead, before `develop` moves to the next rc number.
 

@@ -1,6 +1,8 @@
 name: CI
 
 # Verifies a commit. Publishes nothing: release.yml calls this workflow and publishes only if it passes.
+# develop only takes a commit on which the four jobs passed: before renaming one or filtering the
+# pull requests, see docs/workflow.md, "Protection of develop".
 on:
   push:
     branches: [develop]

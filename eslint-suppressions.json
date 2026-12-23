@@ -1,9 +1,4 @@
 {
-  "scripts/benchmark.mjs": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/lib/server/openapi.ts": {
     "max-lines": {
       "count": 1

@@ -4,6 +4,38 @@
 
 Upgrade actions are also collected in [UPGRADING.md](UPGRADING.md).
 
+## 1.15.0
+
+Cellar 1.15.0 lets you give each AI assistant its own MCP token.
+
+It also repairs the MCP server in the Docker image: in 1.14.0, every request of an assistant failed with an error 500, because a file that it needs was missing from the image. The rest of Cellar was not concerned, and your data neither. The build of the image now refuses such an omission.
+
+In Admin › Settings › MCP access, the tokens are now a list: each one has a name, its last four characters to recognise it, its rights, its creation date and the time of its last use, noted once an hour at most. You can create up to 20 tokens, read-only unless you allow changes, rename one or change its rights without creating it again, and revoke one without cutting off the others. A change applies to the next request of the assistant.
+
+The upgrade needs nothing from you: your present token keeps working with its rights, under the name « MCP token ». Its last characters are not shown, since Cellar never stored them. A restore keeps the tokens of your installation, as before.
+
+For scripts, `/api/admin/mcp-tokens` manages all the tokens. The earlier route, `/api/admin/mcp-token`, still works for the one token that it manages, but is deprecated and will be removed in 2.0.
+
+### Upgrade actions
+
+None.
+
+### Changes
+
+#### Features
+
+- **mcp:** Keep several named MCP tokens, each with its rights (4f6b3d8)
+- **admin:** List the MCP tokens, and create, edit or revoke each one (0686eb4)
+
+#### Bug fixes
+
+- **docker:** Keep the package that the MCP server loads (b44b188)
+
+#### Documentation
+
+- **release:** Describe the MCP tokens of 1.15.0 (3894a93)
+- **release:** Tell the repair of the MCP server in 1.15.0 (e9e84d1)
+
 ## 1.14.0
 
 Cellar 1.14.0 makes large cellars and photo libraries much faster to browse, above all on a phone.

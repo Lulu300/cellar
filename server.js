@@ -314,6 +314,56 @@ function createCompressor(encoding) {
     return zlib.createGzip({ level: 5 });
 }
 
+/** Changes the headers of `res` for a body compressed with `encoding`. */
+function describeCompressedBody(res, encoding) {
+    res.setHeader('Content-Encoding', encoding);
+    res.removeHeader('Content-Length');
+    appendVary(res, 'Accept-Encoding');
+
+    // A strong ETag no longer represents the exact byte sequence once dynamically compressed.
+    const etag = res.getHeader('etag');
+    if (typeof etag === 'string' && etag.startsWith('"')) {
+        res.setHeader('ETag', `W/${etag}`);
+    }
+}
+
+/**
+ * A compressor that sends what it is given to the client, through `write` and `end`: those of
+ * `res` before they were wrapped. It pauses while the client does not read, which makes the app
+ * wait in turn, for the 'drain' of `res`, and is destroyed when the client hangs up.
+ */
+function compressorInto(res, encoding, { write, end }) {
+    const compressor = createCompressor(encoding);
+    let forwardingDrain = false;
+
+    compressor.on('data', (chunk) => {
+        if (res.destroyed) {
+            compressor.destroy();
+            return;
+        }
+        if (!write(chunk)) compressor.pause();
+    });
+    res.on('drain', () => {
+        if (!forwardingDrain && !res.writableNeedDrain) compressor.resume();
+    });
+    compressor.on('drain', () => {
+        forwardingDrain = true;
+        try {
+            res.emit('drain');
+        } finally {
+            forwardingDrain = false;
+        }
+    });
+    compressor.on('end', () => {
+        if (!res.destroyed && !res.writableEnded) end();
+    });
+    compressor.on('error', () => res.destroy());
+    res.once('close', () => {
+        if (!res.writableEnded) compressor.destroy();
+    });
+    return compressor;
+}
+
 /**
  * Wraps `res` to dynamically compress eligible text/JSON responses without buffering SSE, `/mcp`,
  * binary payloads, precompressed static assets, or small single-chunk answers.
@@ -329,20 +379,11 @@ function attachCompression(req, res, pathname) {
     const origEnd = res.end.bind(res);
     const origFlushHeaders = res.flushHeaders.bind(res);
 
-    let writeHeadCalled = false;
-    let pendingStatus = 200;
-    let pendingMessage;
+    // Sends the head that the app gave to writeHead, held until the decision to compress or not.
+    let sendHead = () => {};
     let decided = false;
     let ended = false;
-    let forwardingDrain = false;
     let compressor = null;
-
-    function flushPendingHead() {
-        if (!writeHeadCalled) return;
-        writeHeadCalled = false;
-        if (pendingMessage !== undefined) origWriteHead(pendingStatus, pendingMessage);
-        else origWriteHead(pendingStatus);
-    }
 
     function decide(knownLength) {
         if (decided) return;
@@ -351,79 +392,30 @@ function attachCompression(req, res, pathname) {
         if (res.destroyed || res.writableEnded) return;
 
         if (!shouldCompressResponse(res, knownLength)) {
-            flushPendingHead();
+            sendHead();
             return;
         }
-
-        res.setHeader('Content-Encoding', encoding);
-        res.removeHeader('Content-Length');
-        appendVary(res, 'Accept-Encoding');
-
-        // A strong ETag no longer represents the exact byte sequence once dynamically compressed.
-        const etag = res.getHeader('etag');
-        if (typeof etag === 'string' && etag.startsWith('"')) {
-            res.setHeader('ETag', `W/${etag}`);
-        }
-
-        flushPendingHead();
-
-        const stream = createCompressor(encoding);
-        compressor = stream;
-
-        stream.on('data', (chunk) => {
-            if (res.destroyed) {
-                stream.destroy();
-                return;
-            }
-            if (!origWrite(chunk)) stream.pause();
-        });
-        res.on('drain', () => {
-            if (!forwardingDrain && !res.writableNeedDrain) stream.resume();
-        });
-        stream.on('drain', () => {
-            forwardingDrain = true;
-            try {
-                res.emit('drain');
-            } finally {
-                forwardingDrain = false;
-            }
-        });
-        stream.on('end', () => {
-            if (!res.destroyed && !res.writableEnded) origEnd();
-        });
-        stream.on('error', () => res.destroy());
-        res.once('close', () => {
-            if (!res.writableEnded) stream.destroy();
-        });
+        describeCompressedBody(res, encoding);
+        sendHead();
+        compressor = compressorInto(res, encoding, { write: origWrite, end: origEnd });
     }
 
     res.writeHead = function writeHead(statusCode, statusMessage, headers) {
-        if (statusCode < 200) {
+        if (statusCode < 200 || decided) {
             return origWriteHead(statusCode, statusMessage, headers);
         }
-        if (decided) {
-            return origWriteHead(statusCode, statusMessage, headers);
-        }
+        const message = typeof statusMessage === 'string' ? statusMessage : undefined;
         res.statusCode = statusCode;
-        pendingStatus = statusCode;
-        if (typeof statusMessage === 'string') {
-            pendingMessage = statusMessage;
-            applyHeaders(res, headers);
-        } else {
-            pendingMessage = undefined;
-            applyHeaders(res, statusMessage);
-        }
-        writeHeadCalled = true;
-        if (!shouldCompressResponse(res, null)) {
-            decide(null);
-        }
+        applyHeaders(res, message === undefined ? statusMessage : headers);
+        sendHead = () => origWriteHead(statusCode, message);
+        if (!shouldCompressResponse(res, null)) decide(null);
         return res;
     };
 
     res.flushHeaders = function flushHeaders() {
         if (!decided) {
             decided = true;
-            flushPendingHead();
+            sendHead();
         }
         origFlushHeaders();
     };
@@ -431,31 +423,20 @@ function attachCompression(req, res, pathname) {
     res.write = function write(rawChunk, rawEncoding, rawCb) {
         if (res.destroyed) return false;
         const { chunk, encoding: chunkEncoding, cb } = parseWriteArgs(rawChunk, rawEncoding, rawCb);
-        if (!decided) decide(null);
-        if (!compressor) {
-            if (res.destroyed) return false;
-            if (chunkEncoding !== undefined) return origWrite(chunk, chunkEncoding, cb);
-            return origWrite(chunk, cb);
-        }
-        if (compressor.destroyed || res.destroyed || ended) return false;
-        if (chunkEncoding !== undefined) return compressor.write(chunk, chunkEncoding, cb);
-        return compressor.write(chunk, cb);
+        decide(null);
+        if (res.destroyed) return false;
+        if (!compressor) return origWrite(chunk, chunkEncoding, cb);
+        if (compressor.destroyed || ended) return false;
+        return compressor.write(chunk, chunkEncoding, cb);
     };
 
     res.end = function end(rawChunk, rawEncoding, rawCb) {
         if (res.destroyed) return res;
         const { chunk, encoding: chunkEncoding, cb } = parseWriteArgs(rawChunk, rawEncoding, rawCb);
-        const hasChunk = chunk !== undefined && chunk !== null;
-        if (!decided) {
-            decide(hasChunk ? chunkByteLength(chunk, chunkEncoding) : 0);
-        }
-        if (!compressor) {
-            if (res.destroyed) return res;
-            if (!hasChunk) return origEnd(cb);
-            if (chunkEncoding !== undefined) return origEnd(chunk, chunkEncoding, cb);
-            return origEnd(chunk, cb);
-        }
-        if (compressor.destroyed || res.destroyed) return res;
+        if (!decided) decide(chunkByteLength(chunk, chunkEncoding));
+        if (res.destroyed) return res;
+        if (!compressor) return origEnd(chunk, chunkEncoding, cb);
+        if (compressor.destroyed) return res;
         if (ended) {
             if (cb) {
                 if (res.writableFinished) queueMicrotask(cb);
@@ -465,9 +446,7 @@ function attachCompression(req, res, pathname) {
         }
         ended = true;
         if (cb) res.once('finish', cb);
-        if (!hasChunk) compressor.end();
-        else if (chunkEncoding !== undefined) compressor.end(chunk, chunkEncoding);
-        else compressor.end(chunk);
+        compressor.end(chunk, chunkEncoding);
         return res;
     };
 }

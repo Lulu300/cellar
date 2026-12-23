@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "server.js": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/lib/server/features/backup/repository.ts": {
     "max-lines-per-function": {
       "count": 1

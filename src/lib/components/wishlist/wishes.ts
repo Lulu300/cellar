@@ -1,5 +1,5 @@
 import { invalidate } from '$app/navigation';
-import { errorMessage, request } from '#lib/api/client.js';
+import { ApiError, errorMessage, request } from '#lib/api/client.js';
 import type { ImageUploads } from '#lib/components/forms/image-uploads.js';
 import { confirm } from '#lib/components/layout/confirm.svelte.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -96,6 +96,17 @@ export function addWholeWish(
 }
 
 /**
+ * Says in a toast why a wish was not added or removed. When the list was changed elsewhere, the
+ * wine already on it or the wish gone, it is loaded again, to show it as it is.
+ */
+async function tellRefusal(error: unknown): Promise<void> {
+    toasts.add(errorMessage(error), 'error');
+    if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+        await invalidate(WISHLIST);
+    }
+}
+
+/**
  * Removes a wish, then reloads the wishlist and the menu, saying so in a toast; a refusal is said
  * in a toast too. Returns whether it was removed.
  */
@@ -103,7 +114,7 @@ export async function removeWish(id: string): Promise<boolean> {
     try {
         await request(`/api/wishes/${encodeURIComponent(id)}`, { method: 'DELETE' });
     } catch (error) {
-        toasts.add(errorMessage(error), 'error');
+        await tellRefusal(error);
         return false;
     }
     toasts.add(m['wishlist.removed'](), 'success');
@@ -125,7 +136,7 @@ export async function toggleWish(wineId: string, wishId: string | undefined): Pr
             await invalidate(WISHLIST);
         }
     } catch (error) {
-        toasts.add(errorMessage(error), 'error');
+        await tellRefusal(error);
     }
 }
 

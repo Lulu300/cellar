@@ -52,8 +52,7 @@ describe('WishButton', () => {
         await expect.element(toast('Added to the wishlist')).toBeVisible();
     });
 
-    // BUG-55 (#80): the toast says why, but the bookmark still shows the old state.
-    it.fails.for([
+    it.for([
         ['added', {}, 409, 'duplicate_wish', /already on your wishlist/],
         ['removed', { clos: 'wish' }, 404, 'not_found', /This item no longer exists/]
     ] as const)('reloads the wishlist when the wine was %s elsewhere', async (test) => {

@@ -1,16 +1,55 @@
 import { page } from '$app/state';
+import { m } from '#lib/paraglide/messages.js';
+import type { ApiErrorBody, ApiErrorCode } from '#lib/shared/api-error.js';
 
-/** The seconds to wait that a 429 announces. */
-const retryAfter = (response: Response) => Number(response.headers.get('Retry-After'));
+/** The server did not accept a code or a token. */
+class Refusal extends Error {
+    constructor(
+        /** Undefined when the answer did not come from the API, such as a proxy's page. */
+        readonly code: ApiErrorCode | undefined,
+        /** The seconds to wait after too many attempts. */
+        readonly retryAfter: number
+    ) {
+        super(code);
+    }
+}
 
-function postAccessCode(body: object): Promise<Response> {
-    return fetch('/api/access-code', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
+/**
+ * Sends a code or a token. Throws a Refusal, or the error of fetch when no answer came. Not the
+ * `request` of api/client.ts: every page loads this file, and would load the text of every API
+ * error with it.
+ */
+async function send(method: 'POST' | 'PUT', body: object): Promise<Response> {
+    const response = await fetch('/api/access-code', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
     });
+    if (response.ok) return response;
+    const refusal: ApiErrorBody | null = await response.json().catch(() => null);
+    throw new Refusal(refusal?.error?.code, Number(response.headers.get('Retry-After')));
+}
+
+/**
+ * What to show when a code or a token was not accepted: `wrong` when the server found it wrong,
+ * `failed` when it said nothing of it.
+ */
+export function refusalMessage(error: unknown, wrong: string, failed: string): string {
+    if (!(error instanceof Refusal)) return failed;
+    switch (error.code) {
+        case 'wrong_access_code':
+        case 'wrong_setup_token':
+        case 'invalid_body': // Longer than any code or token
+            return wrong;
+        case 'too_many_attempts':
+            return m['auth.too_many_attempts']({ seconds: error.retryAfter });
+        case 'writes_held':
+            return m['auth.restore_in_progress']();
+        case 'access_code_already_set':
+            return m['auth.access_code_already_set']();
+        default:
+            return failed;
+    }
 }
 
 class Auth {
@@ -46,66 +85,31 @@ class Auth {
         }
     }
 
-    // On success the server sets the session cookie. retryAfter (seconds) means too many attempts,
-    // restoring that a restore holds the writes, a login's included, for a moment.
-    async authenticate(
-        code: string
-    ): Promise<{ valid: boolean; retryAfter?: number; restoring?: boolean }> {
-        if (typeof window === 'undefined') return { valid: false };
-
-        try {
-            const response = await postAccessCode({ code });
-
-            if (response.status === 429) {
-                return { valid: false, retryAfter: retryAfter(response) };
-            }
-            if (response.status === 503) {
-                return { valid: false, restoring: true };
-            }
-            if (!response.ok) {
-                return { valid: false };
-            }
-
-            const { valid }: { valid: boolean } = await response.json();
-            this.#isAuthenticated = valid === true;
-            return { valid: this.#isAuthenticated };
-        } catch {
-            return { valid: false };
-        }
+    /**
+     * Logs in, and returns whether the code is right. The server then sets the session cookie.
+     * Throws when it did not check the code.
+     */
+    async authenticate(code: string): Promise<boolean> {
+        const { valid }: { valid: boolean } = await (await send('POST', { code })).json();
+        this.#isAuthenticated = valid === true;
+        return this.#isAuthenticated;
     }
 
-    // First launch only. On success the server sets the session cookie; 'taken' means someone
-    // else chose a code first, 'blocked' too many wrong setup tokens (retryAfter in seconds).
-    async setFirstAccessCode(
-        newCode: string,
-        setupToken: string
-    ): Promise<
-        | { outcome: 'set' | 'taken' | 'wrong_token' | 'failed' }
-        | { outcome: 'blocked'; retryAfter: number }
-    > {
+    /**
+     * First launch only: sets the code, and logs in. Throws when the server refuses, also because
+     * someone else chose a code first: accessCodeSet then says so.
+     */
+    async setFirstAccessCode(newCode: string, setupToken: string): Promise<void> {
         try {
-            const response = await postAccessCode({ newCode, setupToken });
-
-            if (response.status === 409) {
+            await send('POST', { newCode, setupToken });
+        } catch (error) {
+            if (error instanceof Refusal && error.code === 'access_code_already_set') {
                 this.#accessCodeSet = true;
-                return { outcome: 'taken' };
             }
-            if (response.status === 403) {
-                return { outcome: 'wrong_token' };
-            }
-            if (response.status === 429) {
-                return { outcome: 'blocked', retryAfter: retryAfter(response) };
-            }
-            if (!response.ok) {
-                return { outcome: 'failed' };
-            }
-
-            this.#accessCodeSet = true;
-            this.#isAuthenticated = true;
-            return { outcome: 'set' };
-        } catch {
-            return { outcome: 'failed' };
+            throw error;
         }
+        this.#accessCodeSet = true;
+        this.#isAuthenticated = true;
     }
 
     // Updated first: the page shows the user as logged out even if the request fails.
@@ -118,28 +122,9 @@ class Auth {
         }
     }
 
-    // The dialog checks the new code first and turns status (none after a network error) and
-    // retryAfter (seconds, after too many attempts) into a message.
-    async changeAccessCode(
-        currentCode: string,
-        newCode: string
-    ): Promise<{ success: boolean; status?: number; retryAfter?: number }> {
-        try {
-            const response = await fetch('/api/access-code', {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ currentCode, newCode })
-            });
-
-            if (response.status === 429) {
-                return { success: false, status: 429, retryAfter: retryAfter(response) };
-            }
-            return { success: response.ok, status: response.status };
-        } catch {
-            return { success: false };
-        }
+    /** Throws when the code was not changed. */
+    async changeAccessCode(currentCode: string, newCode: string): Promise<void> {
+        await send('PUT', { currentCode, newCode });
     }
 }
 

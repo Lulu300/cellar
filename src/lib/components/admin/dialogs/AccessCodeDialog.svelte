@@ -10,7 +10,7 @@
     import { Label } from '#lib/components/ui/label/index.js';
     import { Key } from '@lucide/svelte';
     import { m } from '#lib/paraglide/messages.js';
-    import { auth } from '#lib/stores/auth.svelte.js';
+    import { auth, refusalMessage } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { MIN_ACCESS_CODE_LENGTH } from '#lib/utils/access-code.js';
 
@@ -53,20 +53,18 @@
         }
 
         changing = true;
-        const result = await auth.changeAccessCode(currentCode, newCode);
-        changing = false;
-
-        if (result.success) {
+        try {
+            await auth.changeAccessCode(currentCode, newCode);
             toasts.add(m['toast.access_code_changed'](), 'success');
             closeDialog();
-        } else if (result.retryAfter) {
-            accessCodeError = m['auth.too_many_attempts']({ seconds: result.retryAfter });
-        } else if (result.status === 403 || result.status === 422) {
-            // 403: wrong current code. 422: only a current code over the length limit gets past
-            // the checks above, and it cannot be right either.
-            accessCodeError = m['auth.invalid_access_code']();
-        } else {
-            accessCodeError = m['admin.error_saving']();
+        } catch (error) {
+            accessCodeError = refusalMessage(
+                error,
+                m['auth.invalid_access_code'](),
+                m['admin.error_saving']()
+            );
+        } finally {
+            changing = false;
         }
     }
 </script>

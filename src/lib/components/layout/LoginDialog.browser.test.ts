@@ -221,17 +221,17 @@ describe('LoginDialog', () => {
         expect(oncancel).not.toHaveBeenCalled();
     });
 
-    it('says how long to wait after too many attempts, and forgets the code', async () => {
+    it('says how long to wait after too many attempts, and keeps the code', async () => {
         await open();
         answerRequests(tooManyAttempts());
 
-        await code.fill('wrong');
+        await code.fill('a-code');
         await logIn.click();
 
         await expect
             .element(error)
             .toHaveTextContent('Too many attempts. Try again in 30 seconds.');
-        await expect.element(code).toHaveValue('');
+        await expect.element(code).toHaveValue('a-code');
         expect(auth.isAuthenticated).toBe(false);
     });
 
@@ -264,20 +264,21 @@ describe('LoginDialog', () => {
         await expect.element(error).not.toBeInTheDocument();
     });
 
-    // BUG-33
-    it.fails.each([
+    it.each([
         ['a lost network', 'lost' as const],
         ['an error of the server', apiRefusal(500, 'internal_error')]
     ])('does not call the code wrong after %s, and keeps it', async (_, answer) => {
         await open();
-        answerRequests(answer);
+        answerRequests(answer, accepted());
 
         await code.fill('a-code');
         await logIn.click();
-
-        await expect.element(error).toBeVisible();
-        expect(error.element().textContent).toBe('An error occurred during login');
+        await expect.element(error).toHaveTextContent('An error occurred during login');
         await expect.element(code).toHaveValue('a-code');
+        await logIn.click();
+
+        await expect.element(dialog).not.toBeInTheDocument();
+        expect(auth.isAuthenticated).toBe(true);
     });
 
     // BUG-37

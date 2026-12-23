@@ -16,7 +16,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import { m } from '#lib/paraglide/messages.js';
-    import { auth } from '#lib/stores/auth.svelte.js';
+    import { auth, refusalMessage } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { MIN_ACCESS_CODE_LENGTH } from '#lib/utils/access-code.js';
     import { registerLoginDialog } from './login-prompt.js';
@@ -67,66 +67,47 @@
     }
 
     async function handleLogin() {
-        isLoggingIn = true;
-        loginError = '';
-
+        const wrongCode = m['auth.invalid_access_code']();
         try {
-            const { valid, retryAfter, restoring } = await auth.authenticate(loginCode.trim());
-
-            if (valid) {
+            if (await auth.authenticate(loginCode.trim())) {
                 completeLogin(m['auth.successfully_logged_in']());
-            } else if (restoring) {
-                // Not a wrong code: the same one works once the restore ends.
-                loginError = m['auth.restore_in_progress']();
             } else {
-                loginError = retryAfter
-                    ? m['auth.too_many_attempts']({ seconds: retryAfter })
-                    : m['auth.invalid_access_code']();
+                loginError = wrongCode;
                 loginCode = '';
             }
-        } catch {
-            loginError = m['auth.login_error_occurred']();
-            loginCode = '';
-        } finally {
-            isLoggingIn = false;
+        } catch (error) {
+            // Nothing says that the code is wrong: it stays, for another try.
+            loginError = refusalMessage(error, wrongCode, m['auth.login_error_occurred']());
         }
     }
 
-    async function handleChooseCode() {
-        // Trimmed like the code typed at login, which must match it.
+    /** Why the code to set cannot be sent yet, or nothing. */
+    function firstCodeProblem(): string {
         const code = loginCode.trim();
         if (code.length < MIN_ACCESS_CODE_LENGTH) {
-            loginError = m['auth.access_code_too_short']({ min: MIN_ACCESS_CODE_LENGTH });
-            return;
+            return m['auth.access_code_too_short']({ min: MIN_ACCESS_CODE_LENGTH });
         }
-        if (code !== confirmCode.trim()) {
-            loginError = m['admin.access_code_mismatch']();
-            return;
-        }
-        if (!setupToken.trim()) {
-            loginError = m['auth.please_enter_setup_token']();
-            return;
-        }
+        if (code !== confirmCode.trim()) return m['admin.access_code_mismatch']();
+        return setupToken.trim() ? '' : m['auth.please_enter_setup_token']();
+    }
 
-        isLoggingIn = true;
-        loginError = '';
-        const result = await auth.setFirstAccessCode(code, setupToken);
-        isLoggingIn = false;
-
-        if (result.outcome === 'set') {
+    async function handleChooseCode() {
+        try {
+            // Trimmed like the code typed at login, which must match it.
+            await auth.setFirstAccessCode(loginCode.trim(), setupToken);
             completeLogin(m['auth.access_code_set']());
-        } else if (result.outcome === 'taken') {
-            // The store now says a code exists, which turns the dialog into the login form.
-            loginError = m['auth.access_code_already_set']();
-            loginCode = '';
-            confirmCode = '';
-        } else if (result.outcome === 'blocked') {
-            loginError = m['auth.too_many_attempts']({ seconds: result.retryAfter });
-        } else {
-            loginError =
-                result.outcome === 'wrong_token'
-                    ? m['auth.invalid_setup_token']()
-                    : m['auth.login_error_occurred']();
+        } catch (error) {
+            loginError = refusalMessage(
+                error,
+                m['auth.invalid_setup_token'](),
+                m['auth.login_error_occurred']()
+            );
+            // Someone else chose a code first: the store says so, which turns the dialog into the
+            // login form.
+            if (auth.accessCodeSet) {
+                loginCode = '';
+                confirmCode = '';
+            }
         }
     }
 
@@ -145,11 +126,14 @@
         });
     }
 
-    function submit(event: SubmitEvent) {
+    async function submit(event: SubmitEvent) {
         event.preventDefault();
         if (isLoggingIn) return;
-        if (isChoosingCode) void handleChooseCode();
-        else void handleLogin();
+        loginError = isChoosingCode ? firstCodeProblem() : '';
+        if (loginError) return;
+        isLoggingIn = true;
+        await (isChoosingCode ? handleChooseCode() : handleLogin());
+        isLoggingIn = false;
     }
 </script>
 

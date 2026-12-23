@@ -74,16 +74,22 @@
     }
 
     const createCountry = (name: string) => createReference('/api/countries', { name });
-    const createRegion = (name: string) => createReference('/api/regions', { name, countryId });
-
-    async function createAppellation(name: string) {
-        const created = await createReference<Appellation>('/api/appellations', {
-            name,
-            regionId
-        });
-        appellations = [...appellations, created];
-        return created;
-    }
+    // New ones for another country or region: the list then gives up what it was creating.
+    const createRegion = $derived.by(() => {
+        const parent = { countryId };
+        return (name: string) => createReference('/api/regions', { name, ...parent });
+    });
+    const createAppellation = $derived.by(() => {
+        const parent = { regionId };
+        return async (name: string) => {
+            const created = await createReference<Appellation>('/api/appellations', {
+                name,
+                ...parent
+            });
+            appellations = [...appellations, created];
+            return created;
+        };
+    });
 </script>
 
 <div class="grid gap-4 sm:grid-cols-3">

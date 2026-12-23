@@ -132,6 +132,55 @@ describe('LocationPicker', () => {
         ]);
     });
 
+    it('keeps the country chosen while a region of another one was being created', async () => {
+        await showPicker();
+        await choose(country, 'France');
+        const late = Promise.withResolvers<Response>();
+        answerRequests(late.promise);
+
+        await region.fill('Central Valley');
+        await userEvent.keyboard('{Enter}');
+        await choose(country, 'Italy');
+        const created = { id: 'french', name: 'Central Valley', countryId: 'france' };
+        navigation.invalidate.mockImplementationOnce(async () => {
+            const { references } = appPage.data;
+            const regions = [...references.regions, { ...created, countryName: 'France' }];
+            appPage.data = { ...appPage.data, references: { ...references, regions } };
+        });
+        late.resolve(Response.json(created));
+        await expect.poll(() => navigation.invalidate).toHaveBeenCalledOnce();
+        await new Promise(requestAnimationFrame);
+
+        await expect.element(country).toHaveValue('Italy');
+        await expect.element(region).toHaveValue('');
+    });
+
+    it('gives up a new region once another country is chosen, where it can be created too', async () => {
+        const { sent } = await showPicker();
+        await choose(country, 'France');
+        const late = Promise.withResolvers<Response>();
+        answerRequests(late.promise);
+
+        await region.fill('Central Valley');
+        await userEvent.keyboard('{Enter}');
+        await choose(country, 'Italy');
+        await expect.element(region).toHaveValue('');
+        answerRequests(apiRefusal(409, 'duplicate_name'));
+        await region.fill('Central Valley');
+        await userEvent.keyboard('{Enter}');
+        await expect.poll(() => sent).toHaveLength(3);
+        late.resolve(Response.json({ id: 'french', name: 'Central Valley', countryId: 'france' }));
+        await expect.poll(() => navigation.invalidate).toHaveBeenCalledOnce();
+        await new Promise(requestAnimationFrame);
+
+        await expect.element(country).toHaveValue('Italy');
+        await expect.element(region).toHaveValue('Central Valley');
+        expect(sent.slice(1).map(({ body }) => body)).toEqual([
+            { name: 'Central Valley', countryId: 'france' },
+            { name: 'Central Valley', countryId: 'italy' }
+        ]);
+    });
+
     it('offers no new region without a country, nor a new appellation without a region', async () => {
         await showPicker();
         const create = page.getByRole('option', { name: /^\+ Add/ });

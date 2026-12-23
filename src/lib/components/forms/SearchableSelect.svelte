@@ -51,7 +51,16 @@
     // Add is greyed without a name: a line says why, before any click. A disabled list greys the
     // whole field, which says it.
     const newItemMissing = $derived(!newItemName.trim() && !disabled);
-    let isCreating = $state(false);
+    // The last creation asked for, until its item comes: whether it runs or was refused, and whether
+    // its item will be chosen. It no longer will once the user did something else in this list, which
+    // keeps their last choice. Leaving the field is not something else.
+    let creation = $state<{
+        name: string;
+        create: typeof onCreate;
+        running: boolean;
+        wanted: boolean;
+    } | null>(null);
+    const isCreating = $derived(!!creation?.running && creation.wanted);
     let isOpen = $state(false);
     let needsChoice = $state(false);
     /** The entry that the arrow keys moved to, which Enter chooses; -1 for none. */
@@ -138,6 +147,7 @@
         if (value === shownValue || (value && !displayValue)) return;
         searchTerm = displayValue;
         shownValue = value;
+        giveUpCreation();
     });
 
     // The list scrolls, so the entry reached with the arrows must be brought into view.
@@ -151,7 +161,21 @@
         needsChoice = false;
     }
 
+    // Another `onCreate` creates for something else, such as the regions of another country: what is
+    // being created is not for it. A refused name stays: it can be sent again for them.
+    $effect.pre(() => {
+        if (!isCreating || creation?.create === onCreate) return;
+        giveUpCreation();
+        searchTerm = displayValue;
+    });
+
+    /** The item being created is still added to the options, but no longer chosen. */
+    function giveUpCreation() {
+        if (creation) creation.wanted = false;
+    }
+
     function selectOption(option: Option) {
+        giveUpCreation();
         value = shownValue = valueField === 'id' ? option.id : option.name;
         searchTerm = option.name;
         close();
@@ -164,44 +188,50 @@
     }
 
     function chooseEntry(index: number) {
-        if (disabled || isCreating) return;
+        if (disabled) return;
         entries[index]?.choose();
     }
 
     /** A typed new item may already exist, even several times under the same name. */
-    async function selectOrCreate(name: string): Promise<boolean> {
+    async function selectOrCreate(name: string) {
         const existing = options.filter((option) => isSameName(option.name, name));
         if (existing.length > 1) {
             await closeNewInput();
             value = shownValue = '';
             searchTerm = name;
             isOpen = needsChoice = true;
-            return false;
+            return;
         }
         if (existing.length === 1) {
             selectOption(existing[0]);
-            return true;
+            if (showNewInput) await closeNewInput();
+            return;
         }
-        // Enter pressed again while the name is being created: the request has left.
-        if (!onCreate || isCreating) return false;
+        if (!onCreate) return;
+        // Asked for again while it is being created: the request has left.
+        if (creation?.running && creation.create === onCreate && isSameName(creation.name, name)) {
+            creation.wanted = true;
+            return;
+        }
 
+        creation = { name, create: onCreate, running: true, wanted: true };
+        const mine = creation;
         try {
-            isCreating = true;
             // The parent adds the new item to the options.
             const newItem = await onCreate(name.trim());
-            if (newItem) {
+            if (newItem && mine.wanted) {
                 selectOption(newItem);
-                return true;
+                if (showNewInput) await closeNewInput();
             }
+            if (creation === mine) creation = null;
         } catch {
             // createReference told the user why the server refused; the field keeps what was typed.
-        } finally {
-            isCreating = false;
+            mine.running = false;
         }
-        return false;
     }
 
     function openNewInput() {
+        giveUpCreation();
         showNewInput = true;
         newItemName = '';
         close();
@@ -209,6 +239,7 @@
 
     /** Goes back from the name of a new item to the search field, where the keyboard was. */
     async function closeNewInput() {
+        giveUpCreation();
         showNewInput = false;
         newItemName = '';
         await tick();
@@ -218,8 +249,7 @@
     }
 
     async function handleAddNew() {
-        if (!newItemName.trim()) return;
-        if (await selectOrCreate(newItemName)) await closeNewInput();
+        if (newItemName.trim()) await selectOrCreate(newItemName);
     }
 
     async function handleCreateFromSearch() {
@@ -266,6 +296,7 @@
             case 'Escape':
                 // Escape closes the list only, not the dialog that holds the field.
                 if (showDropdown) event.stopPropagation();
+                giveUpCreation();
                 close();
                 searchTerm = displayValue;
                 break;
@@ -340,6 +371,7 @@
                 placeholder={m['forms.new_item_name']()}
                 autofocus
                 {disabled}
+                oninput={giveUpCreation}
                 aria-describedby={newItemMissing ? newItemMissingId : undefined}
                 onkeydown={(e) => {
                     if (e.key === 'Enter') {
@@ -399,6 +431,7 @@
                 }
             }}
             oninput={(event) => {
+                giveUpCreation();
                 isOpen = true;
                 needsChoice = false;
                 activeIndex = -1;

@@ -45,6 +45,27 @@ async function showCreating() {
     return { onCreate, props };
 }
 
+/** Has the next creation wait for `answer`, which adds its item to the options as a form does. */
+function createLate(
+    onCreate: Awaited<ReturnType<typeof showCreating>>['onCreate'],
+    props: Awaited<ReturnType<typeof showCreating>>['props'],
+    id = 'new'
+) {
+    const created = Promise.withResolvers<void>();
+    onCreate.mockImplementationOnce(async (name) => {
+        await created.promise;
+        const item = { id, name };
+        props.options = [...props.options!, item];
+        return item;
+    });
+    const answer = async () => {
+        created.resolve();
+        // The time for the list to act on it
+        await new Promise(requestAnimationFrame);
+    };
+    return { answer };
+}
+
 /** The option that a screen reader reads while the focus stays in the field. */
 const activeOption = () =>
     document.getElementById(field.element().getAttribute('aria-activedescendant') ?? '')
@@ -341,11 +362,10 @@ describe('the creation of a name in a SearchableSelect', () => {
         expect(onCreate).toHaveBeenCalledOnce();
     });
 
-    // BUG-45: the item created late takes the place of what was chosen since.
-    it.fails('keeps what is chosen after a creation was cancelled', async () => {
+    // BUG-45: the item created late took the place of what was chosen since.
+    it('keeps what is chosen after a creation was cancelled, and offers its item', async () => {
         const { onCreate, props } = await showCreating();
-        const created = Promise.withResolvers<Option>();
-        onCreate.mockReturnValueOnce(created.promise);
+        const { answer } = createLate(onCreate, props);
 
         await field.click();
         await option('+ Add a new item…').click();
@@ -354,10 +374,147 @@ describe('the creation of a name in a SearchableSelect', () => {
         await field.fill('Clos du Test');
         await userEvent.keyboard('{Enter}');
         expect(props.value).toBe('clos');
-        created.resolve({ id: 'new', name: 'Mas Neuf' });
-        await created.promise;
-        await expect.element(field).toHaveFocus();
+        await answer();
 
         expect(props.value).toBe('clos');
+        await expect.element(field).toHaveValue('Clos du Test');
+        await field.fill('mas');
+        await expect.element(option('Mas Neuf')).toBeVisible();
+    });
+
+    const another = async () => {
+        await field.fill('clos');
+        await option('Clos du Test').click();
+    };
+    it.each([
+        ['another option clicked', another, 'clos', 'Clos du Test'],
+        ['another text typed', () => field.fill('Dom'), '', 'Dom'],
+        ['Escape', () => userEvent.keyboard('{Escape}'), '', '']
+    ])('is given up for %s meanwhile', async (_, act, value, text) => {
+        const { onCreate, props } = await showCreating();
+        const { answer } = createLate(onCreate, props);
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await act();
+        await answer();
+
+        expect(props.value).toBe(value);
+        await expect.element(field).toHaveValue(text);
+    });
+
+    it('is given up for its own item cleared, when the list offered it before the answer', async () => {
+        const { onCreate, props } = await showCreating();
+        const { answer } = createLate(onCreate, props);
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        props.options = [...producers, { id: 'new', name: 'Mas Neuf' }];
+        await option('Mas Neuf').click();
+        expect(props.value).toBe('new');
+        await field.click();
+        await option('Clear selection').click();
+        await answer();
+
+        expect(props.value).toBe('');
+        await expect.element(field).toHaveValue('');
+    });
+
+    it('is given up by Cancel, which leaves the field empty', async () => {
+        const { onCreate, props } = await showCreating();
+        const { answer } = createLate(onCreate, props);
+
+        await field.click();
+        await option('+ Add a new item…').click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await cancel.click();
+        await answer();
+
+        expect(props.value).toBe('');
+        await expect.element(field).toHaveValue('');
+    });
+
+    it('is given up for another new item, whose name is kept', async () => {
+        const { onCreate, props } = await showCreating();
+        const [first, last] = [createLate(onCreate, props), createLate(onCreate, props)];
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await option('+ Add a new item…').click();
+        await first.answer();
+        expect(props.value).toBe('');
+        await newName.fill('Mas Vieux');
+        await userEvent.keyboard('{Enter}');
+        await expect.element(page.getByRole('button', { name: 'Adding…' })).toBeDisabled();
+        await userEvent.keyboard('x');
+        await expect.element(add).toBeEnabled();
+        await last.answer();
+
+        expect(props.value).toBe('');
+        await expect.element(newName).toHaveValue('Mas Vieuxx');
+    });
+
+    it('is given up for a value that its form sets meanwhile', async () => {
+        const { onCreate, props } = await showCreating();
+        const { answer } = createLate(onCreate, props);
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        props.value = 'domaine';
+        await expect.element(field).toHaveValue('Domaine du Bois');
+        await answer();
+
+        expect(props.value).toBe('domaine');
+        await expect.element(field).toHaveValue('Domaine du Bois');
+    });
+
+    it('is chosen when it was cancelled, then asked for again before the answer', async () => {
+        const { onCreate, props } = await showCreating();
+        const { answer } = createLate(onCreate, props);
+
+        await field.click();
+        await option('+ Add a new item…').click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await cancel.click();
+        await field.fill('mas neuf');
+        await userEvent.keyboard('{Enter}');
+        await answer();
+
+        expect(props.value).toBe('new');
+        expect(onCreate).toHaveBeenCalledOnce();
+    });
+
+    it('is chosen when it was searched for, then typed as a new item', async () => {
+        const { onCreate, props } = await showCreating();
+        const { answer } = createLate(onCreate, props);
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await option('+ Add a new item…').click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await answer();
+
+        await expect.element(field).toHaveValue('Mas Neuf');
+        await expect.element(newName).not.toBeInTheDocument();
+        expect(props.value).toBe('new');
+        expect(onCreate).toHaveBeenCalledOnce();
+    });
+
+    it('leaves the choice to the last of two names created', async () => {
+        const { onCreate, props } = await showCreating();
+        const [first, last] = [createLate(onCreate, props), createLate(onCreate, props, 'last')];
+
+        await field.click();
+        await userEvent.keyboard('Mas Neuf{Enter}');
+        await field.fill('Mas Vieux');
+        await userEvent.keyboard('{Enter}');
+        await first.answer();
+        expect(props.value).toBe('');
+        await expect.element(field).toHaveValue('Mas Vieux');
+        await userEvent.keyboard('{Enter}');
+        await last.answer();
+
+        expect(props.value).toBe('last');
+        expect(onCreate.mock.calls).toEqual([['Mas Neuf'], ['Mas Vieux']]);
     });
 });

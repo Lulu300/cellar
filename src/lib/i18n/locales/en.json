@@ -1275,6 +1275,7 @@
   "bottles.notes_optional": "Notes (optional)",
   "bottles.clear_location": "Clear the chosen location",
   "bottles.incoming": "{count, plural, one {+# bottle} other {+# bottles}}",
+  "bottles.cases_failed": "The storage cases could not be loaded.",
   "bottles.cases_not_loaded": "The storage cases could not be loaded. Close this window and open it again.",
   "bottles.log_in_to_change_availability": "Please log in to change bottle availability",
   "bottles.actions_for": "Actions for {name}",

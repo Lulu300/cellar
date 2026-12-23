@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
+    import { onMount, tick } from 'svelte';
     import { X } from '@lucide/svelte';
     import { m } from '#lib/paraglide/messages.js';
     import { CaseLoads } from '#lib/components/forms/case-loads.svelte.js';
@@ -17,7 +17,7 @@
     let {
         caseId = $bindable(''),
         // An output: the picker sets it, the screen reads it.
-        overfilled = $bindable(false),
+        refusalId = $bindable(''),
         bottles,
         label,
         hint,
@@ -25,9 +25,12 @@
         disabled = false
     }: {
         caseId?: string;
-        /** Whether the case chosen has no room for the bottles, which the screen then refuses to
-         * send: the bottles chosen, or the free places, may change after the case was chosen. */
-        overfilled?: boolean;
+        /**
+         * While the bottles cannot be sent, the id of the text that says why, for the button that
+         * the screen disables: the cases are not loaded, or the one chosen has no room. The bottles
+         * chosen, or the free places, may change after the case was chosen.
+         */
+        refusalId?: string;
         /** The bottles that move. */
         bottles: MovedBottle[];
         label?: string;
@@ -36,8 +39,22 @@
         disabled?: boolean;
     } = $props();
 
+    const id = $props.id();
     const loads = new CaseLoads();
-    onMount(() => loads.load());
+    let failed = $state(false);
+    let retryButton = $state<HTMLElement | null>(null);
+    const load = () => loads.load(() => (failed = true));
+    onMount(load);
+
+    // « Réessayer » stays until the cases are there, then gives its focus to their field: the
+    // dialog would send it to its first control, whatever that is.
+    async function retry() {
+        if (loads.loading || !(await load())) return;
+        const focused = document.activeElement === retryButton;
+        failed = false;
+        await tick();
+        if (focused) document.getElementById(`${id}-case`)?.focus();
+    }
 
     const leaving = $derived(caseLeft(bottles));
     const incoming = (caseId: string) => bottlesComingIn(bottles, caseId);
@@ -47,11 +64,10 @@
         incoming(storageCase.id) <= loads.free(storageCase);
 
     $effect.pre(() => {
-        // A preselected case cannot be confirmed until its capacity is known.
-        overfilled = !!caseId && (!target || !fits(target));
+        // Without the cases, none could be chosen: confirming would take the bottles out of theirs.
+        const refused = loads.loading || failed || (!!caseId && (!target || !fits(target)));
+        refusalId = refused ? `${id}-refusal` : '';
     });
-
-    const id = $props.id();
 </script>
 
 <!-- `change` bottles come in (positive) or leave (negative) -->
@@ -79,6 +95,7 @@
             <span class="text-sm text-muted-foreground">{used}/{storageCase.capacity}</span>
         </div>
         <p
+            id={tooFull ? `${id}-refusal` : undefined}
             class="text-xs {tooFull ? 'text-destructive font-medium' : 'text-muted-foreground'}"
             role={tooFull ? 'alert' : undefined}
         >
@@ -101,7 +118,11 @@
             <Label for="{id}-case">{label}</Label>
         {/if}
         <div class="flex items-start gap-2">
-            <Select.Root type="single" bind:value={caseId} disabled={disabled || loads.loading}>
+            <Select.Root
+                type="single"
+                bind:value={caseId}
+                disabled={disabled || loads.loading || failed}
+            >
                 <Select.Trigger
                     id="{id}-case"
                     class="flex-1 w-full min-w-0 data-[size=default]:h-auto min-h-9 whitespace-normal wrap-anywhere"
@@ -110,7 +131,7 @@
                         {target.name}
                     {:else}
                         <!-- Not grey, which falls under 4.5:1 on a dark field, as in OptionSelect -->
-                        <span class="text-foreground">
+                        <span id={failed ? undefined : `${id}-refusal`} class="text-foreground">
                             {loads.loading ? m['admin.loading']() : m['bottles.choose_case']()}
                         </span>
                     {/if}
@@ -162,7 +183,26 @@
                 </Button>
             {/if}
         </div>
-        {#if hint && !required}
+        {#if failed}
+            <div class="flex flex-wrap items-center gap-2">
+                <p
+                    id="{id}-refusal"
+                    class="text-sm {loads.loading ? '' : 'text-destructive'}"
+                    role="alert"
+                >
+                    {loads.loading ? m['admin.loading']() : m['bottles.cases_failed']()}
+                </p>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    bind:ref={retryButton}
+                    aria-disabled={loads.loading}
+                    onclick={retry}
+                >
+                    {m['common.retry']()}
+                </Button>
+            </div>
+        {:else if hint && !required}
             <p class="text-sm text-muted-foreground">{hint}</p>
         {/if}
     </div>

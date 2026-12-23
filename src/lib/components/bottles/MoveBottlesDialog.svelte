@@ -33,7 +33,7 @@
 
     let caseId = $state(untrack(() => initialCaseId));
     const required = $derived(!!initialCaseId);
-    let overfilled = $state(false);
+    let refusalId = $state('');
 
     // A move changes no status: a bottle out of the cellar takes no place in its new case.
     const moved = $derived(
@@ -75,7 +75,7 @@
         {@render children?.()}
         <CaseTargetPicker
             bind:caseId
-            bind:overfilled
+            bind:refusalId
             {required}
             bottles={moved}
             label={m['forms.storage_case']()}
@@ -84,7 +84,8 @@
         />
         <ConfirmButtons
             sending={changes.sending}
-            refused={overfilled || (required && !caseId)}
+            refused={!!refusalId || (required && !caseId)}
+            {refusalId}
             onCancel={onClose}
             onConfirm={confirm}
         />

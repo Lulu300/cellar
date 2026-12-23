@@ -129,17 +129,67 @@ describe('MoveBottlesDialog', () => {
             .element(dialog.getByRole('alert'))
             .toHaveTextContent('After move: 7/6 - Case will be overfilled!');
         await expect.element(confirm).toBeDisabled();
+        await expect
+            .element(confirm)
+            .toHaveAccessibleDescription('After move: 7/6 - Case will be overfilled!');
         await expect.element(clear).not.toBeInTheDocument();
         await pick('Right 3 free');
 
         await expect.element(confirm).toBeEnabled();
     });
 
-    it('says that the cases could not be loaded, and never sends to one of unknown room', async () => {
-        answerRequests('lost', 'lost', 'lost');
-        await showDialog({ initialCaseId: 'right' });
+    it('asks for another case when the one asked for is gone', async () => {
+        answerRequests(...cases());
+        await showDialog({ initialCaseId: 'gone' });
 
-        await expect.element(toast(/cases could not be loaded/)).toBeVisible();
+        await expect.element(confirm).toHaveAccessibleDescription('Choose a case');
         await expect.element(confirm).toBeDisabled();
     });
+
+    it('waits for the cases before it takes the bottles out of theirs', async () => {
+        const [list, ...rest] = cases();
+        const pending = Promise.withResolvers<Response>();
+        const sent = answerRequests(pending.promise, ...rest, updated());
+        await showDialog();
+
+        await expect.element(storageCase).toHaveTextContent('Loading…');
+        await expect.element(confirm).toBeDisabled();
+        await expect.element(confirm).toHaveAccessibleDescription('Loading…');
+        pending.resolve(list);
+        await expect.element(confirm).toBeEnabled();
+        await expect.element(confirm).not.toHaveAccessibleDescription();
+        await confirm.click();
+
+        await expect.element(toast('2 bottles moved')).toBeVisible();
+        expect(sent.at(-1)?.body).toMatchObject({ changes: { storageCaseId: null } });
+    });
+
+    it.for(['', 'right'])(
+        'sends nothing while the cases could not be loaded, and loads them again (case "%s")',
+        async (initialCaseId) => {
+            const pending = Promise.withResolvers<Response>();
+            const [, ...rest] = cases();
+            answerRequests('lost', 'lost', 'lost', pending.promise, ...rest, ...cases());
+            await showDialog({ initialCaseId });
+            const retry = dialog.getByRole('button', { name: 'Try again' });
+            const failure = 'The storage cases could not be loaded.';
+
+            await expect.element(dialog.getByRole('alert')).toHaveTextContent(failure);
+            await expect.element(confirm).toBeDisabled();
+            await expect.element(confirm).toHaveAccessibleDescription(failure);
+            await retry.click();
+            await expect.element(confirm).toHaveAccessibleDescription('Loading…');
+            // Pressed twice, it asks once.
+            await userEvent.keyboard('{Enter}');
+            pending.resolve(new Response(null, { status: 500 }));
+            await expect.element(dialog.getByRole('alert')).toHaveTextContent(failure);
+            await expect.element(retry).toHaveFocus();
+            await expect.element(confirm).toBeDisabled();
+            await retry.click();
+
+            await expect.element(confirm).toBeEnabled();
+            await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
+            await expect.element(storageCase).toHaveFocus();
+        }
+    );
 });

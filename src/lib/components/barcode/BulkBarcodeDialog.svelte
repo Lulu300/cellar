@@ -137,8 +137,9 @@
     const issueCount = $derived(
         rows.filter((row) => row.state === 'ambiguous' || row.state === 'not_found').length
     );
-    // Whether the case chosen has no room for the bottles that the action brings into it
-    let overfilled = $state(false);
+    // The text of the picker that says why its case cannot take the bottles
+    let pickerRefusalId = $state('');
+    const refusalId = $derived(asksLocation ? pickerRefusalId : '');
     const withoutLocationCount = $derived(
         targetAvailability === BottleAvailability.AVAILABLE
             ? selectedRows.filter((row) => !currentCaseId(row.bottle) && !targetCaseId).length
@@ -468,7 +469,7 @@
                     {#if asksLocation}
                         <CaseTargetPicker
                             bind:caseId={selectedCaseId}
-                            bind:overfilled
+                            bind:refusalId={pickerRefusalId}
                             bottles={movedBottles(rows, targetAvailability)}
                             label={action === 'move' ? m['bulk.move_location_label']() : undefined}
                             disabled={changes.sending}
@@ -511,8 +512,9 @@
                         disabled={changes.sending ||
                             !action ||
                             missingLocation ||
-                            (asksLocation && overfilled) ||
+                            !!refusalId ||
                             selectedRows.length === 0}
+                        aria-describedby={refusalId || undefined}
                     >
                         {#if changes.sending}
                             {m['common.updating']()}

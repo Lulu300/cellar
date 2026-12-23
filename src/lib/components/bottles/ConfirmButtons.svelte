@@ -9,11 +9,14 @@
     let {
         sending,
         refused = false,
+        refusalId,
         onCancel,
         onConfirm
     }: {
         sending: boolean;
         refused?: boolean;
+        /** The id of the text that says why, for a screen reader to say it with Confirm. */
+        refusalId?: string;
         onCancel: () => void;
         onConfirm: () => void;
     } = $props();
@@ -23,7 +26,11 @@
     <Button variant="outline" onclick={onCancel} disabled={sending}>
         {m['common.cancel']()}
     </Button>
-    <Button onclick={onConfirm} disabled={sending || refused}>
+    <Button
+        onclick={onConfirm}
+        disabled={sending || refused}
+        aria-describedby={refusalId || undefined}
+    >
         {#if sending}
             {m['common.updating']()}
         {:else}

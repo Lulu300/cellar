@@ -1275,6 +1275,7 @@
   "bottles.notes_optional": "Notes (optionnel)",
   "bottles.clear_location": "Retirer l’emplacement choisi",
   "bottles.incoming": "{count, plural, one {+# bouteille} other {+# bouteilles}}",
+  "bottles.cases_failed": "Les cases n’ont pas pu être chargées.",
   "bottles.cases_not_loaded": "Les cases n’ont pas pu être chargées. Fermez cette fenêtre et ouvrez-la à nouveau.",
   "bottles.log_in_to_change_availability": "Veuillez vous connecter pour changer la disponibilité",
   "bottles.actions_for": "Actions pour {name}",

@@ -197,6 +197,27 @@ describe('BulkBarcodeDialog', () => {
         });
     });
 
+    it('moves no bottle while the cases could not be loaded, and loads them again', async () => {
+        await showDialog();
+        answerRequests(found(one, homeless), 'lost', 'lost', 'lost', ...storage());
+        await checkCodes('1 3');
+        const apply = button('Choose a location');
+
+        await button(/^Move/).click();
+        await expect
+            .element(dialog.getByRole('alert'))
+            .toHaveTextContent('The storage cases could not be loaded.');
+        await expect.element(apply).toBeDisabled();
+        await expect
+            .element(apply)
+            .toHaveAccessibleDescription('The storage cases could not be loaded.');
+        await button('Try again').click();
+        await expect.element(dialog.getByRole('combobox', { name: 'New location' })).toHaveFocus();
+        await chooseCase(/^A2/);
+
+        await expect.element(button('Move 2 bottles')).toBeEnabled();
+    });
+
     it('refuses a case that has no room for all the bottles ticked', async () => {
         await showDialog();
         answerRequests(found(one, two), ...storage({ a1: 2, a2: 1 }));

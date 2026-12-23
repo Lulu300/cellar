@@ -17,7 +17,11 @@ export class CaseLoads {
     #containers = $state.raw<Jsonified<StorageContainer>[]>([]);
     #occupancy = $state.raw<Record<string, number>>({});
 
-    async load() {
+    /** Loads them, again after a failure, which `failed` tells: in a toast, unless given. */
+    async load(
+        failed: () => void = () => toasts.add(m['bottles.cases_not_loaded'](), 'error', 5000)
+    ) {
+        this.loading = true;
         try {
             const [cases, containers, occupancy] = await Promise.all([
                 request<Jsonified<StorageCase>[]>('/api/storage-cases'),
@@ -29,7 +33,7 @@ export class CaseLoads {
             this.#occupancy = occupancy;
             return true;
         } catch {
-            toasts.add(m['bottles.cases_not_loaded'](), 'error', 5000);
+            failed();
             return false;
         } finally {
             this.loading = false;

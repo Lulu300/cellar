@@ -37,7 +37,7 @@
             saved: () =>
                 m['toast.downloaded_barcodes']({
                     count: range.count,
-                    barcode: formatBarcode(prefix, range.startNumber)
+                    barcode: formatBarcode(range.prefix, range.startNumber)
                 }),
             refused: (error) => m['toast.failed_to_generate_csv']({ error }),
             failed: m['toast.error_generating_csv']()

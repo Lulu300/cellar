@@ -134,19 +134,22 @@ describe('the barcode page', () => {
         await expect.element(downloadCsv).toBeEnabled();
     });
 
-    it.fails('BUG-41: names the codes downloaded, whatever prefix is typed meanwhile', async () => {
+    it.each([
+        ['another prefix', 'RACK', 5, 'CAVE000005'],
+        // Which leaves 4 digits: the start is past its last number.
+        ['a prefix too long for the start', 'CAVE22', 50_000, 'CAVE050000']
+    ])('names the codes downloaded with %s typed meanwhile', async (_case, typed, start, first) => {
         await showPage(manual);
         const answer = Promise.withResolvers<Response>();
         const sent = answerRequests(answer.promise);
         await prefix.fill('CAVE');
+        await page.getByLabelText('Starting number').first().fill(String(start));
         await downloadCsv.click();
         await expect.poll(() => sent).toHaveLength(1);
-        await prefix.fill('RACK');
+        await prefix.fill(typed);
         answer.resolve(new Response('barcode'));
-        await expect.element(toast('Downloaded 25 barcodes')).toBeVisible();
 
-        await expect
-            .element(toast('Downloaded 25 barcodes'), { timeout: 500 })
-            .toMatchTextContent('CAVE000005');
+        await expect.element(toast(`Downloaded 25 barcodes starting from ${first}`)).toBeVisible();
+        expect(downloads).toHaveLength(1);
     });
 });

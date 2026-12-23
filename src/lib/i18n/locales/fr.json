@@ -1212,6 +1212,7 @@
   "availability.consumed": "Consommé",
   "availability.consumed_note_hint": "S’ajoute à la suite des notes de chaque bouteille.",
   "pagination.label": "Pages",
+  "pagination.label_below": "Pages, sous la liste",
   "pagination.per_page": "Éléments par page :",
   "pagination.showing": "Affichage de {first} à {last} sur {total}",
   "pagination.previous": "Précédent",

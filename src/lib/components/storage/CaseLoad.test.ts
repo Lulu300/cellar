@@ -69,9 +69,13 @@ describe('CaseLoad', () => {
     // A case is a button that opens its bottles: a screen reader hears what the drawing shows.
     it('names the case with its bottles and capacity, and says when it holds the wine looked for', () => {
         useLocale('en');
-        expect(renderCase([RED, PALE], 6)).toContain('aria-label="A1: 2 of 6 bottles"');
+        expect(renderCase([RED, PALE], 6)).toContain(
+            '<span class="sr-only">A1: 2 of 6 bottles</span>'
+        );
         const highlighted = renderCase([RED], 6, true);
-        expect(highlighted).toContain('aria-label="A1: 1 of 6 bottles, holds the wine shown"');
+        expect(highlighted).toContain(
+            '<span class="sr-only">A1: 1 of 6 bottles, holds the wine shown</span>'
+        );
         expect(highlighted).toContain('ring-primary');
         expect(renderCase([RED], 6)).not.toContain('ring-primary');
     });
@@ -85,7 +89,7 @@ describe('CaseLoad', () => {
         ]);
 
         expect(body).toContain(
-            'aria-label="A1 : 2 sur 6 bouteilles. À boire : 1 en retard, 1 cette année"'
+            '<span class="sr-only">A1 : 2 sur 6 bouteilles. À boire : 1 en retard, 1 cette année</span>'
         );
         expect(renderCase([RED], 6)).not.toContain('À boire');
     });

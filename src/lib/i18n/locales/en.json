@@ -1212,6 +1212,7 @@
   "availability.consumed": "Consumed",
   "availability.consumed_note_hint": "Added after the notes of each bottle.",
   "pagination.label": "Pages",
+  "pagination.label_below": "Pages, below the list",
   "pagination.per_page": "Items per page:",
   "pagination.showing": "Showing {first} to {last} of {total}",
   "pagination.previous": "Previous",

@@ -260,6 +260,7 @@
             page={currentPage}
             perPage={query.perPage}
             total={shownWines.length}
+            label={m['pagination.label_below']()}
             onPageChange={changePage}
         />
     </div>

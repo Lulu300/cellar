@@ -84,7 +84,7 @@
             <CardContent id="{id}-list" class="mt-3 space-y-3 border-t px-4 pt-3">
                 {#each shown as [rank, bottles] (rank)}
                     <section aria-labelledby="{id}-{rank}">
-                        <h3
+                        <h2
                             id="{id}-{rank}"
                             class={cn(
                                 'flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide',
@@ -93,7 +93,7 @@
                         >
                             <DrinkingMark {rank} size={11} />
                             {rankLabel(rank)}
-                        </h3>
+                        </h2>
                         <ul class="divide-y">
                             {#each bottles as bottle (bottle.id)}
                                 <li class="flex items-center gap-2 py-1.5">

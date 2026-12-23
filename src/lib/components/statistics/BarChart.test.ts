@@ -25,8 +25,10 @@ describe('BarChart', () => {
 
         const { body } = render(BarChart, { props: { bars } });
 
-        expect(body).toContain('aria-label="Domaine des Coteaux Imaginaires: 10 bottles"');
-        expect(body).toContain('aria-label="Central Valley (Chile): 3 bottles"');
+        expect(body).toContain(
+            '<span class="sr-only">Domaine des Coteaux Imaginaires: 10 bottles</span>'
+        );
+        expect(body).toContain('<span class="sr-only">Central Valley (Chile): 3 bottles</span>');
     });
 
     it('keeps each name on one line, cut by the browser where its bar ends', () => {
@@ -47,7 +49,7 @@ describe('BarChart', () => {
         });
 
         expect(body).toMatch(/class="[^"]*\btruncate\b[^"]*"[^>]*>’17</);
-        expect(body).toContain('aria-label="2017: 4 bottles"');
+        expect(body).toContain('<span class="sr-only">2017: 4 bottles</span>');
         expect(body).toMatch(
             /<p[^>]*>(?:\s|<!--[^>]*-->)*2017:(?:\s|<!--[^>]*-->)*<span[^>]*>4 bottles<\/span>/
         );

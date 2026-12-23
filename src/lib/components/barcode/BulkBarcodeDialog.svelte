@@ -333,6 +333,7 @@
                                 {#if row.state === 'found'}
                                     <Checkbox
                                         checked={row.included}
+                                        aria-label={row.code}
                                         onCheckedChange={() => toggleLine(row.index)}
                                         disabled={changes.sending}
                                     />

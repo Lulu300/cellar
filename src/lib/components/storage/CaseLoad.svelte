@@ -37,6 +37,14 @@
     const { name, capacity, bottles } = $derived(storageCase);
     const percent = $derived(utilization(capacity, bottles));
     const places = $derived(Math.min(capacity, compact ? COMPACT_PLACES : PLACES));
+    const accessibleName = $derived(
+        [
+            highlighted
+                ? m['storage.open_case_holding_wine']({ name, bottles, capacity })
+                : m['storage.open_case']({ name, bottles, capacity }),
+            ...(marks.length > 0 ? [marksName(marks)] : [])
+        ].join('. ')
+    );
 </script>
 
 {#snippet icons(size: string)}
@@ -78,10 +86,9 @@
     {name}
 {/snippet}
 
-<!-- The shapes and numbers are drawn only: the name of the button says them. -->
 {#snippet drinking()}
     {#if marks.length > 0}
-        <span class="flex flex-wrap justify-center gap-1" aria-hidden="true">
+        <span class="flex flex-wrap justify-center gap-1">
             {#each marks as { rank, count } (rank)}
                 <span
                     class="inline-flex items-center gap-0.5 rounded-full border bg-card px-1.5 text-xs font-medium leading-4"
@@ -100,47 +107,46 @@
     </span>
 {/snippet}
 
-<!-- The name tells a screen reader what the drawing shows. -->
+<!-- The hidden text is the name of the button: the name of the case, then the numbers of the
+     drawing in words. Not an aria-label: axe wants it to hold every text drawn, « 2/5 » and « 40% »
+     included (label-content-name-mismatch). -->
 <button
     type="button"
     class={[
-        'w-full rounded-md text-left',
+        'relative w-full rounded-md text-left',
         compact ? 'border p-2' : 'p-1 text-center',
         highlighted
             ? `ring-2 ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card ${chosenTile}`
             : quietButton
     ]}
-    aria-label={[
-        highlighted
-            ? m['storage.open_case_holding_wine']({ name, bottles, capacity })
-            : m['storage.open_case']({ name, bottles, capacity }),
-        ...(marks.length > 0 ? [marksName(marks)] : [])
-    ].join('. ')}
     onclick={onOpen}
 >
-    {#if compact}
-        <div class="flex flex-wrap justify-between items-center gap-x-2 gap-y-1 mb-1">
-            <span class="text-sm font-medium">{@render title()}</span>
-            {@render drinking()}
-            <span class="text-xs text-muted-foreground">{bottles}/{capacity}</span>
-        </div>
-        <div class="flex flex-wrap gap-0.5">
-            {@render icons('h-3 w-3')}
-            {@render more()}
-        </div>
-        <div class="mt-1">{@render badge()}</div>
-    {:else}
-        <div class="space-y-2">
-            <div class="text-xs font-medium">{@render title()}</div>
-            {@render drinking()}
-            <div class="flex flex-wrap justify-center items-center gap-1">
-                {@render icons('h-4 w-4')}
+    <span class="sr-only">{accessibleName}</span>
+    <div aria-hidden="true">
+        {#if compact}
+            <div class="flex flex-wrap justify-between items-center gap-x-2 gap-y-1 mb-1">
+                <span class="text-sm font-medium">{@render title()}</span>
+                {@render drinking()}
+                <span class="text-xs text-muted-foreground">{bottles}/{capacity}</span>
+            </div>
+            <div class="flex flex-wrap gap-0.5">
+                {@render icons('h-3 w-3')}
                 {@render more()}
             </div>
-            <div class="text-xs">
-                <span class="font-medium">{bottles}/{capacity}</span>
-                <span class="ml-1">{@render badge()}</span>
+            <div class="mt-1">{@render badge()}</div>
+        {:else}
+            <div class="space-y-2">
+                <div class="text-xs font-medium">{@render title()}</div>
+                {@render drinking()}
+                <div class="flex flex-wrap justify-center items-center gap-1">
+                    {@render icons('h-4 w-4')}
+                    {@render more()}
+                </div>
+                <div class="text-xs">
+                    <span class="font-medium">{bottles}/{capacity}</span>
+                    <span class="ml-1">{@render badge()}</span>
+                </div>
             </div>
-        </div>
-    {/if}
+        {/if}
+    </div>
 </button>

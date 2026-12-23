@@ -9,11 +9,14 @@
         page,
         perPage,
         total,
+        label = m['pagination.label'](),
         onPageChange
     }: {
         page: number;
         perPage: number;
         total: number;
+        /** Tells apart the two paginations of a page that has one above and one below its list. */
+        label?: string;
         onPageChange: (page: number) => void;
     } = $props();
 
@@ -25,10 +28,7 @@
 {#if pageCount > 1}
     <!-- A container: the labels of the arrows show only where the pagination has room for them,
          which in the admin's narrow columns it has not, whatever the width of the window. -->
-    <nav
-        class="@container flex flex-wrap items-center justify-between gap-2"
-        aria-label={m['pagination.label']()}
-    >
+    <nav class="@container flex flex-wrap items-center justify-between gap-2" aria-label={label}>
         <p class="text-sm text-muted-foreground">
             {m['pagination.showing']({ first, last, total })}
         </p>

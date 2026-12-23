@@ -46,20 +46,22 @@
     {#each bars as bar (bar.key)}
         <button
             type="button"
-            class="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2 rounded-sm {quietButton}"
+            class="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2 rounded-sm {quietButton}"
             aria-pressed={bar === chosen}
-            aria-label="{label(bar)} {bottles(bar)}"
             title={wholeName(bar)}
             onclick={() => (chosenKey = bar.key)}
         >
-            <span class="text-sm font-bold">{bar.count}</span>
+            <!-- The name of the button. Not an aria-label: axe wants it to hold every text drawn, in
+                 its order, the number first (label-content-name-mismatch). -->
+            <span class="sr-only">{label(bar)} {bottles(bar)}</span>
+            <span class="text-sm font-bold" aria-hidden="true">{bar.count}</span>
             <span
                 class="w-full rounded-t-sm transition-all duration-500"
                 style="height: {height(bar)}px; background: {background}"
             ></span>
             <!-- Two lines high for every bar, the second one for a detail, which keeps the bars
                  aligned whatever their names. -->
-            <span class="h-8 w-full text-center text-xs leading-tight">
+            <span class="h-8 w-full text-center text-xs leading-tight" aria-hidden="true">
                 <span class="block truncate font-medium group-aria-pressed:underline">
                     {bar.short ?? bar.name}
                 </span>

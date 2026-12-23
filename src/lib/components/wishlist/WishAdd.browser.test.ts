@@ -21,7 +21,8 @@ const wines = [
     { id: 'cuvee', name: 'Cuvée du Test', producer: null }
 ];
 
-const saved = () => Response.json({ id: 'wish' }, { status: 201 });
+const saved = (imageId: string | null = null) =>
+    Response.json({ id: 'wish', imageId }, { status: 201 });
 const uploaded = () => Response.json({ imageId: 'new', url: '/uploads/new.jpg' }, { status: 201 });
 
 async function choosePhoto() {
@@ -48,7 +49,7 @@ describe('WishAdd', () => {
         await add.click();
         await expect.poll(() => sent).toHaveLength(2);
         await expect.element(add).toBeDisabled();
-        pending.resolve(saved());
+        pending.resolve(saved('new'));
 
         await expect.element(name).toHaveValue('');
         await expect.element(note).toHaveValue('');
@@ -140,6 +141,23 @@ describe('WishAdd', () => {
         await add.click();
 
         await expect.element(name).toHaveValue('');
+    });
+
+    // BUG-62: the list still missed the wish added elsewhere.
+    it('loads the list again when the wine was added to it elsewhere, and keeps the wish', async () => {
+        await show(WishAdd, { wines });
+        answerRequests(apiRefusal(409, 'duplicate_wish', { wishId: 'elsewhere' }));
+
+        await name.fill('test clos');
+        await suggestion('Clos du Test · Domaine du Test Choose').click();
+        await note.fill('Seen at the fair');
+        await add.click();
+
+        await expect.element(toast(/already on your wishlist/)).toBeVisible();
+        await expect.poll(() => navigation.invalidate).toHaveBeenCalledExactlyOnceWith(WISHLIST);
+        await expect.element(chosen).toMatchTextContent('Clos du Test · Domaine du Test');
+        await expect.element(note).toHaveValue('Seen at the fair');
+        await expect.element(add).toBeEnabled();
     });
 
     it('sends nothing for a blank name', async () => {

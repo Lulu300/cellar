@@ -33,7 +33,7 @@ const ofWine = {
 } as Wish;
 
 const showDialog = (wish: Wish) => show(WishDialog, { wish, onClose: vi.fn() });
-const saved = () => Response.json({ id: 'wish/1' });
+const saved = (imageId: string | null = null) => Response.json({ id: 'wish/1', imageId });
 const uploaded = () => Response.json({ imageId: 'new', url: '/uploads/new.jpg' }, { status: 201 });
 
 async function choosePhoto() {
@@ -94,6 +94,31 @@ describe('WishDialog', () => {
         });
     });
 
+    // BUG-62: the edit made it a wish for a name again.
+    it('saves a wish that became a wish for its wine as one, with the note and quantity typed', async () => {
+        const props = await showDialog(noted);
+        const sent = answerRequests(saved());
+
+        await choosePhoto();
+        await name.fill('Clos du Test 2020');
+        await note.fill('Seen again');
+        await quantity.fill('6');
+        props.wish = { ...ofWine, wine: { ...ofWine.wine!, name: 'Clos created' } };
+        await expect.element(dialog.getByText('Clos created')).toBeVisible();
+        await expect.element(name).not.toBeInTheDocument();
+        await expect.element(note).toHaveValue('Seen again');
+        await save.click();
+
+        await expect.poll(() => props.onClose).toHaveBeenCalledOnce();
+        expect(sent).toEqual([
+            {
+                method: 'PUT',
+                url: '/api/wishes/wish%2F1',
+                body: { definitionId: 'clos', note: 'Seen again', quantity: 6 }
+            }
+        ]);
+    });
+
     it('keeps what was typed when the server refuses it or cannot be reached, to try again', async () => {
         const { onClose } = await showDialog(noted);
         answerRequests(apiRefusal(404, 'not_found'), 'lost', saved());
@@ -101,11 +126,13 @@ describe('WishDialog', () => {
         await note.fill('Seen again');
         await save.click();
         await expect.element(toast(/This item no longer exists/)).toBeVisible();
+        // BUG-62: the list still showed the wish removed elsewhere.
+        await expect.poll(() => navigation.invalidate).toHaveBeenCalledExactlyOnceWith(WISHLIST);
         await save.click();
         await expect.element(toast(/server could not be reached/)).toBeVisible();
         await expect.element(note).toHaveValue('Seen again');
         expect(onClose).not.toHaveBeenCalled();
-        expect(navigation.invalidate).not.toHaveBeenCalled();
+        expect(navigation.invalidate).toHaveBeenCalledOnce();
         await save.click();
 
         await expect.poll(() => onClose).toHaveBeenCalledOnce();
@@ -129,7 +156,7 @@ describe('WishDialog', () => {
 
     it('uploads a new photo first, and saves the wish with it', async () => {
         const { onClose } = await showDialog(noted);
-        const sent = answerRequests(uploaded(), saved());
+        const sent = answerRequests(uploaded(), saved('new'));
 
         await choosePhoto();
         await save.click();
@@ -189,6 +216,28 @@ describe('WishDialog', () => {
             body: { imageIds: ['new'] }
         });
         expect(navigation.invalidate).not.toHaveBeenCalled();
+    });
+
+    // BUG-62: the photo stayed on the server, used by nothing.
+    it('deletes the photo sent for a wish that got its wine meanwhile', async () => {
+        const props = await showDialog(noted);
+        props.onClose.mockImplementation(removeShown);
+        const upload = Promise.withResolvers<Response>();
+        const sent = answerRequests(upload.promise, saved(), new Response(null, { status: 204 }));
+
+        await choosePhoto();
+        await save.click();
+        await expect.poll(() => sent).toHaveLength(1);
+        props.wish = ofWine;
+        upload.resolve(uploaded());
+
+        await expect.poll(() => sent).toHaveLength(3);
+        expect(sent[1].body).toMatchObject({ definitionId: 'clos' });
+        expect(sent[2]).toEqual({
+            method: 'DELETE',
+            url: '/api/admin/images',
+            body: { imageIds: ['new'] }
+        });
     });
 
     it('removes the photo of the wish', async () => {

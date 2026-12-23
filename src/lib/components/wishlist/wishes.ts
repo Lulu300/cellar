@@ -39,28 +39,38 @@ export const replaceWish = (id: string, wish: WishFields) =>
     request<Wish>(`/api/wishes/${encodeURIComponent(id)}`, { method: 'PUT', json: wish });
 
 /**
+ * Makes a text wish a wish for its wine, once created, with the quantity and note that the wish has
+ * by then: it may have been changed since the form of the wine was opened. A wish removed since is
+ * refused by the server. Throws the ApiError of a refusal.
+ */
+export async function giveWine(id: string, definitionId: string): Promise<void> {
+    const wish = (await request<Wish[]>('/api/wishes')).find((listed) => listed.id === id);
+    await replaceWish(id, { definitionId, quantity: wish?.quantity, note: wish?.note });
+}
+
+/**
  * Saves a wish with its photo, then reloads the wishlist and the menu: a new photo (`file`) is
  * uploaded first, then `save` sends the wish with the id of its photo. A photo uploaded for a save
- * that failed is deleted when the form closes (ImageUploads). Returns the wish saved, or null after
- * a refusal, which `onRefused` tells: in a toast, unless given. Null too, with nothing sent, when the
- * form closed during the upload.
+ * that failed, or that the wish did not take, is deleted when the form closes (ImageUploads). Returns
+ * the wish saved, or null after a refusal, told as tellRefusal does. Null too, with nothing sent,
+ * when the form closed during the upload.
  */
 export async function saveWithPhoto(
     uploads: ImageUploads,
     { file, imageId }: { file: File | null; imageId: string },
     save: (imageId: string | null) => Promise<Wish>,
-    onRefused: (error: string) => void = (error) => toasts.add(error)
+    onRefused?: (error: string) => void
 ): Promise<Wish | null> {
     uploads.startSave();
     try {
         const photoId = file ? (await uploads.upload(file)).imageId : imageId || null;
         if (uploads.closed) return null;
         const wish = await save(photoId);
-        uploads.saved(photoId);
+        uploads.saved(wish.imageId);
         await invalidate(WISHLIST);
         return wish;
     } catch (error) {
-        onRefused(errorMessage(error));
+        await tellRefusal(error, onRefused);
         return null;
     } finally {
         await uploads.endSave();
@@ -98,11 +108,15 @@ export function addWholeWish(
 }
 
 /**
- * Says in a toast why a wish was not added or removed. When the list was changed elsewhere, the
- * wine already on it or the wish gone, it is loaded again, to show it as it is.
+ * Tells why a wish was not added, changed or removed: in a toast, unless `tell` is given. When the
+ * list was changed elsewhere, the wine already on it or the wish gone, it is loaded again, to show
+ * it as it is.
  */
-async function tellRefusal(error: unknown): Promise<void> {
-    toasts.add(errorMessage(error), 'error');
+async function tellRefusal(
+    error: unknown,
+    tell: (error: string) => void = (error) => toasts.add(error)
+): Promise<void> {
+    tell(errorMessage(error));
     if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
         await invalidate(WISHLIST);
     }

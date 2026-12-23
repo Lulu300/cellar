@@ -11,7 +11,7 @@
     import WishAdd from '#lib/components/wishlist/WishAdd.svelte';
     import WishCard from '#lib/components/wishlist/WishCard.svelte';
     import WishDialog from '#lib/components/wishlist/WishDialog.svelte';
-    import { removeWish, replaceWish, type Wish } from '#lib/components/wishlist/wishes.js';
+    import { giveWine, removeWish, type Wish } from '#lib/components/wishlist/wishes.js';
     import { m } from '#lib/paraglide/messages.js';
     import { CELLAR } from '#lib/shared/dependencies.js';
     import type { SavedDefinitionDTO } from '#lib/shared/dto.js';
@@ -58,11 +58,7 @@
      */
     async function wineCreated(wish: Wish, wine: SavedDefinitionDTO, addBottle: boolean) {
         try {
-            await replaceWish(wish.id, {
-                definitionId: wine.id,
-                quantity: wish.quantity,
-                note: wish.note
-            });
+            await giveWine(wish.id, wine.id);
         } catch (error) {
             toasts.add(errorMessage(error), 'error');
         }
@@ -122,7 +118,11 @@
 {/if}
 
 {#if editing}
-    <WishDialog wish={editing} onClose={() => (editing = null)} />
+    <!-- The wish as it is now: a wine may have been created for it since -->
+    <WishDialog
+        wish={data.wishes.find(({ id }) => id === editing?.id) ?? editing}
+        onClose={() => (editing = null)}
+    />
 {/if}
 
 <!-- One dialog for each wish: an answer that comes after the dialog was closed, and that of another

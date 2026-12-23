@@ -21,7 +21,8 @@
 
     /**
      * Changes a wish, in the order of the form that adds one: the photo and the name of a text
-     * wish, then its note and quantity.
+     * wish, then its note and quantity. A text wish that gets its wine meanwhile is from then on
+     * edited, and saved, as a wish for that wine.
      */
     let { wish, onClose }: { wish: Wish; onClose: () => void } = $props();
 
@@ -49,12 +50,12 @@
         const fields = { quantity: quantity ?? null, note };
         const saved = await saveWithPhoto(
             uploads,
-            { file, imageId },
+            wish.wine ? { file: null, imageId: '' } : { file, imageId },
             (photoId) =>
                 replaceWish(
                     initial.id,
-                    initial.wine
-                        ? { ...fields, definitionId: initial.wine.id }
+                    wish.wine
+                        ? { ...fields, definitionId: wish.wine.id }
                         : { ...fields, text, imageId: photoId }
                 ),
             (error) => (stillOpen() ? toasts.add(error) : tellLate(error))
@@ -72,8 +73,8 @@
             <DialogTitle>{m['wishlist.edit']()}</DialogTitle>
         </DialogHeader>
         <form id={formId} class="space-y-4 px-1" onsubmit={save}>
-            {#if initial.wine}
-                <p class="font-medium">{initial.wine.name}</p>
+            {#if wish.wine}
+                <p class="font-medium">{wish.wine.name}</p>
             {:else}
                 <PhotoField label={m['wishlist.photo']()} bind:imageId bind:file bind:previewUrl />
                 <FormField label="{m['forms.wine_name']()} *" id="{formId}-text">

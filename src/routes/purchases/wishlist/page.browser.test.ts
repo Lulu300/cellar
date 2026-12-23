@@ -93,7 +93,12 @@ const created = () => actionSuccess({ definition: { id: 'barolo', imageId: 'labe
 describe('the wishlist page', () => {
     it('makes a noted wish a wish for the wine created from it', async () => {
         await showPage(noted, ofWine);
-        const sent = answerRequests(appellations(), created(), Response.json({}));
+        const sent = answerRequests(
+            appellations(),
+            created(),
+            Response.json([noted, ofWine]),
+            Response.json({})
+        );
 
         await createWine('Barolo du Test');
         await saveWine.click();
@@ -118,6 +123,23 @@ describe('the wishlist page', () => {
         await expect.poll(() => navigation.invalidate).toHaveBeenCalledWith(CELLAR);
     });
 
+    it('says when the wish was removed meanwhile, and still shows the wine', async () => {
+        await showPage(noted);
+        const sent = answerRequests(
+            appellations(),
+            created(),
+            Response.json([]),
+            apiRefusal(404, 'not_found')
+        );
+
+        await createWine('Barolo du Test');
+        await saveWine.click();
+
+        await expect.element(toast(/This item no longer exists/)).toBeVisible();
+        await expect.poll(() => navigation.invalidate).toHaveBeenCalledWith(CELLAR);
+        expect(sent.at(-1)).toMatchObject({ method: 'PUT', url: '/api/wishes/noted' });
+    });
+
     describe('a wine saved after its form was cancelled for that of another wish', () => {
         /** Saves the wine of the first wish, cancels, opens the form of the second, then answers. */
         async function saveLate() {
@@ -127,6 +149,7 @@ describe('the wishlist page', () => {
                 appellations(),
                 late.promise,
                 appellations(),
+                Response.json([noted, other]),
                 Response.json({})
             );
             await createWine('Barolo du Test');
@@ -136,10 +159,10 @@ describe('the wishlist page', () => {
             await page.getByRole('button', { name: 'Create the wine: Rioja du Test' }).click();
             await wineName.fill('Rioja du Test 2020');
             late.resolve(created());
-            await expect.poll(() => sent).toHaveLength(4);
+            await expect.poll(() => sent).toHaveLength(5);
             // A form that closed with it would do so before the next frame.
             await new Promise(requestAnimationFrame);
-            return sent[3];
+            return sent[4];
         }
 
         it('goes to its own wish', async () => {
@@ -154,6 +177,37 @@ describe('the wishlist page', () => {
             await saveLate();
 
             await expect.element(wineName, { timeout: 500 }).toHaveValue('Rioja du Test 2020');
+        });
+    });
+
+    // BUG-62: the wish got back the quantity and the note that it had when the form was opened.
+    it('keeps the quantity and note changed since the form of its wine was opened', async () => {
+        await showPage(noted);
+        const late = Promise.withResolvers<Response>();
+        const sent = answerRequests(
+            appellations(),
+            late.promise,
+            Response.json({}),
+            Response.json([other, { ...noted, quantity: 6, note: 'Seen again' }]),
+            Response.json({})
+        );
+        await createWine('Barolo du Test');
+        await saveWine.click();
+        await wineForm.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(wineForm).not.toBeInTheDocument();
+        await page.getByRole('button', { name: 'Edit the wish Barolo du Test' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Edit the wish' });
+        await dialog.getByRole('spinbutton', { name: 'Planned quantity' }).fill('6');
+        await dialog.getByRole('textbox', { name: 'Notes' }).fill('Seen again');
+        await dialog.getByRole('button', { name: 'Save' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        late.resolve(created());
+
+        await expect.poll(() => navigation.invalidate).toHaveBeenCalledWith(CELLAR);
+        expect(sent.at(-1)).toEqual({
+            method: 'PUT',
+            url: '/api/wishes/noted',
+            body: { definitionId: 'barolo', quantity: 6, note: 'Seen again' }
         });
     });
 
@@ -203,6 +257,28 @@ describe('the wishlist page', () => {
         await expect.element(dialog).not.toBeInTheDocument();
         expect(sent[0].url).toBe('/api/wishes/other');
         expect(sent[0].body).toMatchObject({ text: 'Rioja du Test', note: 'For the winter' });
+    });
+
+    // BUG-62: the edit made it a wish for a name again.
+    it('saves the edit of a wish that got its wine meanwhile as a wish for that wine', async () => {
+        const props = await showPage(noted, other);
+        const sent = answerRequests(Response.json({}));
+        const dialog = page.getByRole('dialog', { name: 'Edit the wish' });
+
+        await page.getByRole('button', { name: 'Edit the wish Barolo du Test' }).click();
+        await dialog.getByRole('textbox', { name: 'Notes' }).fill('Seen again');
+        props.data = { ...props.data, wishes: [{ ...ofWine, id: 'noted' }, other] };
+        await expect.element(dialog.getByText('Clos du Test')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Save' }).click();
+
+        await expect.element(dialog).not.toBeInTheDocument();
+        expect(sent).toEqual([
+            {
+                method: 'PUT',
+                url: '/api/wishes/noted',
+                body: { definitionId: 'clos', quantity: 3, note: 'Seen again' }
+            }
+        ]);
     });
 
     it('removes a wish once confirmed, and keeps it when refused', async () => {

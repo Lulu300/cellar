@@ -1,7 +1,7 @@
 [
   {
-    "version": "1.16.0",
-    "summary": "1.16.0 brings the next block of the roadmap.",
+    "version": "1.15.1",
+    "summary": "Cellar 1.15.1 fixes two defects.\n\n- **Wishlist:** saving a wish changes only what you changed. A quantity or a note changed meanwhile on another device no longer comes back to its old value, and a wish that has got its wine no longer turns back into a simple name.\n- **Settings:** in French, the button that changes the barcode settings no longer crosses the edge of its card.\n\nFor scripts, `PATCH /api/wishes/{id}` changes only the fields given; `PUT` still replaces them all.\n\nAfter upgrading, reload the Cellar tabs that were already open: until then, they save a wish as before.\n\nIf you come from 1.14.0, read the notes of 1.15.0 too: it repairs the access of the AI assistants, broken in the Docker image of 1.14.0. From an earlier version, read those of 1.14.0 as well.",
     "mandatoryStop": false,
     "actions": []
   },

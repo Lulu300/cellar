@@ -22,14 +22,6 @@
       "count": 1
     }
   },
-  "src/lib/server/features/mcp/server.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/lib/server/features/shared/lookup-crud.ts": {
     "max-lines-per-function": {
       "count": 1

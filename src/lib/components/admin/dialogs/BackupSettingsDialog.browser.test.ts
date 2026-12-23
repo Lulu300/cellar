@@ -123,7 +123,7 @@ describe('BackupSettingsDialog', () => {
             .toMatchTextContent('The cron job has a token. Generating a new one replaces it');
     });
 
-    it.fails('BUG-30: still knows of the token once closed and opened again', async () => {
+    it('still knows of the token once closed and opened again', async () => {
         const props = await showDialog({ autoBackupEnabled: true, autoBackupMode: 'cron' });
         answerRequests(Response.json({ token: 'made-up-token' }));
         // As the page does when its data is reloaded
@@ -131,14 +131,27 @@ describe('BackupSettingsDialog', () => {
             props.settings = { ...props.settings, hasBackupToken: true };
         });
 
+        await interval.fill('48');
         await dialog.getByRole('button', { name: 'Generate token' }).click();
+        await expect.poll(() => navigation.invalidate).toHaveBeenCalledWith(ADMIN_BACKUPS);
         await expect.element(dialog).toMatchTextContent('made-up-token');
+        await expect.element(interval).toHaveValue(48);
         await dialog.getByRole('button', { name: 'Cancel' }).click();
         await expect.element(dialog).not.toBeInTheDocument();
         props.open = true;
 
         await expect
-            .element(dialog.getByRole('button', { name: 'Generate a new token' }), { timeout: 500 })
+            .element(dialog.getByRole('button', { name: 'Generate a new token' }))
             .toBeVisible();
+        await expect.element(dialog).not.toMatchTextContent('made-up-token');
+    });
+
+    it('shows the settings just saved when they arrive while it is open', async () => {
+        const props = await showDialog({ autoBackupEnabled: true });
+        await expect.element(interval).toHaveValue(24);
+
+        props.settings = { ...props.settings, autoBackupInterval: 48 };
+
+        await expect.element(interval).toHaveValue(48);
     });
 });

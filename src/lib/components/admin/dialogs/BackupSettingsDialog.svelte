@@ -21,7 +21,7 @@
         settings: BackupSettingsDTO;
     } = $props();
 
-    // Filled from `settings` each time the dialog opens.
+    // Filled from the saved settings each time the dialog opens, or once they change.
     let form = $state({
         autoBackupEnabled: false,
         autoBackupInterval: 24,
@@ -42,8 +42,8 @@
         `curl -fsS -X POST -H 'Authorization: Bearer ${cronToken}' -H 'Content-Type: application/json' ${window.location.origin}/api/admin/auto-backup`
     );
 
-    $effect(() => {
-        if (!open) return;
+    // As text, so that a token made, which reloads the settings, leaves what is typed.
+    const saved = $derived.by(() => {
         const {
             autoBackupEnabled,
             autoBackupInterval,
@@ -51,13 +51,21 @@
             autoBackupMode,
             autoExportIncludeImages
         } = settings;
-        form = {
+        return JSON.stringify({
             autoBackupEnabled,
             autoBackupInterval,
             autoBackupKeepCount,
             autoBackupMode,
             autoExportIncludeImages
-        };
+        });
+    });
+
+    $effect(() => {
+        if (open) form = JSON.parse(saved);
+    });
+
+    $effect(() => {
+        if (!open) return;
         error = '';
         cronToken = '';
     });
@@ -70,9 +78,12 @@
                 .token;
         } catch {
             error = m['admin.token_failed']();
+            return;
         } finally {
             isGeneratingToken = false;
         }
+        // Saved or not, the dialog opened again must know of it.
+        await invalidate(ADMIN_BACKUPS);
     }
 
     // The server checks the ranges and says what is wrong.

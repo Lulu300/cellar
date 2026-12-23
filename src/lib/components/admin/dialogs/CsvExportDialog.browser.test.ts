@@ -89,4 +89,36 @@ describe('CsvExportDialog', () => {
         await expect.element(exportFiles).toBeEnabled();
         expect(downloads).toEqual([]);
     });
+
+    it.each([
+        [
+            'refusal',
+            apiRefusal(409, 'nothing_to_export'),
+            'CSV export: There is nothing to export.'
+        ],
+        ['success', Response.json({ files: [], totalRecords: 0 }), /^\s*CSV export done: 0 records/]
+    ])(
+        'tells a %s that comes once closed, and leaves the dialog opened since',
+        async (_, late, told) => {
+            const props = await show(CsvExportDialog, { open: true });
+            const answer = Promise.withResolvers<Response>();
+            answerRequests(answer.promise);
+
+            await table('Countries').click();
+            await exportFiles.click();
+            await dialog.getByRole('button', { name: 'Cancel' }).click();
+            await expect.element(dialog).not.toBeInTheDocument();
+            props.open = true;
+            await table('Regions').click();
+            await prefix.fill('winter');
+            answer.resolve(late);
+
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(exportFiles).toBeEnabled();
+            await expect.element(table('Regions')).toBeChecked();
+            await expect.element(prefix).toHaveValue('winter');
+            expect(props.open).toBe(true);
+            await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
+        }
+    );
 });

@@ -21,6 +21,10 @@ class Toasts {
         // error of the action that sent it would repeat it beside the dialog, alone or within the
         // message of the action ("Failed to delete backup: <that error>").
         if (type === 'error' && message.includes(m['errors.unauthenticated']())) return;
+        this.#show(message, type, duration);
+    }
+
+    #show(message: string, type: ToastType, duration: number) {
         this.#lastId += 1;
         const id = String(this.#lastId);
         this.items.push({ id, message, type });
@@ -29,9 +33,12 @@ class Toasts {
         }
     }
 
-    /** Tells why `action` failed, once the dialog that asked for it can no longer show it. */
-    addAbout(action: string, error: string) {
-        this.add(m['common.label_value']({ label: action, value: error }));
+    /**
+     * Tells what became of `action`, once the dialog that asked for it can no longer show it: that
+     * the session had expired too, since the login dialog does not say what was lost.
+     */
+    addAbout(action: string, outcome: string, type: ToastType = 'error') {
+        this.#show(m['common.label_value']({ label: action, value: outcome }), type, 5000);
     }
 
     remove(id: string) {

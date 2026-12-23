@@ -12,6 +12,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import OptionSelect from '#lib/components/forms/OptionSelect.svelte';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import WineColorBadge from '#lib/components/wines/WineColorBadge.svelte';
     import { errorMessage, request } from '#lib/api/client.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
@@ -35,6 +36,8 @@
         /** The rows the parent field offers (countries for a region), if the entity has one. */
         parents: ReferenceRow[];
     } = $props();
+
+    const thisOpening = trackOpenings(() => open);
 
     const labels = $derived(entity.labels());
     let name = $state('');
@@ -62,12 +65,19 @@
         event.preventDefault();
         if (!complete || saving) return;
         saving = true;
+        const stillOpen = thisOpening();
+        // The dialog may show another entry, or another table, once the answer comes.
+        const [edited, listed, texts] = [editing, items, labels];
+        const refuse = (reason: string) =>
+            stillOpen()
+                ? toasts.add(reason)
+                : toasts.addAbout(edited ? texts.edit : texts.add, reason);
         try {
             const endpoint = `/api/${entity.slug}`;
             const saved = await request<ReferenceRow>(
-                editing ? `${endpoint}/${editing.id}` : endpoint,
+                edited ? `${endpoint}/${edited.id}` : endpoint,
                 {
-                    method: editing ? 'PUT' : 'POST',
+                    method: edited ? 'PUT' : 'POST',
                     json: {
                         name: name.trim(),
                         ...(entity.parent && { [entity.parent]: parentId }),
@@ -76,15 +86,15 @@
                 }
             );
             // A POST answers the entry that already has this name, and adds nothing.
-            if (!editing && items.some((item) => item.id === saved.id)) {
-                toasts.add(labels.duplicate, 'error');
+            if (!edited && listed.some((item) => item.id === saved.id)) {
+                refuse(texts.duplicate);
                 return;
             }
-            toasts.add(editing ? labels.updated : labels.added, 'success');
-            open = false;
+            toasts.add(edited ? texts.updated : texts.added, 'success');
+            if (stillOpen()) open = false;
             await Promise.all([invalidate(ADMIN_DATA), invalidate(CELLAR)]);
         } catch (error) {
-            toasts.add(errorMessage(error), 'error');
+            refuse(errorMessage(error));
         } finally {
             saving = false;
         }

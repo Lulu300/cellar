@@ -3,6 +3,7 @@
     import ScrollingDialogContent from '#lib/components/layout/ScrollingDialogContent.svelte';
     import { Button } from '#lib/components/ui/button/index.js';
     import { CircleAlert } from '@lucide/svelte';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
     import { invalidate } from '$app/navigation';
     import { ADMIN_IMAGES } from '#lib/shared/dependencies.js';
@@ -35,6 +36,8 @@
         images: { id: string; filename: string }[];
     } = $props();
 
+    const thisOpening = trackOpenings(() => open);
+
     // The server's 409, for the list it answered: the user then confirms with "Delete anyway". Kept
     // with that list so that an answer arriving after the dialog closed, or reopened for other
     // images, cannot make "Delete anyway" apply to images whose wines were never shown.
@@ -54,6 +57,7 @@
 
     async function deleteImages(force: boolean) {
         const imageIds = imagesToDelete;
+        const stillOpen = thisOpening();
         // With force, the images leave the wines that the 409 listed.
         const wines = force
             ? imagesInUse.reduce((count, image) => count + image.wines.length, 0)
@@ -68,15 +72,18 @@
                     : m['toast.images_deleted_success']({ count }),
                 'success'
             );
-            // The dialog may have been reopened for other images meanwhile.
-            if (imageIds === imagesToDelete) closeDialog();
+            if (stillOpen()) closeDialog();
             await invalidate(ADMIN_IMAGES);
         } catch (error) {
             if (error instanceof ApiError && error.code === 'in_use') {
+                const { inUse } = error.details<{ inUse: ImageInUse[] }>();
                 // The images that wines or wishes use: "Delete anyway" then removes them from those.
-                conflict = { imageIds, inUse: error.details<{ inUse: ImageInUse[] }>().inUse };
+                if (stillOpen()) conflict = { imageIds, inUse };
+                else toasts.add(m['toast.images_not_deleted']({ count: inUse.length }));
+            } else if (stillOpen()) {
+                toasts.add(errorMessage(error));
             } else {
-                toasts.add(errorMessage(error), 'error');
+                toasts.addAbout(m['admin.delete_images'](), errorMessage(error));
             }
         } finally {
             isDeleting = false;

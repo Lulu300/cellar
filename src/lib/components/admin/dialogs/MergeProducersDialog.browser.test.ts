@@ -254,6 +254,38 @@ describe('MergeProducersDialog', () => {
         });
     });
 
+    it.each([
+        ['success', merged(), 'Clos Vide merged into Domaine du Test: 1 wine moved'],
+        [
+            'refusal',
+            apiRefusal(503, 'writes_held'),
+            /^\s*Merge two producers: A restore, an import or a wipe is in progress/
+        ]
+    ])(
+        'tells a %s that comes once closed, and leaves the dialog opened since',
+        async (_, late, told) => {
+            const props = await showDialog();
+            const answer = Promise.withResolvers<Response>();
+            const sent = answerRequests(answer.promise);
+            await choose(keptField, 'Domaine du Test');
+            await choose(mergedField, 'Clos Vide');
+            await merge.click();
+            await expect.poll(() => sent).toHaveLength(1);
+            await dialog.getByRole('button', { name: 'Cancel' }).click();
+            await expect.element(dialog).not.toBeInTheDocument();
+            props.open = true;
+            await choose(keptField, 'Dom. du Test');
+            await choose(mergedField, 'Clos Vide');
+
+            answer.resolve(late);
+
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(merge).toBeEnabled();
+            await expect.element(keptField).toHaveValue('Dom. du Test');
+            expect(props.open).toBe(true);
+        }
+    );
+
     it('starts without producers each time it opens', async () => {
         const props = await showDialog();
         await choose(keptField, 'Domaine du Test');

@@ -65,6 +65,7 @@ it('asks again for other images when the wines of the first ones come late', asy
     const image = { id: 'label', filename: 'label.jpg', wines: [wine], producers: [], wishes: [] };
     late.resolve(apiRefusal(409, 'in_use', { inUse: [image] }));
 
+    await expect.element(toast('Nothing was deleted: 1 image is still in use.')).toBeVisible();
     // Not "Delete anyway"
     await expect.element(remove).toBeEnabled();
     await expect.element(dialog).toMatchTextContent('cork.jpg');
@@ -72,3 +73,33 @@ it('asks again for other images when the wines of the first ones come late', asy
     await expect.element(toast('1 image deleted')).toBeVisible();
     expect(sent[1].body).toEqual({ imageIds: ['cork'], force: false });
 });
+
+it.each([
+    ['success', Response.json({ success: true }), '1 image deleted'],
+    ['refusal', apiRefusal(500, 'internal_error'), /^\s*Delete images: Something went wrong/]
+])(
+    'tells a %s that comes once closed, and leaves the dialog opened since',
+    async (_, late, told) => {
+        const props = await show(ImageDeleteDialog, {
+            open: true,
+            imagesToDelete: ['label'],
+            images: [{ id: 'label', filename: 'label.jpg' }]
+        });
+        const answer = Promise.withResolvers<Response>();
+        answerRequests(answer.promise);
+        const dialog = page.getByRole('dialog', { name: 'Delete image' });
+        const remove = dialog.getByRole('button', { name: 'Delete image' });
+
+        await remove.click();
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        // The same images again
+        props.open = true;
+        await expect.element(dialog).toBeVisible();
+        answer.resolve(late);
+
+        await expect.element(toast(told)).toBeVisible();
+        await expect.element(remove).toBeEnabled();
+        expect(props.open).toBe(true);
+    }
+);

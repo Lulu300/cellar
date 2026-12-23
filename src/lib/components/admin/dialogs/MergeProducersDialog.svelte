@@ -15,6 +15,7 @@
     } from '#lib/components/ui/dialog/index.js';
     import FormField from '#lib/components/forms/FormField.svelte';
     import SearchableSelect from '#lib/components/forms/SearchableSelect.svelte';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import type { ProducerDTO } from '#lib/shared/dto.js';
     import { MERGED_FIELDS, type MergedField } from '#lib/shared/schemas/producer.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
@@ -34,6 +35,8 @@
         /** The URL of each image by its id, for the photos. */
         imageUrls: Map<string, string>;
     } = $props();
+
+    const thisOpening = trackOpenings(() => open);
 
     let keptId = $state('');
     let mergedId = $state('');
@@ -95,6 +98,7 @@
     async function merge() {
         if (!complete || merging || !kept || !merged) return;
         merging = true;
+        const stillOpen = thisOpening();
         // Another producer may be chosen before the answer comes.
         const done = m['admin.merge_done']({
             merged: merged.name,
@@ -107,10 +111,11 @@
                 json: { keptId, mergedId, choices }
             });
             toasts.add(done, 'success');
-            open = false;
+            if (stillOpen()) open = false;
             await Promise.all([invalidate(ADMIN_DATA), invalidate(CELLAR)]);
         } catch (error) {
-            toasts.add(errorMessage(error), 'error', 8000);
+            if (stillOpen()) toasts.add(errorMessage(error), 'error', 8000);
+            else toasts.addAbout(m['admin.merge_producers'](), errorMessage(error));
             // A producer changed since the page loaded: its values now show what to choose.
             if (error instanceof ApiError && error.code === 'merge_choice_needed') {
                 await invalidate(ADMIN_DATA);

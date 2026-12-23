@@ -48,4 +48,12 @@ describe('toasts', () => {
             m['toast.failed_to_delete_backup']({ kind: 'backup', error: 'Not found' })
         ]);
     });
+
+    it('says what was lost with the session once its own dialog is closed', () => {
+        toasts.addAbout('Save wine', m['errors.unauthenticated']());
+
+        expect(toasts.items.map((toast) => toast.message)).toEqual([
+            `Save wine: ${m['errors.unauthenticated']()}`
+        ]);
+    });
 });

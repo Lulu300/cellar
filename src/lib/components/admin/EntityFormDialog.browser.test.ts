@@ -174,4 +174,72 @@ describe('EntityFormDialog', () => {
         await expect.element(region).toHaveTextContent('Select a region…');
         await expect.element(add).toBeDisabled();
     });
+
+    it.each([
+        [
+            'refusal',
+            apiRefusal(409, 'duplicate_name'),
+            'Edit country: An item with this name already exists.'
+        ],
+        [
+            'success',
+            Response.json({ id: 'france', name: 'Francia' }),
+            'Country updated successfully'
+        ]
+    ])(
+        'tells a %s that comes once closed, and leaves the form opened since',
+        async (_, late, told) => {
+            const props = await showForm('countries', { editing: france, items: [france, italy] });
+            const answer = Promise.withResolvers<Response>();
+            answerRequests(answer.promise);
+            const name = dialog.getByRole('textbox', { name: 'Country name' });
+
+            await name.fill('Francia');
+            await save.click();
+            await dialog.getByRole('button', { name: 'Cancel' }).click();
+            await expect.element(dialog).not.toBeInTheDocument();
+            props.editing = italy;
+            props.open = true;
+            await name.fill('Italia');
+            answer.resolve(late);
+
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(save).toBeEnabled();
+            await expect.element(name).toHaveValue('Italia');
+            expect(props.open).toBe(true);
+        }
+    );
+
+    it('names what was done to the entry sent, not to the one shown since', async () => {
+        const props = await showForm('countries', { editing: france, items: [france] });
+        const answer = Promise.withResolvers<Response>();
+        answerRequests(answer.promise);
+
+        await save.click();
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        props.editing = null;
+        props.open = true;
+        await expect.element(add).toBeVisible();
+        answer.resolve(Response.json(france));
+
+        await expect.element(toast('Country updated successfully')).toBeVisible();
+    });
+
+    it('says that a new entry existed already, even once another table is shown', async () => {
+        const props = await showForm('countries', { items: [france] });
+        const answer = Promise.withResolvers<Response>();
+        answerRequests(answer.promise);
+
+        await dialog.getByRole('textbox', { name: 'Country name' }).fill('france');
+        await add.click();
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        Object.assign(props, { entity: REFERENCE_ENTITIES.regions, items: [loire] });
+        answer.resolve(Response.json(france));
+
+        await expect
+            .element(toast('Add country: An item with this name already exists.'))
+            .toBeVisible();
+    });
 });

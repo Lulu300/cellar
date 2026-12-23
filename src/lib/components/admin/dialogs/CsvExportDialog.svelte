@@ -6,6 +6,7 @@
     import { Label } from '#lib/components/ui/label/index.js';
     import OptionSelect from '#lib/components/forms/OptionSelect.svelte';
     import { Archive } from '@lucide/svelte';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { errorMessage, request } from '#lib/api/client.js';
@@ -14,6 +15,8 @@
     import { CSV_TABLE_TEXTS, csvDelimiterOptions } from '#lib/components/admin/csv-tables.js';
 
     let { open = $bindable(false) }: { open: boolean } = $props();
+
+    const thisOpening = trackOpenings(() => open);
 
     let csvExportTables = $state<string[]>([]);
     let csvExportCustomName = $state('');
@@ -50,6 +53,7 @@
             return;
         }
 
+        const stillOpen = thisOpening();
         try {
             isExportingCsv = true;
             csvExportError = '';
@@ -74,9 +78,10 @@
                 }),
                 'success'
             );
-            closeDialog();
+            if (stillOpen()) closeDialog();
         } catch (error) {
-            csvExportError = errorMessage(error);
+            if (stillOpen()) csvExportError = errorMessage(error);
+            else toasts.addAbout(m['admin.csv_export'](), errorMessage(error));
         } finally {
             isExportingCsv = false;
         }

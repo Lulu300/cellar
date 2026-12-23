@@ -1052,6 +1052,7 @@
   "toast.image_renamed_with_updates": "Image renamed (used by {count, plural, one {# wine} other {# wines}})",
   "toast.images_deleted_success": "{count, plural, one {# image deleted} other {# images deleted}}",
   "toast.images_deleted_with_updates": "{count, plural, one {# image deleted} other {# images deleted}}; {wines, plural, one {# wine no longer has an image} other {# wines no longer have an image}}",
+  "toast.images_not_deleted": "Nothing was deleted: {count, plural, one {# image is} other {# images are}} still in use.",
   "toast.wine_type_deleted": "Wine type deleted successfully",
   "toast.wine_color_deleted": "Wine color deleted successfully",
   "toast.bottle_format_deleted": "Bottle format deleted successfully",

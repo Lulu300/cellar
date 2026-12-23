@@ -257,15 +257,6 @@
         if (searchTerm.trim()) await selectOrCreate(searchTerm);
     }
 
-    // Reset function for external use
-    export function reset() {
-        value = shownValue = '';
-        searchTerm = '';
-        close();
-        showNewInput = false;
-        newItemName = '';
-    }
-
     /** Moves the active entry by one step, round the list, and opens it if needed. */
     function moveActive(step: 1 | -1) {
         isOpen = true;

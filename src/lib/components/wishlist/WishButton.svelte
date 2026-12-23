@@ -2,6 +2,7 @@
     import { Bookmark } from '@lucide/svelte';
     import { page } from '$app/state';
     import { m } from '#lib/paraglide/messages.js';
+    import { refocus } from '#lib/components/layout/button-states.js';
     import { toggleWish } from './wishes.js';
 
     /**
@@ -18,15 +19,19 @@
     // Loaded by the root layout, and reloaded after each change
     const wishId = $derived<string | undefined>(page.data.wishedWines?.[wineId]);
     let busy = $state(false);
+    let button = $state<HTMLButtonElement | null>(null);
 
     async function toggle() {
         busy = true;
         await toggleWish(wineId, wishId);
         busy = false;
+        // The browser took the focus away from the button while it was disabled.
+        await refocus(() => button);
     }
 </script>
 
 <button
+    bind:this={button}
     type="button"
     class="group/wish {className}"
     aria-pressed={!!wishId}

@@ -67,20 +67,41 @@ describe('WishButton', () => {
         expect(navigation.invalidate).toHaveBeenCalledExactlyOnceWith(WISHLIST);
     });
 
-    // BUG-52: the browser takes the focus from the button disabled during the request, and nothing
-    // gives it back.
-    it.fails('keeps the keyboard focus after a press', async () => {
+    it.for([
+        ['a success', added, 'Added to the wishlist'],
+        [
+            'a refusal',
+            () => apiRefusal(503, 'writes_held'),
+            /A restore, an import or a wipe is in progress/
+        ]
+    ] as const)('keeps the keyboard focus after %s', async ([, answer, message]) => {
         await show(WishButton, { wineId: 'clos' });
         const pending = Promise.withResolvers<Response>();
         answerRequests(pending.promise);
 
         (bookmark.element() as HTMLElement).focus();
         await userEvent.keyboard('{Enter}');
+        // The browser takes the focus from a button disabled for a frame.
         await expect.element(bookmark).not.toHaveFocus();
-        pending.resolve(added());
-        await expect.element(toast('Added to the wishlist')).toBeVisible();
-        await expect.element(bookmark).toBeEnabled();
+        pending.resolve(answer());
 
-        await expect.element(bookmark, { timeout: 500 }).toHaveFocus();
+        await expect.element(toast(message)).toBeVisible();
+        await expect.element(bookmark).toHaveFocus();
+    });
+
+    it('leaves the focus where the user put it meanwhile', async () => {
+        await show(WishButton, { wineId: 'clos' });
+        await show(WishButton, { wineId: 'barolo' });
+        const pending = Promise.withResolvers<Response>();
+        answerRequests(pending.promise);
+
+        await bookmark.first().click();
+        await expect.element(bookmark.first()).not.toHaveFocus();
+        (bookmark.last().element() as HTMLElement).focus();
+        pending.resolve(added());
+        await expect.element(bookmark.first()).toBeEnabled();
+        await new Promise(requestAnimationFrame);
+
+        await expect.element(bookmark.last()).toHaveFocus();
     });
 });

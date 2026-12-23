@@ -47,23 +47,31 @@
         if (open) void untrack(loadBottles);
     });
 
+    // Closed then opened again, the dialog may have two loads running: only the last one counts,
+    // whichever ends last.
+    let loads = 0;
+
     async function loadBottles() {
+        const load = ++loads;
         loading = true;
         failed = false;
         try {
             const response = await fetch('/api/bottles/non-consumed');
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            bottles = await response.json();
+            const loaded: Bottle[] = await response.json();
+            if (load !== loads) return;
+            bottles = loaded;
             const filter = caseFilterAfterLoad(storageCaseFilter, storageCases);
             if (filter !== storageCaseFilter) {
                 storageCaseFilter = filter;
                 page = 1;
             }
         } catch {
+            if (load !== loads) return;
             failed = true;
             bottles = [];
         } finally {
-            loading = false;
+            if (load === loads) loading = false;
         }
     }
 

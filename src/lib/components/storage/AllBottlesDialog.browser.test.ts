@@ -186,8 +186,8 @@ describe('the list of AllBottlesDialog', () => {
         expect(sent.map(({ url }) => url)).toEqual(Array(3).fill('/api/bottles/non-consumed'));
     });
 
-    // BUG-48: each opening loads the bottles, and the last answer wins, even that of the first one.
-    it.fails.each([
+    // BUG-48: the answer of the first opening, when it came last, replaced the bottles.
+    it.each([
         ['fails', () => apiRefusal(500, 'internal_error')],
         ['answers', () => Response.json([])]
     ])('keeps the bottles loaded when an earlier load %s late', async (_, answer) => {
@@ -205,6 +205,27 @@ describe('the list of AllBottlesDialog', () => {
         await frames();
 
         expect(wines()).toHaveLength(3);
+        await expect.element(dialog.getByText(FAILED)).not.toBeInTheDocument();
+    });
+
+    it('goes on loading when an earlier load ends first', async () => {
+        const [first, last] = [
+            Promise.withResolvers<Response>(),
+            Promise.withResolvers<Response>()
+        ];
+        const { props } = await showDialog(first.promise, last.promise);
+
+        await userEvent.keyboard('{Escape}');
+        await expect.element(dialog).not.toBeInTheDocument();
+        props.open = true;
+        await expect.element(dialog).toBeVisible();
+        first.resolve(apiRefusal(500, 'internal_error'));
+        await frames();
+        await expect.element(dialog.getByText('Loading bottles…')).toBeVisible();
+        await expect.element(dialog.getByText(FAILED)).not.toBeInTheDocument();
+        last.resolve(Response.json(cellar));
+
+        await expect.poll(wines).toHaveLength(3);
     });
 });
 

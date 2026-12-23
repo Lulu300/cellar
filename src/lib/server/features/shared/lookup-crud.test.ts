@@ -1,7 +1,13 @@
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
-import { origins, wineClassifications, wineDefinitions } from '#lib/server/db/schema.js';
+import {
+    origins,
+    wineBottles,
+    wineClassifications,
+    wineDefinitions,
+    wineFormats
+} from '#lib/server/db/schema.js';
 import { createBottles } from '#lib/server/features/bottles/service.js';
 import {
     originHandlers,
@@ -15,7 +21,9 @@ import {
     countryHandlers,
     regionHandlers
 } from '#lib/server/features/geography/service.js';
+import { createLookupCrud } from '#lib/server/features/shared/lookup-crud.js';
 import { requiresSession } from '#lib/server/session.js';
+import { namedSchema } from '#lib/shared/schemas/reference.js';
 import { NEUTRAL_HEX, startingHex } from '#lib/shared/wine-colors.js';
 import { fakeEvent } from '../../../../test/event';
 import { bottleData, insertWineDefinition } from '../../../../test/wine';
@@ -439,5 +447,56 @@ describe('deleting a row that starts to be used meanwhile', () => {
         expect(names((await send(wineTypeHandlers, { path: '/api/wine-types' })).body)).toContain(
             'Orange'
         );
+    });
+});
+
+describe('the writes of a table', () => {
+    /** The formats with rules of their own, which record what they are given. */
+    const seen: unknown[] = [];
+    const handlers = createLookupCrud({
+        table: wineFormats,
+        nameColumn: 'name',
+        schema: namedSchema,
+        prepare: (fields) => {
+            seen.push(['prepare', fields.name, db.$client.inTransaction]);
+            return { ...fields, name: `${fields.name} prepared` };
+        },
+        defaults: (fields) => {
+            seen.push(['defaults', fields.name, db.$client.inTransaction]);
+            return {};
+        },
+        usage: { column: wineBottles.formatId, usedBy: 'bottles' }
+    });
+
+    it('check and write in one transaction, the defaults coming from the fields prepared', () => {
+        const { row, created } = handlers.findOrCreate({ name: 'Magnum' });
+        expect(created).toBe(true);
+        expect(row.name).toBe('Magnum prepared');
+        expect(handlers.update(row.id, { name: 'Jeroboam' }).name).toBe('Jeroboam prepared');
+
+        expect(seen).toEqual([
+            ['prepare', 'Magnum', true],
+            ['defaults', 'Magnum prepared', true],
+            ['prepare', 'Jeroboam', true]
+        ]);
+    });
+
+    it('date the last change', () => {
+        const { row } = wineFormatHandlers.findOrCreate({ name: 'Half' });
+        const before = new Date('2020-01-01');
+        db.update(wineFormats).set({ createdAt: before, updatedAt: before }).run();
+
+        const renamed = wineFormatHandlers.update(row.id, { name: 'Half bottle' });
+
+        expect(renamed.createdAt).toEqual(before);
+        expect((renamed.updatedAt as Date).getTime()).toBeGreaterThan(before.getTime());
+    });
+
+    it('count only the rows that use the one to delete', () => {
+        const { row } = wineFormatHandlers.findOrCreate({ name: 'Double magnum' });
+        createBottles(bottleData('margaux', { formatId: row.id }), 2);
+
+        expect(() => wineFormatHandlers.remove(row.id)).toThrow('Still used by 2 bottles');
+        expect(() => wineFormatHandlers.remove('bottle')).toThrow('Still used by 1 bottles');
     });
 });

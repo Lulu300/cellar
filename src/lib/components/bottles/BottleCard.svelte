@@ -137,14 +137,16 @@
     </div>
 
     <div class="flex flex-wrap gap-1 min-h-[3rem]">
-        <button
-            class="bg-secondary text-secondary-foreground hover:bg-secondary-hover {focusRing} rounded-lg transition-colors p-2 sm:p-3 min-h-[36px] sm:min-h-[42px] min-w-[36px] sm:min-w-[42px] flex items-center justify-center"
-            onclick={() => onBarcode(bottle)}
-            title={m['wine_details.view_barcode']()}
-            aria-label={m['wine_details.view_barcode']()}
-        >
-            <QrCode size={20} class="sm:w-6 sm:h-6" />
-        </button>
+        {#if bottle.barcode}
+            <button
+                class="bg-secondary text-secondary-foreground hover:bg-secondary-hover {focusRing} rounded-lg transition-colors p-2 sm:p-3 min-h-[36px] sm:min-h-[42px] min-w-[36px] sm:min-w-[42px] flex items-center justify-center"
+                onclick={() => onBarcode(bottle)}
+                title={m['wine_details.view_barcode']()}
+                aria-label={m['wine_details.view_barcode']()}
+            >
+                <QrCode size={20} class="sm:w-6 sm:h-6" />
+            </button>
+        {/if}
         <Badge variant="secondary" class="text-xs">
             <Calendar size={14} class="mr-1" />
             {formatDate(bottle.purchaseDate)}

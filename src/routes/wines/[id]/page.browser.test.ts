@@ -230,8 +230,7 @@ describe('the bottles of the page of a wine', () => {
         await expect.element(dialog).not.toBeInTheDocument();
     });
 
-    // BUG-54: the button shows without a code too, and then does nothing.
-    it.fails('offer their label only with a code', async () => {
+    it('offer their label only with a code', async () => {
         await showPage({ bottles: [stored, out] });
 
         await expect.element(page.getByText('2 bottles in stock')).toBeVisible();

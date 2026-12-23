@@ -193,19 +193,45 @@ describe('WishAdd', () => {
         expect(navigation.invalidate).not.toHaveBeenCalled();
     });
 
-    // BUG-51: the answer empties every field, whatever was typed since. Should the fix disable the
-    // fields during the request, nothing can be typed, and this has to be written again.
-    it.fails('keeps what is typed for the next wish while the first is on its way', async () => {
+    // BUG-51: the answer emptied every field, with what was typed since for the next wish.
+    it('takes nothing for the next wish until the first is added, then all of it', async () => {
         await show(WishAdd, { wines });
+        const upload = Promise.withResolvers<Response>();
         const pending = Promise.withResolvers<Response>();
-        answerRequests(pending.promise);
+        answerRequests(upload.promise, pending.promise);
 
+        await choosePhoto();
         await name.fill('Barolo du Test');
+        const [noteInput, photoShown] = [note.element() as HTMLElement, photo.element()];
         await add.click();
-        await note.fill('For the next one');
-        pending.resolve(saved());
-        await expect.element(name).toHaveValue('');
+        const status = page.getByRole('status');
+        await expect.element(status).toHaveFocus();
+        await expect.element(status).toHaveTextContent('Saving…');
+        noteInput.focus();
+        await userEvent.keyboard('Too early');
+        await expect.element(note).toHaveValue('');
+        expect(photoShown.closest('[inert]')).not.toBeNull();
+        upload.resolve(uploaded());
+        pending.resolve(saved('new'));
 
-        await expect.element(note, { timeout: 500 }).toHaveValue('For the next one');
+        await expect.element(name).toHaveValue('');
+        await expect.element(name).toHaveFocus();
+        await note.fill('For the next one');
+        await expect.element(note).toHaveValue('For the next one');
+    });
+
+    it('leaves the keyboard in the field that sent the wish', async () => {
+        await show(WishAdd, { wines });
+        answerRequests(apiRefusal(503, 'writes_held'), saved());
+        await name.fill('Barolo du Test');
+
+        await quantity.fill('3');
+        await userEvent.keyboard('{Enter}');
+        await expect.element(toast(/A restore, an import or a wipe is in progress/)).toBeVisible();
+        await expect.element(quantity).toHaveFocus();
+        await userEvent.keyboard('{Enter}');
+
+        await expect.element(name).toHaveValue('');
+        await expect.element(quantity).toHaveFocus();
     });
 });

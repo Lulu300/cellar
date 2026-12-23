@@ -8,6 +8,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import FormField from '#lib/components/forms/FormField.svelte';
     import { ImageUploads } from '#lib/components/forms/image-uploads.js';
+    import { lockWhile } from '#lib/components/forms/lock-fields.svelte.js';
     import PhotoField from '#lib/components/forms/PhotoField.svelte';
     import { iconButton, refocus } from '#lib/components/layout/button-states.js';
     import { NAME_MAX_LENGTH } from '#lib/shared/text-limits.js';
@@ -60,8 +61,8 @@
         saving = true;
         const saved = await addWholeWish(uploads, { wine, text, file, imageId, note, quantity });
         saving = false;
-        // The button, disabled while saving, lost the focus: back to it after a refusal, or to the
-        // name of the next wish, since the emptied form keeps the button disabled.
+        // What had the focus gets it back, but for the button of an emptied form, disabled: then to
+        // the name of the next wish. Safari gives a button pressed no focus to get back.
         if (!saved) return refocus(() => submitButton);
         text = note = '';
         quantity = chosen = null;
@@ -82,6 +83,7 @@
             aria-labelledby="{formId}-title"
             class="grid gap-6 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]"
             onsubmit={add}
+            {@attach lockWhile(() => saving)}
         >
             <!-- Hidden, not removed, while a wine is chosen: the photo kept for the next name
                  keeps its preview, which PhotoField frees when it goes. -->
@@ -158,7 +160,7 @@
                                         <Button
                                             variant="outline"
                                             class="h-auto w-full justify-between gap-2 py-2 text-left whitespace-normal"
-                                            disabled={saving || wished}
+                                            disabled={wished}
                                             onclick={() => choose(wine)}
                                         >
                                             <span>

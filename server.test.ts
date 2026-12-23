@@ -1,10 +1,12 @@
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import http, { type Server } from 'node:http';
+import http, { type RequestListener, type Server, type ServerResponse } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const largeJsonPayload = JSON.stringify({
     wines: Array.from({ length: 40 }, (_, i) => ({
@@ -24,6 +26,8 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 export const seenRequests = [];
 export const endCallbacks = [];
+// The routes that a test adds, by their URL.
+export const routes = new Map();
 export let disconnectBeforeWriteDone = null;
 const largeJson = ${JSON.stringify(largeJsonPayload)};
 const largeHtml = ${JSON.stringify(largeHtmlPayload)};
@@ -36,7 +40,9 @@ const fakeWasm = Buffer.from('\\0asm' + 'y'.repeat(2048));
 const options = { requestTimeout: 250, connectionsCheckingInterval: 50 };
 export const server = http.createServer(options, (req, res) => {
     seenRequests.push(\`\${req.method} \${req.url}\`);
-    if (req.url === '/api/admin/restore') {
+    if (routes.has(req.url)) {
+        routes.get(req.url)(req, res);
+    } else if (req.url === '/api/admin/restore') {
         // A route that reads the whole body before it answers.
         req.resume();
         req.on('end', () => res.writeHead(200).end());
@@ -163,10 +169,12 @@ let base: string;
 let server: Server;
 let seenRequests: string[];
 let endCallbacks: string[];
+let routes: Map<string, RequestListener>;
 let buildModule: {
     server: Server;
     seenRequests: string[];
     endCallbacks: string[];
+    routes: Map<string, RequestListener>;
     disconnectBeforeWriteDone: Promise<{
         destroyed: boolean;
         wrote: boolean;
@@ -182,7 +190,7 @@ beforeAll(async () => {
     copyFileSync('server.js', path.join(folder, 'server.js'));
     await import(path.join(folder, 'server.js'));
     buildModule = await import(path.join(folder, 'build', 'index.js'));
-    ({ server, seenRequests, endCallbacks } = buildModule);
+    ({ server, seenRequests, endCallbacks, routes } = buildModule);
     if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
     const address = server.address();
     if (typeof address !== 'object' || address === null) throw new Error('Not listening');
@@ -649,6 +657,245 @@ describe('server.js', () => {
             } finally {
                 brotliSpy.mockRestore();
             }
+        });
+
+        // What the app may do with a response, whose compression must not show but in its bytes.
+        describe('of any response', () => {
+            const GZIP = { 'Accept-Encoding': 'gzip' };
+            const text = 'Château Margaux, '.repeat(100);
+
+            /** Requests a route that answers with `answer`; the body comes decompressed. */
+            async function answerOf(answer: (res: ServerResponse) => void, headers = GZIP) {
+                routes.set('/answer', (_req, res) => answer(res));
+                const request = http.get(`${base}/answer`, { headers, agent: false });
+                const [response] = (await once(request, 'response')) as [http.IncomingMessage];
+                const chunks: Buffer[] = [];
+                for await (const chunk of response) chunks.push(chunk as Buffer);
+                const body = Buffer.concat(chunks);
+                const compressed = response.headers['content-encoding'] === 'gzip';
+                return {
+                    status: `${response.statusCode} ${response.statusMessage}`,
+                    headers: response.headers,
+                    compressed,
+                    body: (compressed ? zlib.gunzipSync(body) : body).toString('utf8')
+                };
+            }
+
+            /** The compressors created from now on. */
+            function compressors() {
+                const spy = vi.spyOn(zlib, 'createGzip');
+                onTestFinished(() => spy.mockRestore());
+                return () => spy.mock.results.map(({ value }) => value as zlib.Gzip);
+            }
+
+            it.each([
+                ['compressed', 'text/plain', true],
+                ['as it is', 'application/pdf', false]
+            ])(
+                'keeps the status, its message, the encodings and the callbacks, %s',
+                async (_, type, compressed) => {
+                    const called: string[] = [];
+                    const answer = await answerOf((res) => {
+                        res.writeHead(201, 'Made', { 'Content-Type': type, 'X-Wine': 'Margaux' });
+                        res.write(text, () => called.push('write'));
+                        res.write('w6l0w6k=', 'base64', () => called.push('base64'));
+                        res.end('2e2e', 'hex', () => called.push('end'));
+                    });
+
+                    expect(answer).toMatchObject({
+                        status: '201 Made',
+                        headers: { 'x-wine': 'Margaux' },
+                        compressed,
+                        body: `${text}été..`
+                    });
+                    await vi.waitFor(() => expect(called).toEqual(['write', 'base64', 'end']));
+                }
+            );
+
+            it.each([
+                ['without a body', undefined],
+                ['too small to compress', 'small']
+            ])('calls back the end of an answer %s', async (_, body) => {
+                const called = vi.fn();
+                const answer = await answerOf((res) => {
+                    res.writeHead(200, { 'Content-Type': 'text/plain' });
+                    if (body) res.end(body, called);
+                    else res.end(called);
+                });
+
+                expect(answer).toMatchObject({ compressed: false, body: body ?? '' });
+                await vi.waitFor(() => expect(called).toHaveBeenCalledOnce());
+            });
+
+            it('calls back a second end, and sends nothing after the first', async () => {
+                const calledBack = vi.fn();
+                let wrote: boolean | undefined;
+                const answer = await answerOf((res) => {
+                    res.writeHead(200, { 'Content-Type': 'text/plain' });
+                    res.end(text);
+                    wrote = res.write('too late');
+                    res.end('too late', calledBack);
+                });
+
+                expect(answer).toMatchObject({ compressed: true, body: text });
+                expect(wrote).toBe(false);
+                await vi.waitFor(() => expect(calledBack).toHaveBeenCalledOnce());
+            });
+
+            it('weakens the ETag of a compressed answer only', async () => {
+                const etagOf = async (etag: string, headers?: { 'Accept-Encoding': string }) =>
+                    (
+                        await answerOf((res) => {
+                            res.writeHead(200, { 'Content-Type': 'text/plain', ETag: etag });
+                            res.end(text);
+                        }, headers)
+                    ).headers.etag;
+
+                expect(await etagOf('"v1"')).toBe('W/"v1"');
+                expect(await etagOf('W/"v1"')).toBe('W/"v1"');
+                expect(await etagOf('"v1"', { 'Accept-Encoding': 'identity' })).toBe('"v1"');
+            });
+
+            it.each([
+                ['a part of a file', 206, {}],
+                ['a range', 200, { 'Content-Range': 'bytes 0-1/2' }],
+                ['an answer not to transform', 200, { 'Cache-Control': 'private, no-transform' }]
+            ])('leaves %s as it is', async (_, status, headers) => {
+                const answer = await answerOf((res) => {
+                    res.writeHead(status, { 'Content-Type': 'text/plain', ...headers });
+                    res.end(text);
+                });
+
+                expect(answer).toMatchObject({ compressed: false, body: text });
+            });
+
+            it('leaves the routes below /mcp as they are', async () => {
+                routes.set('/mcp/any', (_req, res) => {
+                    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+                        largeJsonPayload
+                    );
+                });
+                const answer = await requestRaw('/mcp/any', { headers: GZIP });
+
+                expect(answer.headers['content-encoding']).toBeUndefined();
+                expect(answer.body.toString()).toBe(largeJsonPayload);
+            });
+
+            it('measures a small answer in bytes', async () => {
+                const send = (body: string) =>
+                    answerOf((res) => {
+                        res.writeHead(200, { 'Content-Type': 'text/plain' }).end(body);
+                    });
+
+                expect(await send('é'.repeat(512))).toMatchObject({ compressed: true });
+                expect(await send('é'.repeat(511))).toMatchObject({ compressed: false });
+            });
+
+            it('sends the headers that the app flushes, then the body as it is', async () => {
+                let sent: boolean | undefined;
+                const answer = await answerOf((res) => {
+                    res.writeHead(201, 'Made', { 'Content-Type': 'text/plain' });
+                    res.flushHeaders();
+                    sent = res.headersSent;
+                    res.end(text);
+                });
+
+                expect(sent).toBe(true);
+                expect(answer).toMatchObject({
+                    status: '201 Made',
+                    compressed: false,
+                    body: text
+                });
+            });
+
+            it('makes the app wait for a client that does not read, then sends the rest', async () => {
+                const chunk = randomBytes(64 * 1024);
+                const count = 512;
+                let written = 0;
+                routes.set('/answer', async (_req, res) => {
+                    res.writeHead(200, { 'Content-Type': 'text/plain' });
+                    while (written < count) {
+                        written += 1;
+                        if (!res.write(chunk)) await once(res, 'drain');
+                    }
+                    res.end();
+                });
+                const request = http.get(`${base}/answer`, { headers: GZIP, agent: false });
+                const [response] = (await once(request, 'response')) as [http.IncomingMessage];
+
+                // Without reading: the buffers of the two sockets fill up, then nothing moves.
+                let before = -1;
+                await vi.waitFor(
+                    () => {
+                        const stuck = written === before;
+                        before = written;
+                        expect(stuck).toBe(true);
+                    },
+                    { interval: 200, timeout: 4000 }
+                );
+                expect(written).toBeLessThan(count / 2);
+
+                const received = await new Promise<Buffer>((resolve, reject) => {
+                    const chunks: Buffer[] = [];
+                    response.on('data', (part: Buffer) => chunks.push(part));
+                    response.on('end', () => resolve(Buffer.concat(chunks)));
+                    response.on('error', reject);
+                });
+                expect(written).toBe(count);
+                const body = zlib.gunzipSync(received);
+                expect(body.byteLength).toBe(count * chunk.byteLength);
+                expect(body.subarray(-chunk.byteLength).equals(chunk)).toBe(true);
+                // 32 MiB to compress and read: more than the default 5 s on a busy machine.
+            }, 20_000);
+
+            it('frees the compressor when the client hangs up midway', async () => {
+                const created = compressors();
+                routes.set('/answer', (_req, res) => {
+                    res.writeHead(200, { 'Content-Type': 'text/plain' });
+                    // Too little for the compressor to send anything: only the hang-up frees it.
+                    res.write(text);
+                });
+                const request = http.get(`${base}/answer`, { headers: GZIP, agent: false });
+                request.on('error', () => {});
+                await vi.waitFor(() => expect(created()).toHaveLength(1));
+                expect(created()[0].destroyed).toBe(false);
+
+                request.destroy();
+
+                await vi.waitFor(() => expect(created()[0].destroyed).toBe(true));
+            });
+
+            it('sends no headers to a client that hung up before them', async () => {
+                const headersSent = new Promise<boolean>((resolve) => {
+                    routes.set('/answer', (_req, res) => {
+                        res.once('close', () => {
+                            res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+                            resolve(res.headersSent);
+                        });
+                        request.destroy();
+                    });
+                });
+                const request = http.get(`${base}/answer`, { headers: GZIP, agent: false });
+                request.on('error', () => {});
+
+                expect(await headersSent).toBe(false);
+            });
+
+            it('cuts the connection when the compressor fails, rather than leave it open', async () => {
+                const created = compressors();
+                routes.set('/answer', (_req, res) => {
+                    res.writeHead(200, { 'Content-Type': 'text/plain' });
+                    res.write(randomBytes(256 * 1024));
+                });
+                const request = http.get(`${base}/answer`, { headers: GZIP, agent: false });
+                const [response] = (await once(request, 'response')) as [http.IncomingMessage];
+                const failed = once(response, 'error');
+                response.resume();
+
+                created()[0].destroy(new Error('made-up failure'));
+
+                expect((await failed)[0]).toMatchObject({ code: 'ECONNRESET' });
+            });
         });
     });
 });

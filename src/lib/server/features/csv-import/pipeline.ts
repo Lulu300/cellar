@@ -16,7 +16,7 @@ import { BottleAvailability } from '#lib/shared/bottle-availability.js';
 import { BottleImport } from './bottles';
 import { csvValues, UnevenLine, type CsvLines, type CsvRecord } from './parse';
 import type { ReferenceIndex, Row } from './referenceIndex';
-import type { Attempts, Review, RowChoice, RowOfFile } from './review';
+import type { Attempts, Review, RowChoice, RowOfFile, Settled } from './review';
 import { parentOf, TABLES, type Reference, type TableName } from './tables';
 
 /**
@@ -66,26 +66,44 @@ class ReportedRows<Row> {
 
 /**
  * What became of the rows of a file, numbered from 1 under the header: those left out for what
- * they lack or break (errors), and those already in the cellar (skipped). `table` is the table
- * that the name of the file names, if any.
+ * they lack or break (errors), those already in the cellar (skipped), those that the review
+ * answered to leave out (ignored) and how many were imported.
  */
+class RowsOfFile {
+    imported = 0;
+    readonly errors = new ReportedRows<RowError>();
+    readonly skipped = new ReportedRows<RowSkipped>();
+    readonly ignored: RowIgnored[] = [];
+
+    /** Adds the row numbered `row`, whose `values` are those that the file gives. */
+    add(row: number, outcome: Settled, values: () => string[]): void {
+        if ('ignored' in outcome) {
+            this.ignored.push({ row, key: outcome.ignored, values: values() });
+        } else if ('skipped' in outcome) {
+            this.skipped.add({ row, reason: outcome.skipped });
+        } else if ('failed' in outcome) {
+            this.errors.add({ row, problems: outcome.failed });
+        } else {
+            this.imported += 1;
+            if (outcome.kept) {
+                this.skipped.add({ row, reason: outcome.kept, imported: true }, false);
+            }
+        }
+    }
+}
+
+/** The report of a file. `table` is the table that the name of the file names, if any. */
 function fileReport(
     table: TableName | null,
     file: string,
-    {
-        columns = [] as string[],
-        totalRows = 0,
-        imported = 0,
-        errors = new ReportedRows<RowError>(),
-        skipped = new ReportedRows<RowSkipped>(),
-        ignored = [] as RowIgnored[]
-    }
+    { imported, errors, skipped, ignored }: RowsOfFile,
+    { header, lines }: CsvLines = { header: [], lines: [] }
 ) {
     return {
         table,
         file,
-        columns,
-        totalRows,
+        columns: header,
+        totalRows: lines.length,
         successfulImports: imported,
         skippedImports: skipped.count,
         failedImports: errors.count,
@@ -101,9 +119,9 @@ export type FileReport = ReturnType<typeof fileReport>;
 
 /** The report of a file left out whole, as its row 0. */
 export function fileLeftOut(table: TableName | null, file: string, problem: RowProblem) {
-    const errors = new ReportedRows<RowError>();
-    errors.add({ row: 0, problems: [problem] });
-    return fileReport(table, file, { errors });
+    const rows = new RowsOfFile();
+    rows.add(0, { failed: [problem] }, () => []);
+    return fileReport(table, file, rows);
 }
 
 type Added = { imported: Row; kept?: SkipReason } | { failed: RowProblem[] };
@@ -370,10 +388,7 @@ export function* importFile(
     overrideAllBarcodes: boolean,
     review?: Review
 ): Generator<void, FileReport> {
-    const errors = new ReportedRows<RowError>();
-    const skipped = new ReportedRows<RowSkipped>();
-    const ignored: RowIgnored[] = [];
-    let imported = 0;
+    const rows = new RowsOfFile();
     const records = lines.filter((line): line is CsvRecord => !(line instanceof UnevenLine));
     const bottles =
         table === 'wineBottles'
@@ -422,30 +437,13 @@ export function* importFile(
             : line instanceof UnevenLine
               ? { failed: [unevenRow(line)] }
               : attempt(line, {});
-        if ('ignored' in outcome) {
-            const values = line instanceof UnevenLine ? line.values : header.map((c) => line[c]);
-            ignored.push({ row: rowNumber, key: outcome.ignored, values });
-        } else if ('skipped' in outcome) {
-            skipped.add({ row: rowNumber, reason: outcome.skipped });
-        } else if ('failed' in outcome) {
-            errors.add({ row: rowNumber, problems: outcome.failed });
-        } else {
-            imported += 1;
-            if (outcome.kept) {
-                skipped.add({ row: rowNumber, reason: outcome.kept, imported: true }, false);
-            }
-        }
+        rows.add(rowNumber, outcome, () =>
+            line instanceof UnevenLine ? line.values : header.map((column) => line[column])
+        );
         yield;
     }
     bottles?.finish();
-    return fileReport(table, file, {
-        columns: header,
-        totalRows: lines.length,
-        imported,
-        errors,
-        skipped,
-        ignored
-    });
+    return fileReport(table, file, rows, { header, lines });
 }
 
 export const unevenRow = (line: UnevenLine): RowProblem => ({

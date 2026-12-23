@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "src/lib/server/features/csv-import/pipeline.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/lib/server/openapi.ts": {
     "max-lines": {
       "count": 1

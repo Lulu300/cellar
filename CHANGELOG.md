@@ -4,6 +4,30 @@
 
 Upgrade actions are also collected in [UPGRADING.md](UPGRADING.md).
 
+## 1.15.1
+
+Cellar 1.15.1 fixes two defects.
+
+- **Wishlist:** saving a wish changes only what you changed. A quantity or a note changed meanwhile on another device no longer comes back to its old value, and a wish that has got its wine no longer turns back into a simple name.
+- **Settings:** in French, the button that changes the barcode settings no longer crosses the edge of its card.
+
+For scripts, `PATCH /api/wishes/{id}` changes only the fields given; `PUT` still replaces them all.
+
+After upgrading, reload the Cellar tabs that were already open: until then, they save a wish as before.
+
+If you come from 1.14.0, read the notes of 1.15.0 too: it repairs the access of the AI assistants, broken in the Docker image of 1.14.0. From an earlier version, read those of 1.14.0 as well.
+
+### Upgrade actions
+
+None.
+
+### Changes
+
+#### Bug fixes
+
+- **admin:** Keep the long buttons of the settings inside their cards (ebd530a)
+- **wishlist:** Save only what was changed of a wish (e58a0d8)
+
 ## 1.15.0
 
 Cellar 1.15.0 lets you give each AI assistant its own MCP token.

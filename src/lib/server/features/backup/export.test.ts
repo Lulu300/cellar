@@ -7,6 +7,8 @@ import { openDatabase } from '#lib/server/db/connection.js';
 import { db } from '#lib/server/db/index.js';
 import {
     producers,
+    storageCases,
+    storageContainers,
     wineBottles,
     wineDefinitions,
     wineImages,
@@ -121,17 +123,50 @@ describe('a JSON export while the cellar is edited', () => {
     });
 });
 
-describe('a CSV export of the bottles', () => {
-    it('gives the columns in the same order as ever, without the ids', async () => {
-        const { files } = await exportCsvTables({ tables: ['wineBottles'], delimiter: ',' });
+describe('a CSV export', () => {
+    const linesOf = async (table: ExportTableName) => {
+        const { files } = await exportCsvTables({ tables: [table], delimiter: ',' });
+        return files[0].csv.replace('\uFEFF', '').trimEnd().split(/\r?\n/);
+    };
 
-        const [header] = files[0].csv.replace('\uFEFF', '').split(/\r?\n/);
-        expect(header).toBe(
+    it.each<[ExportTableName, string]>([
+        ['storageCases', 'name,capacity,position,containerName'],
+        ['producers', 'name,countryName,regionName,website,contact,description,imageName'],
+        [
+            'wineDefinitions',
+            'name,producer,appellationName,regionName,classificationName,typeName,colorName,' +
+                'rating,website,description,imageName,grapeVarieties,targetQuantity'
+        ],
+        [
+            'wineBottles',
             'wineName,producer,appellationName,classificationName,typeName,colorName,' +
                 'vintage,optimum,drinkFrom,drinkBefore,originName,formatName,barcode,' +
                 'purchasePrice,purchaseDate,currentValue,currentValueDate,' +
                 'containerName,storageCaseName,notes,availability,consumedDate'
-        );
+        ]
+    ])(
+        'gives the columns of %s in the same order as ever, without the ids',
+        async (table, columns) => {
+            db.insert(storageContainers).values({ id: 'rack', name: 'Rack' }).run();
+            db.insert(storageCases)
+                .values({ id: 'a', name: 'A', capacity: 6, containerId: 'rack' })
+                .run();
+
+            expect((await linesOf(table))[0]).toBe(columns);
+        }
+    );
+
+    it('keeps the rows that refer to nothing', async () => {
+        db.insert(producers).values({ id: 'bare', name: 'Bare' }).run();
+        db.update(wineDefinitions).set({ imageId: null, producerId: null }).run();
+
+        expect((await linesOf('producers')).slice(1).toSorted()).toEqual([
+            'Bare,,,,,,',
+            'Estate,,,,,,estate.jpg'
+        ]);
+        expect((await linesOf('wineDefinitions')).slice(1)).toEqual([
+            'Château Margaux,,Margaux,Bordeaux,,Still,Red,,,,,,'
+        ]);
     });
 });
 

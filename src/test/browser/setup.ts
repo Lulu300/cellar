@@ -2,6 +2,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../../app.css';
 import { useLocale } from '../locale';
+import { catchCamera, resetCamera } from './camera';
 import { removeShown } from './render.svelte';
 import { catchRequests, endRequests } from './requests';
 import { resetSvelteKit } from './sveltekit.svelte';
@@ -17,12 +18,14 @@ still.textContent =
 document.head.append(still);
 
 catchRequests();
+catchCamera();
 const { innerWidth: width, innerHeight: height } = window;
 
 beforeEach(async () => {
     // Back to what each mock does by default, such as `navigation`
     vi.resetAllMocks();
     resetSvelteKit();
+    resetCamera();
     // The browser keeps them from one file to the next. The event, as from another tab, has
     // stores/preferences.svelte.ts read its defaults.
     localStorage.clear();

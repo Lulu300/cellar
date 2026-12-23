@@ -21,6 +21,12 @@ function inPlaceOfTheApp(): Plugin {
             server.middlewares.use('/uploads/', (_request, response) => {
                 response.setHeader('Content-Type', 'image/gif').end(PIXEL);
             });
+            // The barcode reader, which SvelteKit would serve: it takes over Vite's static files
+            server.middlewares.use((request, _response, next) => {
+                if (request.url?.endsWith('.wasm') && !request.url.startsWith('/@fs/'))
+                    request.url = `/@fs${server.config.root}${request.url}`;
+                next();
+            });
             // After Vite has served its own files, and before SvelteKit
             return () => {
                 server.middlewares.use((request, response) => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { downloadToDisk } from '#lib/api/client.js';
 import { preferences } from '#lib/stores/preferences.svelte.js';
+import { answerCamera, camera } from './camera';
 import { answerRequests, downloads } from './requests';
 import { navigation, page as appPage } from './sveltekit.svelte';
 
@@ -25,5 +26,14 @@ describe('the setup of the component tests', () => {
         expect(appPage.data.wishCount).toBe(0);
         expect(downloads).toEqual([]);
         await expect(navigation.goto()).resolves.toBeUndefined();
+    });
+
+    it('gives no camera of the machine, only those of answerCamera', async () => {
+        const { stream } = camera();
+        answerCamera(stream);
+        const ask = () => navigator.mediaDevices.getUserMedia({ video: true });
+
+        await expect(ask()).resolves.toBe(stream);
+        await expect(ask()).rejects.toMatchObject({ name: 'NotFoundError' });
     });
 });

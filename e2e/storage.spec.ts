@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.js';
 import { addWine, logIn, logInAgain, openFromMenu, pick } from './helpers.js';
+import { test } from './test.js';
 
 /**
  * Confirms a change of bottles, held on its way to the server: the dialog stays open meanwhile,

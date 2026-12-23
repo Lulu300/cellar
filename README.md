@@ -120,11 +120,15 @@ A `*.browser.test.ts` file beside a component shows it alone in Playwright's Chr
 ```sh
 pnpm test:components                 # all of them
 pnpm test:components ProducerForm    # the files whose path contains it
+pnpm coverage                        # the lines of the components that all the tests run, journeys included
+pnpm coverage --no-journeys producers    # faster; lists the lines not run in the components of that name
 ```
 
 `src/test/browser/` holds what they share. `show` (`render.svelte.ts`) mounts the component with the toasts and the confirmation dialog of the root layout. `answerRequests` (`requests.ts`) gives the answers of the next requests, `'lost'` for a cut network, and returns the requests sent: a request without an answer fails the test, and so does an answer that nothing asked for. `downloads` lists the files that the browser would have saved. `sveltekit.svelte.ts` stands in for `$app/state` and `$app/navigation`, `enhance.ts` for `$app/forms`. `ProducerForm.browser.test.ts` shows a form, `ImageDeleteDialog.browser.test.ts` a dialog. `show` also takes a page, but not the root layout, which the journeys cover.
 
 Vitest's server could run the app too, and so open `data/`. `vitest.browser.config.ts` keeps the requests from it, and `global-setup.ts` would give it throwaway folders. A request that escapes `answerRequests`, such as that of a link, fails the run. Never remove either of them. A stored photo (`/uploads/…`) shows as a pixel.
+
+`pnpm coverage` builds the app with source maps, then deletes `build/`: run `pnpm build` again before `node server.js`. The journeys need port 4421.
 
 ### Working on Cellar
 

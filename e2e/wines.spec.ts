@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.js';
 import {
     addWine,
@@ -10,6 +10,7 @@ import {
     phonePhoto,
     pick
 } from './helpers.js';
+import { test } from './test.js';
 
 test('log in, add a wine and two bottles from the wine list, and buy a wine of the wishlist', async ({
     page

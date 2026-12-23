@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { expectAccessible } from './accessibility.js';
 import { addWine, logIn, openFromMenu } from './helpers.js';
+import { test } from './test.js';
 
 test('consume a bottle with a note from the wine page, then find it in the history', async ({
     page

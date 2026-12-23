@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { expectAccessible } from './accessibility.js';
 import { addWine, logIn, logInAgain, openFromMenu } from './helpers.js';
+import { test } from './test.js';
 
 test('back up, wipe the cellar, then restore the backup from the list', async ({ page }) => {
     await logIn(page);

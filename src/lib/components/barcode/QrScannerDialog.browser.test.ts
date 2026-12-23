@@ -80,7 +80,10 @@ describe('QrScannerDialog', () => {
         }
         await expect.element(dialog).toMatchTextContent('1 code scanned');
 
+        reader.inView = undefined;
+        await readMore(2);
         now.mockReturnValue(1_005_100);
+        reader.inView = 'WINE000012';
         await expect.element(dialog).toMatchTextContent('2 codes scanned');
         reader.inView = 'WINE000013';
         await expect.element(dialog).toMatchTextContent('3 codes scanned');
@@ -229,19 +232,27 @@ describe('QrScannerDialog', () => {
         answerCamera(stream);
         const { onScan } = await showScanner({ continuous: true });
         await readMore();
-        const waits = vi.spyOn(document, 'addEventListener');
+        const added = vi.spyOn(document, 'addEventListener');
+        const removed = vi.spyOn(document, 'removeEventListener');
+        const count = (spy: typeof added | typeof removed) =>
+            spy.mock.calls.filter(([type]) => type === 'visibilitychange').length;
+        /** 1 while it waits for the tab to show again. */
+        const waits = () => count(added) - count(removed);
         const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
-        // From then on, it waits for the tab to show again.
-        await expect.poll(() => waits.mock.calls.flat()).toContain('visibilitychange');
+        await expect.poll(waits).toBe(1);
         reader.inView = 'WINE000012';
+        const more = expect.poll(() => reader.reads, { timeout: 300 }).not.toBe(reader.reads);
+        await expect(more).rejects.toThrow();
 
         hidden.mockReturnValue(false);
         document.dispatchEvent(new Event('visibilitychange'));
-
         await expect.poll(() => onScan).toHaveBeenCalledOnce();
+
         hidden.mockReturnValue(true);
+        await expect.poll(waits).toBe(1);
         await dialog.getByRole('button', { name: 'Done' }).click();
         await expect.element(dialog).not.toBeInTheDocument();
+        await expect.poll(waits).toBe(0);
         expect(track.readyState).toBe('ended');
     });
 });

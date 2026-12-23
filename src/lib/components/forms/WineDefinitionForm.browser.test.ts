@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { chooseFiles } from '../../../test/browser/files';
 import { removeShown, show, toast } from '../../../test/browser/render.svelte';
@@ -279,6 +279,148 @@ describe('WineDefinitionForm for a new wine', () => {
         await type.fill('Still');
         await userEvent.keyboard('{Enter}');
         await expect.element(type).not.toHaveAccessibleDescription();
+    });
+
+    describe('sent while a name is being added', () => {
+        const type = combobox('Type *');
+        const color = combobox('Color *');
+        const newType = () => Response.json({ id: 'orange', name: 'Orange' });
+
+        /** Adds a name that a list lacks, and gives what answers it. */
+        async function add(field: typeof type, value: string) {
+            const answer = Promise.withResolvers<Response>();
+            answerRequests(answer.promise);
+            await field.fill(value);
+            await userEvent.keyboard('{Enter}');
+            return answer;
+        }
+        async function showAdding() {
+            const form = await showForm();
+            await fillRequired();
+            const answer = await add(type, 'Orange');
+            return { ...form, answer };
+        }
+        /** Once the lists have the name added, and the form had the time to act on it. */
+        const settled = async () => {
+            await expect.poll(() => navigation.invalidate).toHaveBeenCalled();
+            await new Promise(requestAnimationFrame);
+        };
+
+        it('waits for it, then is saved once as the button pressed last does', async () => {
+            const { later, onSaved, answer } = await showAdding();
+            await expect.element(type).not.toHaveAccessibleDescription();
+
+            await save.click();
+            await expect.element(type).toHaveAccessibleDescription('Adding…');
+            await addBottle.click();
+            expect(later()).toHaveLength(1);
+            answerRequests(actionSuccess({ definition }));
+            answer.resolve(newType());
+
+            await expect.poll(() => onSaved.mock.calls).toEqual([[definition, true, true]]);
+            expect(later()).toHaveLength(2);
+            expect(fields(later()[1].body)).toMatchObject({ typeId: 'orange' });
+            await expect.element(type).not.toHaveAccessibleDescription();
+        });
+
+        it.each(['first', 'last'])('waits for two names, the %s one added first', async (order) => {
+            const { later, onSaved, answer } = await showAdding();
+            const colorAnswer = await add(color, 'Amber');
+            const answers = [
+                () => answer.resolve(newType()),
+                () => colorAnswer.resolve(Response.json({ id: 'amber', name: 'Amber' }))
+            ];
+            if (order === 'last') answers.reverse();
+
+            await save.click();
+            answers[0]();
+            await settled();
+            expect(later()).toHaveLength(2);
+            answerRequests(actionSuccess({ definition }));
+            answers[1]();
+
+            await expect.poll(() => onSaved).toHaveBeenCalledOnce();
+            expect(later()).toHaveLength(3);
+            expect(fields(later()[2].body)).toMatchObject({ typeId: 'orange', colorId: 'amber' });
+        });
+
+        it('is not saved when the name is refused', async () => {
+            const { later } = await showForm();
+            await fillRequired();
+            // Not required: the wine could leave without it.
+            const producer = combobox('Producer');
+            const answer = await add(producer, 'Mas Neuf');
+
+            await save.click();
+            answer.resolve(apiRefusal(409, 'duplicate_name'));
+
+            await expect.element(producer).toHaveAccessibleDescription('Not added');
+            await new Promise(requestAnimationFrame);
+            expect(later()).toHaveLength(1);
+        });
+
+        it('is not saved once another name is typed, even the same one again', async () => {
+            const { later, answer } = await showAdding();
+
+            await save.click();
+            await type.fill('Orang');
+            await expect.element(type).not.toHaveAccessibleDescription();
+            await type.fill('Orange');
+            await userEvent.keyboard('{Enter}');
+            answer.resolve(newType());
+
+            await expect.poll(() => fields(new FormData(document.forms[0])).typeId).toBe('orange');
+            await settled();
+            expect(later()).toHaveLength(1);
+        });
+
+        it.each<[string, () => unknown]>([
+            ['the form is closed', removeShown],
+            [
+                'its dialog fades out',
+                () => {
+                    const dialog = document.forms[0].parentElement!;
+                    dialog.role = 'dialog';
+                    dialog.dataset.state = 'closed';
+                    onTestFinished(() => {
+                        dialog.role = null;
+                        delete dialog.dataset.state;
+                    });
+                }
+            ],
+            ['the button is gone', () => addBottle.element().remove()],
+            [
+                'the button is greyed',
+                () => ((addBottle.element() as HTMLButtonElement).disabled = true)
+            ]
+        ])('is not saved if %s before the name is added', async (_, act) => {
+            const { later, onSaved, answer } = await showAdding();
+
+            await addBottle.click();
+            await act();
+            answer.resolve(newType());
+
+            await settled();
+            expect(later()).toHaveLength(1);
+            expect(onSaved).not.toHaveBeenCalled();
+        });
+
+        // A region is not sent: only the appellation is.
+        it('asks for the appellation at once when it is its region that is being added', async () => {
+            const { later } = await showForm();
+            await name.fill('Clos du Test');
+            await choose('Country', 'France');
+            const answer = await add(combobox('Region'), 'Alsace');
+
+            await save.click();
+            await expect
+                .element(combobox('Appellation *'))
+                .toHaveAccessibleDescription('Required.');
+            answer.resolve(Response.json({ id: 'alsace', name: 'Alsace', countryId: 'france' }));
+
+            await settled();
+            expect(later()).toHaveLength(1);
+        });
     });
 
     it('starts from a wish, and always goes on with its first bottle when asked to', async () => {

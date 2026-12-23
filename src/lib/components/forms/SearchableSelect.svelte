@@ -45,7 +45,7 @@
     const optionId = (index: number) => `${uid}-option-${index}`;
     const newItemMissingId = `${uid}-new-item-missing`;
     // Without it, `aria-describedby` is null: undefined would remove what FormField puts there.
-    const notAddedId = `${uid}-not-added`;
+    const messageId = `${uid}-message`;
 
     let searchTerm = $state('');
     let showNewInput = $state(false);
@@ -62,10 +62,15 @@
         create: typeof onCreate;
         running: boolean;
         wanted: boolean;
+        /** The button that sent the form meanwhile, pressed again once the item is chosen. */
+        sentBy: HTMLElement | null;
     } | null>(null);
     const isCreating = $derived(!!creation?.running && creation.wanted);
     // The name stays in the field, where it looks chosen: a line says that it is not.
     const notAdded = $derived(!!creation?.wanted && !creation.running);
+    const message = $derived(
+        notAdded ? m['forms.not_added']() : creation?.sentBy ? m['common.adding']() : ''
+    );
     let isOpen = $state(false);
     let needsChoice = $state(false);
     /** The entry that the arrow keys moved to, which Enter chooses; -1 for none. */
@@ -176,8 +181,24 @@
 
     /** The item being created is still added to the options, but no longer chosen. */
     function giveUpCreation() {
-        if (creation) creation.wanted = false;
+        if (!creation) return;
+        creation.wanted = false;
+        creation.sentBy = null;
     }
+
+    // A form sent while the item is being created would leave without it: it waits for the item.
+    // Refused, or given up for something else in this list, the form is not sent.
+    $effect(() => {
+        const form = hiddenInput?.form;
+        if (!form || !isCreating) return;
+        const hold = (event: SubmitEvent) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            creation!.sentBy = event.submitter;
+        };
+        form.addEventListener('submit', hold, { capture: true });
+        return () => form.removeEventListener('submit', hold, { capture: true });
+    });
 
     function selectOption(option: Option) {
         giveUpCreation();
@@ -219,19 +240,24 @@
             return;
         }
 
-        creation = { name, create: onCreate, running: true, wanted: true };
+        creation = { name, create: onCreate, running: true, wanted: true, sentBy: null };
         const mine = creation;
         try {
             // The parent adds the new item to the options.
             const newItem = await onCreate(name.trim());
             if (newItem && mine.wanted) {
+                const { sentBy } = mine;
                 selectOption(newItem);
                 if (showNewInput) await closeNewInput();
+                await tick();
+                // Does nothing if the button is greyed or gone with its form.
+                sentBy?.click();
             }
             if (creation === mine) creation = null;
         } catch {
             // createReference told the user why the server refused; the field keeps what was typed.
             mine.running = false;
+            mine.sentBy = null;
             // The list would cover the message under the field.
             if (mine.wanted) close();
         }
@@ -371,7 +397,7 @@
                 autofocus
                 {disabled}
                 oninput={giveUpCreation}
-                aria-describedby={newItemMissing ? newItemMissingId : notAdded ? notAddedId : null}
+                aria-describedby={newItemMissing ? newItemMissingId : message ? messageId : null}
                 onkeydown={(e) => {
                     if (e.key === 'Enter') {
                         e.preventDefault();
@@ -415,7 +441,7 @@
             aria-expanded={showDropdown}
             aria-controls={showDropdown ? listId : undefined}
             aria-activedescendant={activeId}
-            aria-describedby={notAdded ? notAddedId : null}
+            aria-describedby={message ? messageId : null}
             onkeydown={handleKeydown}
             onblur={handleBlur}
             onfocus={() => {
@@ -450,8 +476,13 @@
     {/if}
     <!-- Always there, for a screen reader to announce what comes in it -->
     <div aria-live="polite">
-        {#if notAdded}
-            <p id={notAddedId} class="mt-2 text-sm text-destructive">{m['forms.not_added']()}</p>
+        {#if message}
+            <p
+                id={messageId}
+                class={['mt-2 text-sm', notAdded ? 'text-destructive' : 'text-muted-foreground']}
+            >
+                {message}
+            </p>
         {/if}
     </div>
 </div>

@@ -78,6 +78,9 @@ const unitTests = [
     'server.test.ts'
 ];
 
+// The components in a browser, which vitest.browser.config.ts runs.
+const browserTests = 'src/**/*.browser.test.ts';
+
 // Pure tests that mutate process.env.TZ, which Node only applies in forked processes.
 const forkedUnitTests = ['src/lib/utils/format.test.ts'];
 
@@ -121,7 +124,7 @@ export default defineConfig({
                 test: {
                     name: 'unit',
                     include: unitTests,
-                    exclude: [...configDefaults.exclude, ...forkedUnitTests],
+                    exclude: [...configDefaults.exclude, browserTests, ...forkedUnitTests],
                     pool: 'threads'
                 }
             },
@@ -138,7 +141,7 @@ export default defineConfig({
                 test: {
                     name: 'server',
                     include: allTests,
-                    exclude: [...configDefaults.exclude, ...unitTests],
+                    exclude: [...configDefaults.exclude, browserTests, ...unitTests],
                     globalSetup: ['src/test/global-setup.ts'],
                     setupFiles: ['src/test/setup.ts']
                 }

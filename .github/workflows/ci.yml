@@ -109,6 +109,60 @@ jobs:
       - name: Start the image and wait until it is healthy
         run: scripts/check-image.sh cellar:ci
 
+  # The Svelte components in Chromium. Its own job, so that these tests lengthen none of the others.
+  components:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Same checkout, Node.js and pnpm setup as the verify job.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # The version of Playwright: see the e2e job.
+      - name: Install pnpm
+        id: pnpm
+        run: |
+          npm install -g "$(node -p "require('./package.json').packageManager")"
+          store="$(pnpm store path --silent)"
+          test -n "$store"
+          echo "store=$store" >> "$GITHUB_OUTPUT"
+          playwright_version="$(node -e "const v = require('node:fs').readFileSync('pnpm-lock.yaml', 'utf8').match(/^  playwright-core@([^:]+):/m)?.[1]; if (!v) process.exit(1); console.log(v)")"
+          echo "playwright-version=$playwright_version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      # Skip install scripts, as in the e2e job. Vitest compiles Paraglide.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The browser of the e2e job, from the same cache. How it is installed: see there.
+      - name: Cache Playwright Chromium headless shell
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-shell-${{ steps.pnpm.outputs.playwright-version }}
+
+      - name: Install Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install chromium --only-shell
+
+      - name: Run the component tests
+        run: pnpm test:components
+
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

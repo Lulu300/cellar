@@ -10,6 +10,7 @@
     "scripts/*",
     "e2e/**/*.ts",
     "vite.config.ts",
+    "vitest.browser.config.ts",
     "vite.config.test.ts",
     "server.test.ts",
     "knip.config.ts",

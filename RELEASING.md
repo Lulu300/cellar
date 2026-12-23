@@ -2,7 +2,7 @@
 
 Versions follow SemVer and start at 1.0.0, the first public release: a patch version never needs a manual action, a major version is only for an action that concerns every user and without which Cellar does not work, and a conditional action (for your own scripts, for the cron backup mode…) goes in a minor version. In practice, the version after a final release is at least its next minor version (see [Version of develop](#version-of-develop)); a patch version only fixes a release whose images are already published, before `develop` moves on (see [When the workflow fails](#when-the-workflow-fails)).
 
-A release is a git tag. Pushing it runs `.github/workflows/release.yml`. It first runs `.github/workflows/ci.yml` on the tagged commit, its `verify` job (commit messages, workflows and shell scripts, migrations matching `schema.ts`, type-check, lint, translation check, knip and tests), its `image` job (the Docker image must become healthy) and its `e2e` job (build, the `ORIGIN` and framing-header check of the built server, and the end-to-end journeys), then checks the release and that no migration of the previous release has changed, builds the Docker image for amd64 and arm64, each on a runner of that platform, starts each one and waits until it is healthy before pushing it, tags the two as one multi-platform image, and creates the GitHub release. Pushes without a tag publish nothing. `ci.yml` also runs on every pull request and every push to `develop`, without publishing anything.
+A release is a git tag. Pushing it runs `.github/workflows/release.yml`. It first runs `.github/workflows/ci.yml` on the tagged commit, its `verify` job (commit messages, workflows and shell scripts, migrations matching `schema.ts`, type-check, lint, translation check, knip and tests), its `components` job (the Svelte components in Chromium), its `image` job (the Docker image must become healthy) and its `e2e` job (build, the `ORIGIN` and framing-header check of the built server, and the end-to-end journeys), then checks the release and that no migration of the previous release has changed, builds the Docker image for amd64 and arm64, each on a runner of that platform, starts each one and waits until it is healthy before pushing it, tags the two as one multi-platform image, and creates the GitHub release. Pushes without a tag publish nothing. `ci.yml` also runs on every pull request and every push to `develop`, without publishing anything.
 
 | Tag           | Tagged on | Docker tags              | GitHub release |
 | ------------- | --------- | ------------------------ | -------------- |
@@ -55,7 +55,7 @@ There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#fin
    node scripts/release.mjs prepare X.Y.Z-rc.N
    ```
 3. Run `pnpm run verify:quality`, the checks of CI's `verify` job, then commit everything as `chore(release): X.Y.Z-rc.N`. The changelog leaves out this commit; with any other message, the release check reports `CHANGELOG.md` as out of date.
-4. Push `develop` and wait for its CI run to pass, its `verify`, `image` and `e2e` jobs all. Then run the two checks the workflow runs, tag and push the tag. `<previous tag>` is that of the version just below, release candidates included:
+4. Push `develop` and wait for its CI run to pass, its `verify`, `components`, `image` and `e2e` jobs all. Then run the two checks the workflow runs, tag and push the tag. `<previous tag>` is that of the version just below, release candidates included:
    ```bash
    git push origin develop
    gh run list --commit "$(git rev-parse HEAD)"   # the CI run; note its ID (empty for a few seconds)
@@ -70,7 +70,7 @@ There is no `main` branch before 1.0.0 either: in step 2 of [Final release](#fin
 ## Final release
 
 1. On `develop`, prepare `X.Y.Z` as above and commit it as `chore(release): X.Y.Z`.
-2. Push `develop` and wait for its CI run to pass, its `verify`, `image` and `e2e` jobs all. Then fast-forward `main` to that commit, check, tag and push:
+2. Push `develop` and wait for its CI run to pass, its `verify`, `components`, `image` and `e2e` jobs all. Then fast-forward `main` to that commit, check, tag and push:
    ```bash
    git push origin develop
    # Wait for the CI run with gh run list and gh run watch, as for a release candidate

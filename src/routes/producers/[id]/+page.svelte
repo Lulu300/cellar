@@ -55,8 +55,8 @@
             return;
         }
         toasts.add(m['producers.deleted'](), 'success');
-        await invalidate(CELLAR);
-        await goto('/producers');
+        // Not invalidate() first: this page would load the producer again, and show a 404.
+        await goto('/producers', { refreshAll: true });
     }
 
     // Its ::after covers the row, which must be positioned: a click anywhere opens the wine.

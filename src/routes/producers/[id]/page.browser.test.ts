@@ -70,24 +70,24 @@ describe('the deletion of a producer', () => {
 
         await expect.element(toast('Producer deleted')).toBeVisible();
         expect(sent).toMatchObject([{ method: 'DELETE', url: '/api/producers/estate' }]);
-        expect(navigation.invalidate).toHaveBeenCalledWith(CELLAR);
-        await expect.poll(() => navigation.goto).toHaveBeenCalledWith('/producers');
+        // With the list and the counts as they are now, not as a hovered link loaded them before
+        await expect
+            .poll(() => navigation.goto)
+            .toHaveBeenCalledWith('/producers', { refreshAll: true });
     });
 
-    // BUG-38: the page reloads its own data first, which shows a 404 for the producer just deleted.
-    it.fails('BUG-38: leaves the page before anything reloads its data', async () => {
+    // BUG-38: the page loaded its own data again first, a 404 for the producer just deleted.
+    it('leaves the page before anything loads again, and says so while the list loads', async () => {
         await showProducer();
         answerRequests(new Response(null, { status: 204 }));
-        const calls: string[] = [];
-        navigation.goto.mockImplementation(async () => void calls.push('leave'));
-        navigation.invalidate.mockImplementation(async () => void calls.push('reload'));
-        navigation.invalidateAll.mockImplementation(async () => void calls.push('reload'));
+        navigation.goto.mockReturnValue(new Promise(() => {}));
 
         await remove.click();
         await question.getByRole('button', { name: 'Delete' }).click();
 
-        await expect.poll(() => calls).toContain('leave');
-        expect(calls[0]).toBe('leave');
+        await expect.element(toast('Producer deleted')).toBeVisible();
+        await expect.poll(() => navigation.goto).toHaveBeenCalled();
+        expect(navigation.invalidate).not.toHaveBeenCalled();
     });
 
     it('deletes nothing when the question is declined', async () => {
@@ -126,7 +126,7 @@ describe('the deletion of a producer', () => {
         expect(navigation.invalidate).not.toHaveBeenCalled();
         await confirmDeletion();
 
-        await expect.poll(() => navigation.goto).toHaveBeenCalledWith('/producers');
+        await expect.poll(() => navigation.goto).toHaveBeenCalled();
     });
 
     it('is not offered while wines use the producer, and says why', async () => {

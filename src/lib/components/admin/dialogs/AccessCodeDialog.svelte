@@ -9,12 +9,14 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import { Key } from '@lucide/svelte';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
-    import { auth, refusalMessage } from '#lib/stores/auth.svelte.js';
+    import { auth, newCodeProblem, refusalMessage } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
-    import { MIN_ACCESS_CODE_LENGTH } from '#lib/utils/access-code.js';
 
     let { open = $bindable(false) }: { open: boolean } = $props();
+
+    const thisOpening = trackOpenings(() => open);
 
     let currentAccessCode = $state('');
     let newAccessCode = $state('');
@@ -37,32 +39,25 @@
 
     async function changeAccessCode() {
         if (changing) return;
-        accessCodeError = '';
         // Trimmed like the code typed at login, which must match the new one.
-        const currentCode = currentAccessCode.trim();
         const newCode = newAccessCode.trim();
+        accessCodeError = newCodeProblem(newCode, confirmAccessCode.trim());
+        if (accessCodeError) return;
 
-        if (newCode.length < MIN_ACCESS_CODE_LENGTH) {
-            accessCodeError = m['auth.access_code_too_short']({ min: MIN_ACCESS_CODE_LENGTH });
-            return;
-        }
-
-        if (newCode !== confirmAccessCode.trim()) {
-            accessCodeError = m['admin.access_code_mismatch']();
-            return;
-        }
-
+        const stillOpen = thisOpening();
         changing = true;
         try {
-            await auth.changeAccessCode(currentCode, newCode);
+            await auth.changeAccessCode(currentAccessCode.trim(), newCode);
             toasts.add(m['toast.access_code_changed'](), 'success');
-            closeDialog();
+            if (stillOpen()) closeDialog();
         } catch (error) {
-            accessCodeError = refusalMessage(
+            const message = refusalMessage(
                 error,
                 m['auth.invalid_access_code'](),
                 m['admin.error_saving']()
             );
+            if (stillOpen()) accessCodeError = message;
+            else toasts.addAbout(m['admin.change_access_code'](), message);
         } finally {
             changing = false;
         }
@@ -121,7 +116,7 @@
                             />
                         </div>
                         {#if accessCodeError}
-                            <p class="text-sm text-destructive">{accessCodeError}</p>
+                            <p class="text-sm text-destructive" role="alert">{accessCodeError}</p>
                         {/if}
                         {#if fieldsMissing}
                             <p

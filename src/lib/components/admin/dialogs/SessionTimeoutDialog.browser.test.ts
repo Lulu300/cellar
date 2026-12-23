@@ -43,7 +43,7 @@ describe('SessionTimeoutDialog', () => {
 
         await hours.fill('48');
         await save.click();
-        await expect.element(dialog.getByText(message)).toBeVisible();
+        await expect.element(dialog.getByRole('alert')).toMatchTextContent(message);
         await expect.element(hours).toHaveValue(48);
         expect(navigation.invalidate).not.toHaveBeenCalled();
         await save.click();
@@ -84,11 +84,38 @@ describe('SessionTimeoutDialog', () => {
         await expect.element(error).not.toBeInTheDocument();
     });
 
-    // BUG-34
-    it.fails('announces the duration saved, even when opened again before the answer', async () => {
+    it.each([
+        ['success', saved(), 'Session timeout updated to 48 hours'],
+        ['refusal', apiRefusal(500, 'internal_error'), /^\s*Session timeout: Something went wrong/]
+    ])(
+        'tells a %s that comes once cancelled, and leaves the dialog opened since',
+        async (_, late, told) => {
+            const props = await open();
+            // As the page does, once it has read the settings again
+            navigation.invalidate.mockImplementation(async () => void (props.hours = 48));
+            const answer = Promise.withResolvers<Response>();
+            answerRequests(answer.promise);
+
+            await hours.fill('48');
+            await save.click();
+            await dialog.getByRole('button', { name: 'Cancel' }).click();
+            await expect.element(dialog).not.toBeInTheDocument();
+            props.open = true;
+            await hours.fill('72');
+            answer.resolve(late);
+
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(save).toBeEnabled();
+            await expect.element(hours).toHaveValue(72);
+            await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
+        }
+    );
+
+    it('shows the duration saved since it opened again, while nothing else is typed', async () => {
         const props = await open();
+        navigation.invalidate.mockImplementation(async () => void (props.hours = 48));
         const answer = Promise.withResolvers<Response>();
-        const sent = answerRequests(answer.promise);
+        answerRequests(answer.promise);
 
         await hours.fill('48');
         await save.click();
@@ -98,9 +125,6 @@ describe('SessionTimeoutDialog', () => {
         await expect.element(hours).toHaveValue(12);
         answer.resolve(saved());
 
-        const announced = toast(/Session timeout updated/);
-        await expect.element(announced).toBeVisible();
-        expect(sent).toMatchObject([{ body: { sessionTimeoutHours: 48 } }]);
-        expect(announced.element().textContent).toContain('48 hours');
+        await expect.element(hours).toHaveValue(48);
     });
 });

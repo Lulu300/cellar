@@ -29,6 +29,11 @@ class Toasts {
         }
     }
 
+    /** Tells why `action` failed, once the dialog that asked for it can no longer show it. */
+    addAbout(action: string, error: string) {
+        this.add(m['common.label_value']({ label: action, value: error }));
+    }
+
     remove(id: string) {
         this.items = this.items.filter((toast) => toast.id !== id);
     }

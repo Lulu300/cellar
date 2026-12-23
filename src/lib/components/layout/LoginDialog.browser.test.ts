@@ -37,13 +37,20 @@ describe('LoginDialog, before any access code is set', () => {
     });
 
     // A request would fail the test, as it has no answer.
-    it('refuses a short code, two that differ or no setup token, without asking the server', async () => {
+    it('refuses a code too short or too long, two that differ or no setup token, without asking the server', async () => {
         await open();
 
         await expect.element(save).toBeDisabled();
         await code.fill('abc');
         await save.click();
         await expect.element(error).toMatchTextContent(/at least 4 characters/);
+        // Four characters for JavaScript, two for the server
+        await code.fill('🍷🍷');
+        await save.click();
+        await expect.element(error).toMatchTextContent(/at least 4 characters/);
+        await code.fill('a'.repeat(257));
+        await save.click();
+        await expect.element(error).toMatchTextContent(/must be at most 256 characters/);
         await code.fill('a-code');
         await confirmation.fill('another');
         await save.click();
@@ -56,6 +63,12 @@ describe('LoginDialog, before any access code is set', () => {
 
     it.each([
         ['a wrong token', apiRefusal(403, 'wrong_setup_token'), 'Invalid setup token'],
+        ['too long a token', apiRefusal(422, 'invalid_body'), 'Invalid setup token'],
+        [
+            'a restore in progress',
+            apiRefusal(503, 'writes_held'),
+            'Cellar is restoring a backup. Try again in a moment.'
+        ],
         ['too many attempts', tooManyAttempts(), 'Too many attempts. Try again in 30 seconds.'],
         [
             'an error of the server',
@@ -156,10 +169,13 @@ describe('LoginDialog', () => {
         expect(oncancel).not.toHaveBeenCalled();
     });
 
-    it('erases a wrong code, and still opens what asked for it after the right one', async () => {
+    it.each([
+        ['wrong', refused()],
+        ['too long', apiRefusal(422, 'invalid_body')]
+    ])('erases a %s code, and still opens what asked for it after the right one', async (_, no) => {
         const openEditor = vi.fn();
         await open(openEditor);
-        answerRequests(refused(), accepted());
+        answerRequests(no, accepted());
 
         await code.fill('wrong');
         await logIn.click();
@@ -189,7 +205,7 @@ describe('LoginDialog', () => {
         expect(openEditor).not.toHaveBeenCalled();
     });
 
-    it('leaves the editor closed when cancelled before the login is accepted', async () => {
+    it('leaves the editor closed, and closes a login opened since, when cancelled before it is accepted', async () => {
         const openEditor = vi.fn();
         const oncancel = await open(openEditor);
         const answer = Promise.withResolvers<Response>();
@@ -198,12 +214,37 @@ describe('LoginDialog', () => {
         await code.fill('a-code');
         await logIn.click();
         await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        askToLogIn();
+        await expect.element(dialog).toBeVisible();
         answer.resolve(accepted());
 
         await expect.element(toast('Successfully logged in')).toBeVisible();
+        // Even the login opened since: there is nothing left to ask.
+        await expect.element(dialog).not.toBeInTheDocument();
         await expect.poll(() => navigation.goto).toHaveBeenCalledOnce();
         expect(oncancel).toHaveBeenCalledOnce();
         expect(openEditor).not.toHaveBeenCalled();
+    });
+
+    it('tells a refusal that comes once cancelled, and leaves the login opened since', async () => {
+        await open();
+        const answer = Promise.withResolvers<Response>();
+        answerRequests(answer.promise);
+
+        await code.fill('wrong');
+        await logIn.click();
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect.element(dialog).not.toBeInTheDocument();
+        askToLogIn();
+        await code.fill('a-code');
+        await expect.element(logIn).toBeDisabled();
+        answer.resolve(refused());
+
+        await expect.element(toast('Login: Invalid access code')).toBeVisible();
+        await expect.element(logIn).toBeEnabled();
+        await expect.element(code).toHaveValue('a-code');
+        await expect.element(error).not.toBeInTheDocument();
     });
 
     it('stays open, with the code, after a click beside it', async () => {

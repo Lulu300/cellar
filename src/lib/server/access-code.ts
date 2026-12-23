@@ -10,8 +10,6 @@ import type * as schema from '#lib/server/db/schema.js';
 type Database = BetterSQLite3Database<typeof schema>;
 
 export const ACCESS_CODE_KEY = 'access_code';
-// Far above any real code; refusing longer ones bounds the work a request can cause.
-export const MAX_ACCESS_CODE_LENGTH = 256;
 
 // 32 MiB and a few tens of milliseconds per hash, affordable on a NAS since the attempt limit keeps
 // checks rare. Someone holding a backup can still try every 4-digit code offline; the hash keeps a

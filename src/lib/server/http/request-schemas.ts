@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { MAX_ACCESS_CODE_LENGTH } from '#lib/server/access-code.js';
 import { BACKUP_MODES, INTERVAL_HOURS, KEEP_COUNT } from '#lib/server/features/backup/scheduler.js';
 import { TABLES, type TableName } from '#lib/server/features/csv-import/tables.js';
 import { MAX_SETUP_TOKEN_LENGTH } from '#lib/server/setup-token.js';
@@ -8,7 +7,7 @@ import {
     MIN_SESSION_TIMEOUT_HOURS
 } from '#lib/shared/session-timeout.js';
 import { id } from '#lib/shared/schemas/common.js';
-import { MIN_ACCESS_CODE_LENGTH } from '#lib/utils/access-code.js';
+import { MAX_ACCESS_CODE_LENGTH, MIN_ACCESS_CODE_LENGTH } from '#lib/utils/access-code.js';
 
 // The bodies of the routes that no form shares, here rather than in their route so that the
 // OpenAPI description (openapi.ts) reads them too.

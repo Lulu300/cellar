@@ -180,6 +180,7 @@
   "auth.choose_access_code": "Choisissez un code d’accès",
   "auth.choose_access_code_description": "Aucun code d’accès n’est encore défini. Choisissez le code qui sera demandé pour modifier la cave ; vous êtes connecté dès qu’il est enregistré.",
   "auth.access_code_too_short": "Le code d’accès doit contenir au moins {min} caractères",
+  "auth.access_code_too_long": "Le nouveau code d’accès doit contenir au plus {max} caractères",
   "auth.access_code_set": "Code d’accès enregistré. Vous êtes connecté.",
   "auth.access_code_already_set": "Un code d’accès a déjà été choisi. Connectez-vous avec celui-ci.",
   "auth.too_many_attempts": "Trop de tentatives. Réessayez dans {seconds, plural, one {# seconde} other {# secondes}}.",

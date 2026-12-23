@@ -16,9 +16,9 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import { m } from '#lib/paraglide/messages.js';
-    import { auth, refusalMessage } from '#lib/stores/auth.svelte.js';
+    import { auth, newCodeProblem, refusalMessage } from '#lib/stores/auth.svelte.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
-    import { MIN_ACCESS_CODE_LENGTH } from '#lib/utils/access-code.js';
+    import { trackOpenings } from './dialog-openings.svelte.js';
     import { registerLoginDialog } from './login-prompt.js';
 
     let {
@@ -29,6 +29,7 @@
     } = $props();
 
     let open = $state(false);
+    const thisOpening = trackOpenings(() => open);
     let loginCode = $state('');
     let confirmCode = $state('');
     let setupToken = $state('');
@@ -66,53 +67,53 @@
         }
     }
 
-    async function handleLogin() {
+    /** Logs in: returns why it could not, or nothing. */
+    async function logIn(stillOpen: () => boolean): Promise<string> {
         const wrongCode = m['auth.invalid_access_code']();
+        let problem: string = wrongCode;
         try {
             if (await auth.authenticate(loginCode.trim())) {
                 completeLogin(m['auth.successfully_logged_in']());
-            } else {
-                loginError = wrongCode;
-                loginCode = '';
+                return '';
             }
         } catch (error) {
-            // Nothing says that the code is wrong: it stays, for another try.
-            loginError = refusalMessage(error, wrongCode, m['auth.login_error_occurred']());
+            problem = refusalMessage(error, wrongCode, m['auth.login_error_occurred']());
         }
+        // A code that the server did not check stays, for another try.
+        if (problem === wrongCode && stillOpen()) loginCode = '';
+        return problem;
     }
 
-    /** Why the code to set cannot be sent yet, or nothing. */
-    function firstCodeProblem(): string {
-        const code = loginCode.trim();
-        if (code.length < MIN_ACCESS_CODE_LENGTH) {
-            return m['auth.access_code_too_short']({ min: MIN_ACCESS_CODE_LENGTH });
-        }
-        if (code !== confirmCode.trim()) return m['admin.access_code_mismatch']();
-        return setupToken.trim() ? '' : m['auth.please_enter_setup_token']();
-    }
-
-    async function handleChooseCode() {
+    /** Sets the first code and logs in: returns why it could not, or nothing. */
+    async function chooseCode(): Promise<string> {
         try {
             // Trimmed like the code typed at login, which must match it.
             await auth.setFirstAccessCode(loginCode.trim(), setupToken);
             completeLogin(m['auth.access_code_set']());
+            return '';
         } catch (error) {
-            loginError = refusalMessage(
-                error,
-                m['auth.invalid_setup_token'](),
-                m['auth.login_error_occurred']()
-            );
-            // Someone else chose a code first: the store says so, which turns the dialog into the
-            // login form.
+            // Someone else chose a code first: the store says so, which turns the dialog, even one
+            // opened since, into the login form. A code meant as a new one has no place there.
             if (auth.accessCodeSet) {
                 loginCode = '';
                 confirmCode = '';
             }
+            return refusalMessage(
+                error,
+                m['auth.invalid_setup_token'](),
+                m['auth.login_error_occurred']()
+            );
         }
     }
 
+    /** Why the first code cannot be sent yet, or nothing. */
+    const firstCodeProblem = () =>
+        newCodeProblem(loginCode.trim(), confirmCode.trim()) ||
+        (setupToken.trim() ? '' : m['auth.please_enter_setup_token']());
+
     function completeLogin(message: string) {
         toasts.add(message, 'success');
+        // A dialog opened since too: there is nothing left to ask.
         open = false;
         // Reruns every load, which drops the data preloaded while logged out, such as the redirect
         // of /admin that hovering its link fetched: otherwise the next click is sent back to
@@ -131,9 +132,14 @@
         if (isLoggingIn) return;
         loginError = isChoosingCode ? firstCodeProblem() : '';
         if (loginError) return;
+        const stillOpen = thisOpening();
+        const action = isChoosingCode ? m['auth.access_code']() : m['common.login']();
         isLoggingIn = true;
-        await (isChoosingCode ? handleChooseCode() : handleLogin());
+        const problem = await (isChoosingCode ? chooseCode() : logIn(stillOpen));
         isLoggingIn = false;
+        if (!problem) return;
+        if (stillOpen()) loginError = problem;
+        else toasts.addAbout(action, problem);
     }
 </script>
 

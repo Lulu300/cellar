@@ -1,6 +1,7 @@
 import { page } from '$app/state';
 import { m } from '#lib/paraglide/messages.js';
 import type { ApiErrorBody, ApiErrorCode } from '#lib/shared/api-error.js';
+import { MAX_ACCESS_CODE_LENGTH, MIN_ACCESS_CODE_LENGTH } from '#lib/utils/access-code.js';
 
 /** The server did not accept a code or a token. */
 class Refusal extends Error {
@@ -30,6 +31,19 @@ async function send(method: 'POST' | 'PUT', body: object): Promise<Response> {
     throw new Refusal(refusal?.error?.code, Number(response.headers.get('Retry-After')));
 }
 
+/** Why the server would refuse a new access code, or nothing. Both are trimmed, as at the login. */
+export function newCodeProblem(code: string, confirmation: string): string {
+    // The characters as the server counts them: an emoji is one.
+    const { length } = [...code];
+    if (length < MIN_ACCESS_CODE_LENGTH) {
+        return m['auth.access_code_too_short']({ min: MIN_ACCESS_CODE_LENGTH });
+    }
+    if (length > MAX_ACCESS_CODE_LENGTH) {
+        return m['auth.access_code_too_long']({ max: MAX_ACCESS_CODE_LENGTH });
+    }
+    return code === confirmation ? '' : m['admin.access_code_mismatch']();
+}
+
 /**
  * What to show when a code or a token was not accepted: `wrong` when the server found it wrong,
  * `failed` when it said nothing of it.
@@ -49,6 +63,8 @@ export function refusalMessage(error: unknown, wrong: string, failed: string): s
             return m['auth.access_code_already_set']();
         case 'cross_site_request': // Cellar opened at another address than its ORIGIN
             return m['errors.cross_site_request']();
+        case 'unauthenticated':
+            return m['errors.unauthenticated']();
         default:
             return failed;
     }

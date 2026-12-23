@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from 'svelte';
     import { invalidate } from '$app/navigation';
     import { ADMIN_SETTINGS } from '#lib/shared/dependencies.js';
     import {
@@ -11,6 +12,7 @@
     import { Input } from '#lib/components/ui/input/index.js';
     import { Label } from '#lib/components/ui/label/index.js';
     import { Settings } from '@lucide/svelte';
+    import { trackOpenings } from '#lib/components/layout/dialog-openings.svelte.js';
     import { m } from '#lib/paraglide/messages.js';
     import { toasts } from '#lib/stores/toast.svelte.js';
     import { errorMessage, request } from '#lib/api/client.js';
@@ -22,6 +24,8 @@
 
     let { open = $bindable(false), hours }: { open: boolean; hours: number } = $props();
 
+    const thisOpening = trackOpenings(() => open);
+
     let newHours = $state(24);
     let error = $state('');
     let saving = $state(false);
@@ -29,25 +33,33 @@
     const hoursInvalid = $derived(!isValidSessionTimeout(newHours));
     const hoursInvalidId = $props.id();
 
+    // Shows the saved duration when it opens, and one saved since unless the user typed another.
+    let shown: number | null = null;
     $effect(() => {
-        if (!open) return;
-        newHours = hours;
-        error = '';
+        if (!open) {
+            shown = null;
+            return;
+        }
+        if (shown === null) error = '';
+        if (shown === null || untrack(() => newHours) === shown) newHours = shown = hours;
     });
 
     async function save() {
+        const saved = newHours;
+        const stillOpen = thisOpening();
         error = '';
         saving = true;
         try {
             await request('/api/settings', {
                 method: 'PUT',
-                json: { sessionTimeoutHours: newHours }
+                json: { sessionTimeoutHours: saved }
             });
-            toasts.add(m['toast.session_timeout_updated']({ hours: newHours }), 'success');
-            open = false;
+            toasts.add(m['toast.session_timeout_updated']({ hours: saved }), 'success');
+            if (stillOpen()) open = false;
             await invalidate(ADMIN_SETTINGS);
         } catch (failure) {
-            error = errorMessage(failure);
+            if (stillOpen()) error = errorMessage(failure);
+            else toasts.addAbout(m['admin.session_timeout'](), errorMessage(failure));
         } finally {
             saving = false;
         }
@@ -96,7 +108,7 @@
                             </p>
                         </div>
                         {#if error}
-                            <p class="text-sm text-destructive">{error}</p>
+                            <p class="text-sm text-destructive" role="alert">{error}</p>
                         {/if}
                     </div>
                 </div>

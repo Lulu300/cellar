@@ -18,9 +18,6 @@ const tooManyAttempts = () =>
         { error: { code: 'too_many_attempts', message: '', details: { retryAfter: 30 } } },
         { status: 429, headers: { 'Retry-After': '30' } }
     );
-/** The refusal of a code of more than 256 characters. */
-const tooLong = (path: 'currentCode' | 'newCode') =>
-    apiRefusal(422, 'invalid_body', [{ path, message: 'Too big' }]);
 
 async function fill(current: string, code: string, confirmed = code) {
     await currentCode.fill(current);
@@ -58,8 +55,22 @@ describe('AccessCodeDialog', () => {
 
     it.each([
         ['a wrong current code', apiRefusal(403, 'wrong_access_code'), 'Invalid access code'],
-        ['too long a current code', tooLong('currentCode'), 'Invalid access code'],
+        [
+            'too long a current code',
+            apiRefusal(422, 'invalid_body', [{ path: 'currentCode', message: 'Too big' }]),
+            'Invalid access code'
+        ],
         ['too many attempts', tooManyAttempts(), 'Too many attempts. Try again in 30 seconds.'],
+        [
+            'a restore in progress',
+            apiRefusal(503, 'writes_held'),
+            'Cellar is restoring a backup. Try again in a moment.'
+        ],
+        [
+            'the end of the session',
+            apiRefusal(401, 'unauthenticated'),
+            'Your session has expired. Log in again.'
+        ],
         ['an error of the server', apiRefusal(500, 'internal_error'), 'Error saving data'],
         ['a lost network', 'lost' as const, 'Error saving data']
     ])('says why after %s, and keeps the codes for another try', async (_, answer, message) => {
@@ -68,7 +79,7 @@ describe('AccessCodeDialog', () => {
 
         await fill('old-code', 'new-code');
         await change.click();
-        await expect.element(dialog.getByText(message)).toBeVisible();
+        await expect.element(dialog.getByRole('alert')).toHaveTextContent(message);
         await expect.element(currentCode).toHaveValue('old-code');
         await expect.element(newCode).toHaveValue('new-code');
         await expect.element(confirmation).toHaveValue('new-code');
@@ -79,12 +90,15 @@ describe('AccessCodeDialog', () => {
     });
 
     // A request would fail the test, as it has no answer.
-    it('refuses a short code, or two that differ, without asking the server', async () => {
+    it('refuses a code too short or too long, or two that differ, without asking the server', async () => {
         await open();
 
         await fill('old-code', ' abc ');
         await change.click();
         await expect.element(dialog).toMatchTextContent('must be at least 4 characters');
+        await fill('old-code', 'a'.repeat(257));
+        await change.click();
+        await expect.element(dialog).toMatchTextContent('must be at most 256 characters');
         await fill('old-code', 'new-code', 'new-cod');
         await change.click();
         await expect.element(dialog.getByText('Access codes do not match')).toBeVisible();
@@ -108,39 +122,35 @@ describe('AccessCodeDialog', () => {
         await expect.element(dialog.getByText('Invalid access code')).not.toBeInTheDocument();
     });
 
-    // BUG-34
-    it.fails('forgets, when closed during the change, the error that comes after', async () => {
-        const props = await open();
-        const answer = Promise.withResolvers<Response>();
-        answerRequests(answer.promise);
+    it.each([
+        [
+            'refusal',
+            apiRefusal(403, 'wrong_access_code'),
+            'Change access code: Invalid access code'
+        ],
+        ['success', new Response(null, { status: 204 }), 'Access code changed successfully']
+    ])(
+        'tells a %s that comes once cancelled, and leaves the dialog opened since',
+        async (_, late, told) => {
+            const props = await open();
+            const answer = Promise.withResolvers<Response>();
+            answerRequests(answer.promise);
 
-        await fill('old-code', 'new-code');
-        await change.click();
-        await cancel.click();
-        await expect.element(dialog).not.toBeInTheDocument();
-        answer.resolve(apiRefusal(403, 'wrong_access_code'));
-        // Lets the closed dialog, where nothing shows it, read the answer.
-        await new Promise((resolve) => setTimeout(resolve));
-        props.open = true;
+            await fill('old-code', 'new-code');
+            await change.click();
+            await cancel.click();
+            await expect.element(dialog).not.toBeInTheDocument();
+            props.open = true;
+            await fill('typed', 'since-then');
+            answer.resolve(late);
 
-        await expect.element(change).toBeVisible();
-        expect(dialog.getByText('Invalid access code').query()).toBeNull();
-    });
-
-    // BUG-34
-    it.fails('does not call the current code wrong when the new one is too long', async () => {
-        await open();
-        const answer = Promise.withResolvers<Response>();
-        answerRequests(answer.promise);
-
-        await fill('old-code', 'a'.repeat(257));
-        await change.click();
-        await expect.element(dialog.getByRole('button', { name: 'Updating…' })).toBeVisible();
-        answer.resolve(tooLong('newCode'));
-
-        await expect.element(change).toBeEnabled();
-        expect(dialog.getByText('Invalid access code').query()).toBeNull();
-    });
+            await expect.element(toast(told)).toBeVisible();
+            await expect.element(change).toBeEnabled();
+            await expect.element(currentCode).toHaveValue('typed');
+            await expect.element(newCode).toHaveValue('since-then');
+            await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
+        }
+    );
 
     it('does not call the code wrong when Cellar is opened at another address', async () => {
         await open();
